@@ -1,0 +1,551 @@
+{
+  "id": "feature-mugwivqo",
+  "title": "Пероби проект кардинально",
+  "type": "feature",
+  "icon": "rocket",
+  "order": 10,
+  "createdAt": "2026-09-25T11:52:47.684Z",
+  "updatedAt": "2026-11-11T13:32:28.000Z",
+  "data": {
+    "summary": "",
+    "context": "Оркестратор (LLM-класифікатор намірів answer/task/orcDevelopment/nativeMiniApp/musicAdd/musicPlay) видалено. Sources/Orc/Services/Orchestrator.swift видалений. submitUserInput тепер завжди йде напряму в ChatReplySession (claude/codex/gemini CLI) як звичайний чат, без прихованого створення тасків. Explicit шляхи створення тасків (@ mention -> createDirectTask, mini app submitTask action) лишились без змін. Deterministic /music команди (handleMiniAppCommand) підключені напряму в submitUserInput замість LLM-роутингу. Прибрані orchestratorWorker/Model/Provider з AppSettings і SettingsView, команда /manager видалена. swift build проходить чисто. Кастомні апки тепер можуть мати власний backend-процес (manifest.backend, MiniAppBackendService), який чат-білдер генерує через files{} + backend в orc-miniapp артефакті; запуск лише після апруву користувача. Клік по іконці в доці після закриття вікна хрестиком знову показує головне вікно (applicationShouldHandleReopen). Білд тільки через script/build_and_run.sh (SDK 26.5). Delivery (план, ще не реалізовано): мініапки (web-бандли) доставляються на пристрої в 7 фаз tdeliv0–tdeliv6: протокол і targets, LAN-сервер + QR + панель Devices, PWA, Orc Player iOS, Android/Android TV, Apple TV, експорт через Capacitor. Ризики і питання — в секціях risks / open-questions. Пріоритет: спершу телефон (iPhone, потім Android); телевізори, PWA і експорт пізніше. Вся робота над Delivery в окремій вітці feature/device-delivery. Delivery 1 зроблено: targets у маніфесті, спек docs/delivery.md. Delivery 2 зроблено: LAN-сервер, парування, панель Devices, browser target. Для телефону треба дозволити Orc у фаєрволі macOS. Відео на телефон: Варта вже має backend з ffmpeg (MJPEG + PCM). План tdelivrtc: 1) виправити проксі (стрімінг, Origin, Referer), 2) WebRTC у backend через ffmpeg RTP + werift, 3) екран, 4) тест. Зони апок: маніфест `surfaces` (zone main/island, entry, devices) поряд з `targets` (девайси, + windows). Перша зона — Mac island над нотчем (IslandService/IslandController/IslandView), JS orc.island.update/end/resize/on, orc.surfaces. Спек docs/surfaces.md. Плани на телефон і годинник (2026-11-05): tdeliv3 розширено до iPhone + Watch, кроки 1–5 там: Player, island на iPhone (Live Activity), Watch як девайс (нативний, без HTML), агент знає \"всі зони і девайси\", тест Pomodoro. Нативні зони малюють дані `IslandContent`; таймери синхронізуються через `endsAt`.\n\nРішення 2026-11-07 (секція decisions): Player один, у твоєму Developer-акаунті, TestFlight за посиланням; апки будуються тільки на Mac і доставляються на iPhone/Watch через iCloud; користувачі не платять і не ставлять Xcode.\n\nСтатус: платний Developer-акаунт відкладено; до нього йдемо PWA + LAN.\n\nОстрів 2 (2026-11-08, задача `tisland2`): окремої апки немає; зовнішні інтеграції в нотчі без мініапки, але кожна видна в Orc як апка; експеримент із шарами Зараз/Чекає/Апки і стилями згорнутого острова (media без кільця) — в окремій вітці. Найкраще з Alcove брати, не воювати. Connectors (2026-11-09, tplaces step 3): Orc holds outside-account tokens (Settings → Connectors), apps call orc.connections with a per-app approval and a write allowlist; first connector Productive, used by Notes (task import, timer sync, island). Spec docs/connectors.md. Productive round 2 (2026-11-09, Notes app only): stop is verified with one retry and a timer started during a quick stop is stopped (no orphans); the island page shows a Productive timer started elsewhere with a Stop button (was 'No running task'); mirror polls every 10 s; island subtitle adds 'Productive today'; imported to-dos get a meta line (number, status, due, worked/estimate, list). Needs live check.",
+    "tasks": [
+      {
+        "id": "tmugwivqo9k",
+        "title": "Пероби проект кардинально",
+        "done": true,
+        "note": "Видалено Orchestrator.swift (LLM-класифікатор намірів). Чат тепер завжди напряму викликає claude/codex/gemini через ChatReplySession, без автоматичного створення тасків. /manager команда і orchestrator* налаштування прибрані. swift build успішний.",
+        "chatId": "51998c6e-2d2b-4856-8195-c79cce410e13"
+      },
+      {
+        "id": "tappchatsidebar",
+        "title": "Chat sidebar open/close per app",
+        "done": true,
+        "chatId": "92aa67c1-b22b-4c12-a5e6-5ca90d312b5b",
+        "note": "FloatingPanelView: global isAppChatOpen замінено на appChatOpenIDs: Set<UUID>. Кнопка тулбару і close в ChatMiniAppView перемикають стан лише для вибраної апки; стан чиститься для видалених апок. Також відновлено 13 soft-deleted апок (очищено OrcDeletedMiniApps)."
+      },
+      {
+        "id": "tappbackends",
+        "title": "Custom apps: per-app backend process (option C)",
+        "done": true,
+        "chatId": "92aa67c1-b22b-4c12-a5e6-5ca90d312b5b",
+        "note": "Manifest.backend {runtime node|python3|bun|deno, entry, args, servesUI}. MiniAppBackendService: стартує процес on demand на 127.0.0.1 (ORC_APP_PORT/ORC_APP_DIR/ORC_APP_DATA), NSAlert-апрув по SHA256 файлів апки (повторно при зміні), логи, stop при delete/update/quit. Bridge: orc.backend.fetch/status/logs/restart; servesUI вантажить http://127.0.0.1:port (YouTube embed працює). Артефакт чату має files{} + backend; builder отримує всі текстові файли апки. Промпт білдера переписано: backend замість відмов. Демо: Web/backend-demo-runtime. Ручний тест в UI ще не зроблено."
+      },
+      {
+        "id": "tlightmusicbackend",
+        "title": "Light Music: real YouTube Music client on backend",
+        "done": true,
+        "chatId": "92aa67c1-b22b-4c12-a5e6-5ca90d312b5b",
+        "note": "Web/chat-09885702…: node backend (servesUI) з YouTube Music innertube (WEB_REMIX): /api/home (FEmusic_home shelves), /api/search (songs filter), /api/suggest, /api/queue (radio RDAMVM / playlists), /api/alternates (звичайний YouTube search), /api/library (favorites/recent/searches у ORC_APP_DATA/library.json). UI: Home/Search/Favorites/Recent, плеєр через YouTube IFrame API, radio queue, fallback на іншу заливку пісні коли лейбл блокує embed (error 150). Перевірено в браузері: пошук, відтворення, fallback, збереження favorites. Стара версія у Versions/before-backend-light-music-*. Персональні рекомендації акаунта YTM не підтримані (нема sign-in). yt-dlp 2025.04.30 застарів і не працює."
+      },
+      {
+        "id": "tdockreopen",
+        "title": "Reopen main window from Dock after closing with X",
+        "done": true,
+        "review": true,
+        "chatId": "fb8ef29f-a076-47cf-ae85-ddf934262f87",
+        "note": "AppDelegate.applicationShouldHandleReopen (Sources/Orc/App/OrcApp.swift) викликає FloatingPanelController.shared.show(). Збирати лише через script/build_and_run.sh: голий swift build падає на MacOSX27 SDK (нема SwiftUIMacros), скрипт бере MacOSX26.5.sdk. Користувач перевірив: працює."
+      },
+      {
+        "id": "tdeliv0",
+        "title": "Delivery 1: таргети і протокол",
+        "done": true,
+        "note": "Фундамент для всіх інших фаз, без UI.\n\n**Кроки**\n- Додати в маніфест мініапки поле `targets` (`mac`, `web`, `ios`, `android`, `tv`) і матрицю можливостей: що доступно на кожному таргеті (backend, файли, мікрофон, нотифікації).\n- Описати протокол Orc ↔ пристрій поверх WebSocket: `hello`, `pair`, `list`, `deploy`, `reload`, `log`, `bridge.call`.\n- Вирішити, як віддалений пристрій звертається до backend мініапки: проксі через Orc на Mac (`/apps/<id>/api/*`).\n- Описати версіонування бандла (`runtimeVersionToken`) для hot reload на пристроях.\n\n**Готово, коли** є спек у `docs/delivery.md` (або секція на борді) і зміни моделі `MiniAppDefinition` погоджені.\n\n**Зроблено (вітка feature/device-delivery)**\n- `DeliveryTarget` (mac/web/ios/android/tv) і `DeliveryAvailability` в `Sources/Orc/Models/AppModels.swift`; поле `targets` у `RuntimeWebAppManifest`. Без поля = `[\"mac\"]`, невідомі назви відкидаються, `mac` завжди є.\n- Матриця дозволів: clipboard/clipboardRead/openURL працюють на самому пристрої; tasks/workers/activeAppsRead/storageRead/containerTools/reloadApps передаються на Mac; activeAppsControl/openApp/revealPath/terminal на пристроях недоступні.\n- Чат-білдер може задати `targets` в orc-miniapp; при оновленні без `targets` зберігаються поточні.\n- Спек протоколу: `docs/delivery.md` (Bonjour `_orc._tcp`, парування QR + 6-значний код, HTTP-маршрути, WebSocket-повідомлення, bridge, коди помилок, офлайн).\n- Перевірка: збірка через script/build_and_run.sh проходить; декодування маніфесту перевірено окремим тестом. UI змін немає.",
+        "chatId": "fb8ef29f-a076-47cf-ae85-ddf934262f87"
+      },
+      {
+        "id": "tdeliv1",
+        "title": "Delivery 2: LAN-сервер і парування телефону",
+        "done": true,
+        "note": "Перший робочий таргет: будь-який браузер у тій самій Wi‑Fi (iPhone Safari, Android, браузер телевізора).\n\n**Кроки**\n- Локальний HTTP+WebSocket сервер в Orc (Network.framework), що віддає web-бандли мініапок і проксює їхній backend.\n- Анонс через Bonjour (`_orc._tcp`), щоб нативні клієнти з наступних фаз знаходили Mac.\n- Парування: одноразовий код/QR з токеном; без токена сервер нічого не віддає. Список парованих пристроїв з кнопкою «відкликати».\n- Панель **Devices** в Orc: пристрої онлайн, яку апку відкрито, кнопки Deploy / Reload / Open, live-логи `console.*` з пристрою.\n- Hot reload: зміна файлів апки → `reload` на всі підключені пристрої.\n- Перемикач «доступно в мережі» вимкнений за замовчуванням.\n\n**Готово, коли** мініапка, відкрита на iPhone через QR, перезавантажується після правки на Mac і пише логи в Orc.\n\n**Зроблено (вітка feature/device-delivery)**\n- Нова вбудована апка **Devices**: перемикач «Allow devices on this Wi-Fi» (за замовчуванням вимкнено), QR + 6-значний код (одноразовий, 2 хв), список пристроїв (онлайн, яка апка відкрита, Open app, видалити), перемикач «на телефони і браузери» для кожної web-апки, логи з пристроїв.\n- LAN-сервер на порту 7419 (Network.framework) з Bonjour `_orc._tcp`: HTTP + WebSocket, приймає лише локальні адреси; токени зберігаються як SHA-256 у `OrcPM/delivery.json`, cookie HttpOnly для браузера.\n- Роздача файлів апки з ETag/304, вставка `window.orc`-шима, проксі до backend (`/apps/<id>/backend/*`, повністю для servesUI), обробка абсолютних шляхів через Referer.\n- Виклики window.orc з телефону: clipboard/openURL виконуються на самому пристрої, Mac-методи йдуть через relay (RuntimeBridgeDispatcher, винесений з webview), terminal і керування процесами недоступні.\n- Hot reload: зміна файлів, коли апка відкрита на пристрої, перезавантажує її приблизно за 0.3 с; `console.*` і помилки приходять у панель Devices.\n\n**Перевірено**: curl (401/302 без токена, неправильний код 403, traversal 403, ETag 304), WebSocket-клієнт (неправильний токен, relay getCPUUsage, unavailable_on_target, permission_denied, reload після touch), браузер у мобільному в'юпорті показує «System» з живими даними з Mac.\n\n**Не перевірено**: справжній телефон, бо фаєрвол macOS блокує вхідні з'єднання до Orc (треба дозволити вручну). Також не перевірено UI панелі Devices і парування через QR.",
+        "chatId": "fb8ef29f-a076-47cf-ae85-ddf934262f87"
+      },
+      {
+        "id": "tdeliv3",
+        "title": "Delivery 3: Orc Player для iPhone і Watch",
+        "done": false,
+        "note": "Одна нативна iOS-апка-оболонка замість окремої збірки під кожну мініапку.\n\n**Кроки**\n- SwiftUI-апка з WKWebView, пошук Mac через Bonjour, парування за QR.\n- Список мініапок з Mac, deploy і hot reload за протоколом з фази 0.\n- Нативний bridge: хаптика, камера, нотифікації, share sheet; ті ж виклики, що мають мініапки на Mac.\n- Кеш останньої версії бандла для роботи без Mac (без backend).\n- Запуск у iOS Simulator з Orc (`simctl`) для швидкої перевірки.\n\n**Готово, коли** Player на реальному iPhone знаходить Mac, показує мініапки й оновлює їх наживо.\n\n**Extended 2026-11-05: one Pomodoro prompt for every zone and device**\n\nGoal: you tell the chat agent \"build me a Pomodoro app for all zones and devices\" and one bundle comes out that runs on Mac main, the Mac island, iPhone (screen + Dynamic Island) and Apple Watch. The agent already writes one bundle with `targets` + `surfaces`; what is missing is hosts for iPhone and Watch.\n\nKey point: the Dynamic Island (Live Activity) and the Watch cannot render HTML. They are native SwiftUI templates fed by the same `orc.island.update({...})` content (`IslandContent`). The agent still writes web code only.\n\n**Steps**\n1. **iPhone Player** (the steps above): SwiftUI + WKWebView, Bonjour + QR pairing, same bridge and permission table (the phone never controls the Mac). Runs the `main` zone with the `ios` entry if the app has one.\n2. **iPhone island zone**: `SurfaceZone.island` on `ios` goes planned -> supported. The Player maps `orc.island.update/end` to an ActivityKit Live Activity (compact + expanded from `IslandContent`), actions via App Intents back to the page. Add `endsAt` (absolute date) to `IslandContent` so iOS counts down by itself in the background; the Mac island uses it too.\n3. **Watch device**: `DeliveryTarget.watch`; `support(on:)`: `main` is native-only (no `entry` allowed), island maps to a complication / Smart Stack card. Watch app ships inside the Player bundle, WatchConnectivity relays content and actions to the phone page. Counts down from `endsAt` locally and schedules a haptic at the end. Tests in `Tests/OrcTests/SurfaceTests.swift`.\n4. **Agent knows \"all zones and devices\"**: `ChatReplySession` builder prompt + `AgentInstructions`: `targets: [mac, ios, watch]`, island surface for `[mac, ios]`, `phone.html` as the `ios` main entry, watch native-only. Install check rejects an `entry` on watch surfaces and checks the other entry files exist. Update `docs/surfaces.md` (support matrix, \"Adding a zone or a device\") and `AGENTS.local.md`.\n5. **Pomodoro end-to-end**: one chat prompt -> app. Check Mac tab, Mac island (screenshot), iPhone Simulator Live Activity, Watch Simulator. The user checks hover, buttons and real devices.\n\n**Done when** one prompt produces a Pomodoro that runs on all four, and a running timer keeps counting on iPhone and Watch with Orc's tab closed.\n\n**Оновлено 2026-11-07: розповсюдження і синк**\nПлан змінено: Player один, у твоєму Developer-акаунті (TestFlight за посиланням), доставка апок і стану через iCloud (CloudKit) замість парування по LAN/QR як єдиного шляху. LAN залишається швидким шляхом для hot reload. Деталі і ризики Apple: секції `decisions` і `risks`. Спершу: платний акаунт, Xcode на Apple Silicon, Developer ID для Orc, iCloud-контейнер.",
+        "sections": [
+          {
+            "id": "decisions",
+            "title": "Decisions",
+            "type": "markdown",
+            "data": {
+              "source": "- One web bundle per app; native-only zones (Live Activity, Watch) render `IslandContent` data, never HTML.\n- Timers sync by `endsAt`, not by per-second updates, so devices count down locally.\n- Watch talks to the iPhone Player (WatchConnectivity), not straight to the Mac.\n- `schemaVersion` stays `1`; new manifest fields are inserted as text.\n- Phases go in order 1 -> 5; each later phase needs the Player."
+            }
+          },
+          {
+            "id": "open-questions",
+            "title": "Open questions",
+            "type": "markdown",
+            "data": {
+              "source": "- Apple developer signing for the Player and the Watch app is yours to set up (a free account works but needs re-signing every 7 days).\n- Live Activity updates while the phone page is suspended: local countdown via `endsAt` is enough for Pomodoro; push updates would need APNs, left out for now.\n- Watch complication vs Smart Stack card first: pick when phase 3 starts."
+            }
+          },
+          {
+            "id": "how-to-verify",
+            "title": "How to verify",
+            "type": "markdown",
+            "data": {
+              "source": "- `./script/build_and_run.sh`, then build the Player for the iPhone Simulator (and the paired Watch Simulator).\n- Pair via QR in Devices.\n- In Orc chat: \"build me a Pomodoro app for all zones and devices\".\n- Start a focus session on the Mac: tab, notch island, iPhone screen, Dynamic Island and Watch all show the same countdown.\n- Pause from the island, the iPhone and the Watch: all of them flip to Play.\n- Close the Orc tab and lock the phone: the Live Activity and the Watch keep counting and buzz at the end."
+            }
+          }
+        ]
+      },
+      {
+        "id": "tdeliv4",
+        "title": "Delivery 4: Orc Player для Android-телефону",
+        "done": false,
+        "note": "Той самий Player, що й для iOS, на Android.\n\n**Кроки**\n- Kotlin-апка з WebView, NSD (mDNS) пошук, парування, той самий протокол.\n- Bridge на рівні iOS-версії, де можливо.\n\n**Готово, коли** мініапка відкривається на Android-телефоні з hot reload."
+      },
+      {
+        "id": "tdeliv2",
+        "title": "Delivery (пізніше): PWA-пакування",
+        "done": false,
+        "note": "Щоб апка з браузера виглядала як апка на телефоні.\n\n**Кроки**\n- Генерувати `manifest.webmanifest`, іконки і service worker для кожної мініапки з `web` у `targets`.\n- Офлайн-кеш статичних файлів; backend-виклики лише онлайн, з зрозумілою помилкою.\n- Інструкція «Add to Home Screen» в панелі Devices для iOS/Android.\n\n**Готово, коли** мініапку можна поставити на домашній екран iPhone і вона відкривається на весь екран."
+      },
+      {
+        "id": "tdeliv5",
+        "title": "Delivery (пізніше): телевізори",
+        "done": false,
+        "note": "tvOS не має WKWebView, тому web-бандли там не запустяться напряму.\n\n**Варіанти (обрати)**\n- Нативний рендерер декларативного опису UI мініапки (те, що вже вміє `RuntimeMiniAppHostView`) на SwiftUI для tvOS.\n- AirPlay: показувати апку з iPhone Player на телевізорі.\n- Пропустити Apple TV, обмежитись Android TV і браузерами телевізорів.\n\n**Готово, коли** обрано варіант і зроблено прототип однієї мініапки на Apple TV (або рішення відкласти).\n\nAndroid TV (Leanback, D-pad) теж сюди, після телефонів."
+      },
+      {
+        "id": "tdeliv6",
+        "title": "Delivery (пізніше): експорт в окрему апку",
+        "done": false,
+        "note": "Коли мініапка має стати самостійною апкою в App Store / Google Play.\n\n**Кроки**\n- Експорт web-бандла в Capacitor-проєкт (iOS + Android) з кнопки в Orc.\n- Backend: або вбудувати логіку в клієнт, або хостити окремо (рішення на кожну апку).\n- Шаблон іконок, назви, bundle id; збірка через Xcode / Android Studio.\n\n**Готово, коли** одна мініапка зібрана як окрема iOS-апка і запускається на iPhone без Orc."
+      },
+      {
+        "id": "tdelivrtc",
+        "title": "Delivery: відео з Mac на телефон (Варта, WebRTC)",
+        "done": false,
+        "note": "Задача: показати відео з Mac (камера Варти, потім екран) на телефоні наживо. Варта вже має backend: ffmpeg (avfoundation) дає MJPEG-кадри (`/api/frame`, опитування) і PCM-звук (`/api/audio`, нескінченний fetch). Delivery-проксі (`Sources/Orc/Services/Delivery/DeliveryServer.swift`) це зараз ламає.\n\n**Крок 1. Варта на телефоні без WebRTC (проксі, ~1 захід)**\n- Проксі збирає відповідь цілком (`URLSession.data`). `/api/audio` нескінченний, тому зависає до таймауту 120 с. Перейти на `bytes(for:)` і віддавати чанками (chunked) у `NWConnection`, не закриваючи його.\n- Backend Варти відхиляє `Origin` не з 127.0.0.1 (403 на POST). Проксі має переписувати `Origin` і `Referer` на адресу backend.\n- Відповіді backend мають `Referrer-Policy: no-referrer`, тому `fetch('/api/...')` без Referer потрапляє у 404. Для `servesUI` апок маршрутизувати абсолютні шляхи за cookie або префіксом `/apps/<id>/`, а не за Referer.\n- Перевірка: телефон у браузері бачить кімнату і кадри. Це робочий fallback, якщо WebRTC не вийде.\n\n**Крок 2. WebRTC у backend Варти (ffmpeg, без Orc-нативу)**\n- ffmpeg пише H.264 baseline (`-tune zerolatency`, `-g` ~ 1 с) і Opus у RTP на localhost UDP.\n- Node-бібліотека (`werift`, чистий TS) приймає RTP і пересилає глядачам без перекодування. Одна пара RTP-потоків на кімнату.\n- Signaling через існуючий HTTP: `POST /api/rtc/offer` -> answer, без WebSocket. Працює через проксі після кроку 1.\n- Глядач (Safari/Chrome): `RTCPeerConnection` recvonly, `<video playsinline autoplay muted>`; звук вмикається по кліку.\n- ICE: Mac віддає LAN-адреси як host candidates. Orc передає backend змінну `ORC_LAN_ADDRESSES` (з `DeliveryNetwork.lanAddresses()`), STUN не потрібен.\n- Підтримка до 8 глядачів: кожному окремий PeerConnection, один ffmpeg.\n- Fallback: якщо ICE не піднявся за ~5 с, повертатись на MJPEG з кроку 1.\n\n**Крок 3. Екран Mac**\n- Джерело ffmpeg `-f avfoundation -i \"<screen index>\"` у вибірі пристроїв Варти. Дозвіл Screen Recording потрібен процесу, що запускає ffmpeg (Orc).\n- Додати опцію «Екран» в UI Варти і окрему підказку про системний дозвіл.\n\n**Крок 4. Тест**\n- iPhone Safari і Android Chrome на тому ж Wi-Fi: затримка (ціль до 500 мс), звук, перепідключення, 2-3 глядачі, обрив Wi-Fi.\n- Orc Player (tdeliv3) використовує той самий `<video>`; WKWebView підтримує WebRTC-приймання.\n\n**Готово, коли** телефон бачить камеру Варти з затримкою до 0,5 с і звуком, а при збої WebRTC падає на MJPEG.\n\n**Статус кроку 1 (код готовий, не закомічено)**\n- `DeliveryUpstream.swift`: запит до backend з відповіддю чанками. `DeliveryServer.proxy` читає цілком лише HTML і відповіді до 4 МБ із Content-Length; решту (аудіо, великі файли) віддає chunked (`relay`).\n- Origin переписується на `http://127.0.0.1:<port>`, Referer не передається.\n- Cookie `orc_app` запам'ятовує апку, тож `fetch('/api/x')` знаходить її без Referer (Варта шле `Referrer-Policy: no-referrer`).\n- Перевірено через loopback: сторінка Варти, `/api/info`, `/api/devices`, POST з чужим Origin. Не перевірено: живий кадр і аудіо-стрім (потрібна камера), доступ по LAN-IP (фаєрвол macOS).\n- Варті в manifest додано `targets: [mac, web]` (в Application Support, не в репо)."
+      },
+      {
+        "id": "t9c65416913",
+        "title": "зроби щоб esc ніколи не закрив апку чи робив вихід з повноеранного режиму апки",
+        "done": false,
+        "note": "зроби щоб esc ніколи не закрив апку чи робив вихід з повноеранного режиму апки"
+      },
+      {
+        "id": "tlaunch1",
+        "title": "Launch 1: безпека, легасі, маніфест v2",
+        "done": false,
+        "note": "Фундамент перед публічним релізом. Робиться першою, решта залежить від маніфесту v2.\n\n**Зроблено**\n- [x] Codex за замовчуванням `workspace-write` (`AppModels.swift`, `WorkerRunner.swift`). Збережений користувачем `danger-full-access` не чіпається. `--skip-git-repo-check` лишено: без нього codex exec не працює в папках без git, захищає sandbox.\n- [x] Жорсткі шляхи `/Users/vlad/...` прибрано. Новий `Services/CLILocator.swift` шукає codex/claude/gemini у PATH, brew, nvm, bun, Codex.app; збережений шлях, якого немає, замінюється знайденим.\n- [x] Deno backend: замість `--allow-all` — `--allow-net --allow-env`, читання лише в папці апки і data, запис лише в data.\n- [x] Persistence: `state.json.bak` (не частіше ніж раз на 10 хв), нечитабельний файл переміщується в `state.unreadable-<час>.json`, фолбек на `.bak`, `schemaVersion`, новіша схема не завантажується, помилки в `AppLog`.\n- [x] Маніфест v2: опціональні `version`, `repo`, `minOrcVersion`, `install`, `feedback`; `SemanticVersion`; schema 1 вантажиться як раніше.\n- [x] Легасі `Versions/`: бекап прибирається після успішної інсталяції, стара папка видаляється при старті. Git для кожної апки створює `AppVersionControl.refresh`.\n- [x] Тести (Swift Testing, `script/test.sh`): persistence, маніфест, semver, `isSafeRelativePath`. 9 тестів зелені, `swift build` чистий.\n\n**Лишилось**\n- [ ] Тести pairing і rate-limit у `DeliveryServer`.\n- [ ] Дублі builtin-апок: Swift-версії в `settings.miniApps` і `builtin-*-runtime` у `Web/` (потрібне рішення, що лишати).\n- [ ] Прибрати `chatWorker`/`WorkerKind.gemini`, якщо вирішено, що Gemini не підтримуємо.\n- [ ] Перевірити в UI: старий збережений state, апка без `/Users/vlad`.\n\n**Готово, коли** свіжий Mac без `/Users/vlad` запускає Orc, state не губиться, `swift build` і тести зелені.\n\n**Рішення 2026-10-27:** лишити лише Chat; усі інші вбудовані апки, демо, runtime-копії, чат-апки і шаблони видаляються (в Корзину). Видалення справжнє, а не приховування; Chat не видаляється. Gemini видалено.\n\n**Рішення 2026-10-27 (пізніше):** нативні Clipboard History і Active Apps не повертаємо: це хардкод у Swift без git-синхронізації, проти правил апки. Якщо потрібні, їх створює чат як звичайні мініапки з власним репо. Стара історія буфера (50 записів) збережена в `~/orc-backup-2026-10-27/state.json`.\n\n**Розкладка даних (2026-10-27):** `OrcPM/Apps/<назва>` (git-репо апки), `OrcPM/Data/<назва>` (дані, не в git), `Trash/`. Папки названі slug-ом назви апки. Старі `MiniApps/{Web,Runtime,Presentations,RuntimeState}` прибрано, декларативні апки і Presentations видалено.\n\n**Безпека даних:** файли даних не шифруємо (FileVault + права користувача). Додати: [ ] перевірка на секрети перед commit/push апки; [ ] токен GitHub з файлу в Keychain після Developer ID підпису (Launch 2); [ ] нова апка Clipboard не зберігає чутливі записи вічно; [ ] описати модель загрози LAN-сервера (HTTP) в docs.\n\n**Зроблено 2026-10-27 (захист чату і бекендів):**\n- [x] `sandbox-exec` для бекендів (читання: папка апки, Data, інсталяція рантайму; запис: Data і temp) і для чату Codex (читання: робоча тека апки і `~/.codex`, без решти HOME). Fail closed без `sandbox-exec`. `Services/AppSandbox.swift`.\n- [x] `orc-git` в розмові апки не діє на чужу апку (`ChatGitCommand.resolveTarget`).\n- [x] Скан секретів перед commit/push (`Services/SecretScanner.swift`).\n- Не перевірено end-to-end: справжній запит до моделі через `codex exec` під sandbox, запуск бекенду через `MiniAppBackendService`. Відомі обмеження: stat файлів у HOME може розкривати існування і розмір; бекенди, що викликають програми з HOME поза деревом рантайму або читають `~/.npmrc`, не стартують; скан секретів дивиться на підсумкову різницю."
+      },
+      {
+        "id": "tlaunch2",
+        "title": "Launch 2: вибір Codex / Claude Code і випуск апки",
+        "done": false,
+        "note": "**Кроки**\n- [ ] Протокол `AgentEngine`: виявлення CLI, моделі, effort, режим доступу, resume, парсер стріму.\n- [ ] Onboarding: знайшов claude/codex, вибір двигуна, перемикач у Settings; прибрати хардкод моделі.\n- [ ] `release.sh`: Developer ID підпис, hardened runtime, entitlements, DMG, notarytool, staple.\n- [ ] Версії в Info.plist, універсальний бінарник.\n- [ ] Sparkle 2 + appcast, GitHub Actions (build, test, sign, notarize, release).\n- [ ] README, LICENSE, SECURITY, PRIVACY.\n\n**Готово, коли** підписаний DMG ставиться на чистий Mac без Gatekeeper-попереджень і сам оновлюється.\n\n**Зроблено 2026-10-29 (вибір двигуна чату):** Settings → Chat: Engine Codex / Claude Code (`AppSettings.chatWorker`), модель і effort в composer залежать від двигуна. Claude: `claude -p` зі stdin, `--tools Read,Glob,Grep`, `--permission-mode dontAsk`, `--safe-mode`, всередині `sandbox-exec` (профіль `AppSandbox.claudeChatProfile`, читає login.keychain-db). Парсер `ClaudeStreamParser` з реальною фікстурою. 57 тестів зелені. Перевірено реальним запитом: Claude (haiku) через `ChatReplySession` в sandbox. НЕ перевірено: справжня відповідь Codex під sandbox (Codex не залогінений на цьому маку), UI Settings/composer, claude через npm, Swift 5.9.\n- [x] AgentEngine (розширення `WorkerKind` в `Services/ChatEngine.swift`), onboarding-фолбек: без вибору береться Codex, інакше Claude."
+      },
+      {
+        "id": "tlaunch3",
+        "title": "Launch 3: оновлення, реєстр, клони мініапок",
+        "done": false,
+        "note": "**Кроки**\n- [ ] Оновлення апок: теги/semver, перевірка `requires.orc`, повторний approve при зміні файлів, відкат на тег.\n- [ ] Реєстр: репо `orc-registry` з `index.json` (id, repo, тег, SHA, permissions, автор); інсталяція через git clone на тег/SHA.\n- [ ] Публікація сторонніх апок: PR у реєстр, CI валідує маніфест, розмір і заборонені permissions; verified-бейдж після рев'ю.\n- [ ] Клонування: `origin` = форк користувача, `upstream` = оригінал.\n- [ ] Злиття оновлень з оригіналу: fetch upstream + merge/rebase замість `--ff-only`, конфлікти резолвить агент у чаті; дані в `RuntimeState` поза git.\n- [ ] UI магазину: каталог, permissions, встановити/оновити/клонувати.\n\n**Готово, коли** сторонню апку можна знайти, встановити, склонувати, змінити і підтягнути оригінальне оновлення без перезбірки Orc.\n\n**Зроблено 2026-10-29 (git в апках):** AI-повідомлення коміту при порожньому полі (двигун чату, diff після скану секретів, фолбек на \"Update …\", перемикач в Settings); Discard all / per-file через `git stash -u` з Undo discard і зберіганням 30 днів; виправлено парсинг `git status` (втрата першого символу шляху, лапки). `Services/CommitMessageGenerator.swift`. 81 тест зелений. НЕ перевірено в UI; Codex-шлях під sandbox; git на macOS 13."
+      },
+      {
+        "id": "tlaunch4",
+        "title": "Launch 4: фідбек, голос, дизайн чату і налаштувань",
+        "done": false,
+        "note": "**Кроки**\n- [ ] Фідбек Orc: «Send feedback» відкриває GitHub Issue з префілом (версія, ОС, діагностика).\n- [ ] Фідбек мініапок: поле `feedback` у маніфесті, дефолт issues репо апки.\n- [ ] Голос: `DictationService` винести з чату в окремий модуль/мініапку з permission `dictation`; виправити вильоти, мову, зникнення тексту на Stop.\n- [ ] Редизайн Settings: секції Agent, Security, Apps, Devices, Updates.\n- [ ] Редизайн чату; розбити `FloatingPanelView` і `AppStore`.\n\n**Готово, коли** голос працює стабільно окремо від чату, Settings структуровані, фідбек доходить в GitHub.\n\n**Зроблено 2026-10-29 (дизайн-гайд для агента):** `Services/DesignGuide.swift` вбудований в промпт чату при створенні/редагуванні апок (принципи, токени, світла/темна теми, ритм, мʼякий рух з prefers-reduced-motion, стани, графіки, сумісність з Safari 16). Правило пріоритету: явні слова користувача перемагають для тих властивостей, які він назвав, решту заповнює гайд; при оновленні зберігається поточний вигляд апки. Settings → Design guide: перемикач, Customize (файл `OrcPM/DESIGN.md` замінює вбудований текст), Reset. Джерела синтезу: skills artifact-design, gstack design-review (список AI-slop), design-consultation. 86 тестів зелені. НЕ перевірено реальним запитом до моделі: як гайд впливає на згенеровану апку.\n\n**Зроблено 2026-10-29 (стабільний курсор в апках):** `Services/WebPointerStabilizer.swift` додається в кожну апку (web view): послідовні правила cursor для кнопок/посилань/інпутів, розрив hover-циклів (mouseover/out без руху миші → вимикає transform на елементі), оновлення курсора після змін DOM під нерухомою мишею (синтетичний mouseMoved через `OrcWebView.refreshPointer`). Правила в дизайн-гайді: не рухати елемент на :hover, оновлювати DOM по змінах, перевіряти null. НЕ перевірено вручну: чи зникло блимання (потрібен перезапуск Orc і перевірка користувачем).\n- Окремо: в апці clipboard-history виправлено `io.unobserve(null)` (помилка 'target must be an instance of Element'); це правка в репо апки, не закомічена там."
+      },
+      {
+        "id": "tdevicessettings",
+        "title": "Devices: перенести з апки в Settings (далеке майбутнє)",
+        "done": false,
+        "note": "Рішення 2026-10-27: Devices більше не мініапка. Панель пристроїв (парування, список, відкликання, перемикач «доступно в мережі») переїде в Settings, секція Devices. Зараз UI Devices видалено разом з вбудованими апками, код `DeliveryServer` лишається. Робити після Launch 1–4, разом з Orc Player (tdeliv3/4).\n\n**Кроки**\n- [ ] Секція Devices у Settings: перемикач сервера, код/QR парування, список пристроїв, відкликання.\n- [ ] Логи `console.*` і Deploy/Reload з пристрою: вирішити, чи лишаються в Settings, чи окремий екран.\n- [ ] Нічого не відновлювати з видаленої `DevicesMiniAppView.swift` без потреби; береться з git-історії."
+      },
+      {
+        "id": "ttrashui",
+        "title": "Корзина апок у Settings",
+        "done": true,
+        "note": "Власна корзина `Trash/` поруч з `MiniApps/` (замість системної): `Services/AppTrash.swift`. Видалення апки і cleanup старих апок кладуть запис з метаданими; в Settings → Trash список з розміром і «days left», Restore, Delete, Empty Trash (з підтвердженням). Запис автоматично зникає через 30 днів. Restore не перезаписує, якщо на місці вже щось є. Тести: `AppTrashTests` (move/restore, конфлікт, шляхи поза MiniApps, purge/empty). Не перевірено вручну в UI."
+      },
+      {
+        "id": "tdualmac",
+        "title": "Два Маки: ядро на А, мініапки на Б (Intel), оновлення в обидва боки",
+        "done": false,
+        "note": "Рішення 2026-10-27: Mac А (Apple Silicon) розробляє ядро Orc. Mac Б (Intel) створює мініапки; ставить Orc інсталером (DMG). Без платного Apple Developer: ad-hoc підпис + Sparkle з EdDSA-ключем. Релізи в окремому ПУБЛІЧНОМУ репо `orc-releases` (код лишається в приватному `orc`). Mac Б: Intel, macOS 13 Ventura, Sonoma недоступна. Тому мінімум Orc знижено до macOS 13 (2026-10-27).\n\n**Потік оновлень**\n- Ядро: А → GitHub Releases (`orc-releases`) → Sparkle на Б.\n- Мініапки: Б створює апку (свій git-репо, push на GitHub) → А ставить з GitHub (clone в `Apps/`) і отримує оновлення через `AppVersionControl` (fetch/pull).\n\n**Кроки**\n- [ ] Версії: `VERSION` файл → `CFBundleShortVersionString` / `CFBundleVersion` в Info.plist (`script/build_and_run.sh`).\n- [ ] `script/release.sh`: universal release (arm64 + x86_64, перевірено `lipo`), бандл, ad-hoc підпис, DMG (`hdiutil`), підпис EdDSA, `appcast.xml`, `gh release create` в `orc-releases`.\n- [ ] Sparkle 2: SwiftPM-залежність, `SPUStandardUpdaterController`, пункт меню і Settings → Updates «Check for Updates», `SUFeedURL` = `https://github.com/<owner>/orc-releases/releases/latest/download/appcast.xml`, `SUPublicEDKey`. Приватний EdDSA-ключ у Keychain на А; зберегти резервну копію.\n- [ ] Створити публічний репо `orc-releases` (потрібне підтвердження перед створенням).\n- [ ] «Install from GitHub» в Orc: URL репо → clone в `Apps/<slug>`, перевірка маніфесту, схвалення бекенду; колізії slug/id.\n- [ ] Mac Б: чеклист: macOS 14+, Codex CLI + вхід, git, node/python, підключити GitHub, DMG + `xattr -dr com.apple.quarantine /Applications/Orc.app` (перший запуск ad-hoc підписаної апки).\n- [ ] Перевірка: реліз 0.1.0 → встановлення на Б → реліз 0.1.1 → оновлюється без ручних дій; мініапка з Б з'являється на А і оновлюється після push.\n\n**Ризики**\n- Ad-hoc підпис: Gatekeeper на Б блокує перший запуск, потрібен ручний обхід один раз. Для публічного релізу все одно потрібен Developer ID.\n- Втрата приватного EdDSA-ключа = Б більше не зможе оновлюватись (треба перевстановити).\n\n**macOS 13 (зроблено):** `Package.swift` `.macOS(.v13)`, `LSMinimumSystemVersion` 13.0, обгортки `Views/OSCompat.swift` (SettingsLink, ContentUnavailableView, onChange, defaultScrollAnchor). Universal release збирається, `vtool`: minos 13.0 для arm64 і x86_64, 40 тестів зелені. НЕ перевірено запуском на справжньому Ventura. Увага: на Mac Б веб-вʼю Safari 16, тож мініапки, створені там, мають працювати без найновіших CSS/JS-можливостей; додати це в промпт чату.\n\n**Зроблено 2026-10-27 (Sparkle і реліз-скрипт):**\n- [x] `VERSION` → Info.plist (`CFBundleVersion` = число комітів). Збірка бандла в `script/lib/bundle.sh`.\n- [x] Sparkle 2.10.1 (`Services/AppUpdater.swift`, меню «Check for Updates…», Settings → Updates). Неактивний, поки `script/sparkle_public_key.txt` містить PLACEHOLDER.\n- [x] `script/release.sh`: універсальна збірка, ad-hoc підпис, DMG, пробний прогін пройдено (lipo x86_64+arm64, minos 13.0, codesign verify, hdiutil verify). `--publish` не запускався.\n- [x] `docs/release.md`: випуск, ключ, перше встановлення на Б, чеклист.\n- [ ] Створити EdDSA-ключ: `script/release.sh --init-keys`, зберегти резервну копію.\n- [ ] Створити публічний репо `orc-releases` (потрібне підтвердження).\n- [ ] «Install from GitHub» в Orc.\n- [ ] Перевірка 0.1.0 → 0.1.1 на Mac Б (macOS 13, Gatekeeper).\n\n**Рішення 2026-10-27 (своп Маків):** ядро Orc тепер розробляється і випускається на Intel-маку (macOS 13 Ventura), а мініапки пишуться на цьому Apple Silicon маку. Оновлення ядра йдуть з Intel-мака на цей Mac через Sparkle, мініапки йдуть назад через GitHub. Ключ підпису оновлень створюється на Intel-маку (`script/release.sh --init-keys`), без Keychain: файл `~/.config/orc-release/sparkle_ed25519.key` (600), публічна частина в `script/sparkle_public_key.txt`. Ключ, створений в Keychain на цьому маку, покинуто (публічний ключ повернуто на PLACEHOLDER).\n\n**Обмеження Ventura/Intel (перевірити на Intel-маку першим кроком):**\n- Ventura тримає максимум Xcode 15.2 (Swift 5.9.2, SDK macOS 14.2). `swift-tools-version` знижено до 5.9; чи збирається код Swift 5.9 не перевірено (тут Swift 6).\n- Swift Testing (тести) потребує Swift 6 / Xcode 16, на Ventura тести не запустяться; тут немає XCTest. Тести треба або дублювати на XCTest, або гнати лише на цьому маку.\n- Реліз можна збирати і на цьому маку (universal), поки Intel-мак не налаштований.\n- Крок чеклиста Intel-мака: Xcode 15.2, `gh`, git, node, Codex CLI + вхід, `swift build -c release --arch arm64 --arch x86_64`."
+      },
+      {
+        "id": "tmacareas",
+        "title": "Зони апок (surfaces) і девайси; перша зона: Mac island над нотчем",
+        "done": true,
+        "note": "Ask: апки для dynamic island на Маку; звичайні апки можуть виводити щось у ту зону; кожна апка має API зон і девайсів (Mac, island, iPhone, далі Windows/Android), продумане під розширення; перша зона — island на Маку.\n\n**Зроблено (робоче дерево feature/delivery-stream-proxy, не закомічено)**\n- Модель: `targets` = девайси (додано `windows`, planned), нове поле маніфесту `surfaces` = зони на девайсі: `[{zone, entry?, devices?}]`. Зони: `main` (власний екран, є всюди, може мати окремий entry на девайс, напр. phone.html для ios) і `island`. Матриця `SurfaceZone.support(on:)`: island = supported на mac, planned на ios/android. Невідомі зони зберігаються при round-trip. Код: `Sources/Orc/Models/AppSurfaces.swift`.\n- Mac island: `IslandService` + `IslandController` (borderless NSPanel над меню-баром, всі Spaces, fullscreen) + `IslandView`. Idle: нічого; compact: вушка біля камери (іконка зліва, текст/прогрес справа); open по hover: island-сторінка апки або нативна картка (title, subtitle, progress, до 3 кнопок). Кілька апок = перемикач. Клік по картці відкриває апку. Без нотча — пігулка вгорі по центру.\n- JS API: `orc.island.update/end/resize/on('action'|'open'|'close'|'message')`, `orc.surface(zone)`, `orc.surfaces.list/post/on`, `orc.environment.device/surface`. Звичайна апка без island-сторінки теж може слати статус (треба лише задекларувати `{zone:\"island\"}`).\n- Чат-білдер знає про `surfaces` і island API; інсталяція перевіряє, що entry-файли зон є.\n- Settings → Apps: перемикач острова.\n- Спек: `docs/surfaces.md`. Тести: `Tests/OrcTests/SurfaceTests.swift`.\n\n**Крок 2: Light Music в острові**\n- `js/features/island.js` у апці (її власний git, не закомічено): трек, артист, прогрес, кнопки Previous / Play-Pause / Next; оновлює раз на секунду лише при зміні; `end()` коли черга порожня.\n- Маніфест апки: `surfaces: [{zone: island, devices: [mac]}]`.\n- Хост: коли закривається остання сторінка апки (вкладка закрита, island-сторінки нема), її статус в острові прибирається (`SurfacePages.unregister`).\n\n**Крок 3: інструкції агентам**\n- `AGENTS.local.md` (git-ignored; `CLAUDE.local.md` імпортує його): як додати мініапку в острів: два варіанти (лише статус з index.html або island.html), кроки маніфесту, правила коду, перевірка, як додати нову зону.\n- Промпт чат-агента Orc (`ChatReplySession`): ті ж правила коротко (окремий скрипт, guard, оновлення лише при зміні, end на pagehide, дії через наявні функції, статус живе лише з відкритою вкладкою).\n\n**Крок 4: свайп між апками в острові**\n- Відкритий острів: горизонтальний свайп двома пальцями (або боковий скрол миші) перемикає на наступну/попередню island-апку, одна апка на жест, по колу. Вертикальний скрол лишається сторінці (вісь жесту фіксується з першого руху). Інерція після свайпу не протікає в сторінку.\n- Слайд-анімація з того боку, куди рухались пальці; крапки-індикатор справа від нотча; сторінкам приходять події close/open.\n- Код: `IslandController.handleScroll`, `IslandService.step`, `IslandView.pageDots/slide/pageOffset`. Спек і AGENTS.local.md оновлено.",
+        "sections": [
+          {
+            "id": "how-to-verify",
+            "title": "Як перевірити",
+            "type": "markdown",
+            "data": {
+              "source": "- `./script/build_and_run.sh`\n- Демо-апка `Island Demo` (~/Library/Application Support/OrcPM/Apps/island-demo, можна видалити): відкрити, Start focus.\n- Біля нотча: помаранчевий таймер зліва, час справа. Навести на нотч: відкривається сторінка з таймером і Stop.\n- Settings → Apps: вимкнути острів, він зникає.\n- Light Music: увімкнути пісню. Біля нотча фіолетова нота і кільце прогресу; hover: назва, артист, прогрес, кнопки. Пауза з острова міняє кнопку на Play. Закрити вкладку Light Music: острів зникає.\n- Свайп: треба 2+ island-апки (Island Demo + Light Music). Навести на нотч, свайпнути двома пальцями вліво/вправо: апка змінюється, крапки зсуваються."
+            }
+          },
+          {
+            "id": "tests",
+            "title": "Тести",
+            "type": "markdown",
+            "data": {
+              "source": "- `./script/test.sh`: 181 тест пройшов, з них 6 нових у SurfaceTests.\n- Ручна перевірка: compact і open знято скріншотами на MBP 16 з нотчем. Hover і кнопки дій руками не перевіряв (нема доступу до миші).\n- Light Music island.js: `node --check` і симуляція з фейковим player/state (оновлення, дедуплікація, toggle, end). Наживо з реальним треком перевірив користувач: працює.\n- Свайп: зібрано, тести проходять; жест наживо перевірив користувач: працює."
+            }
+          },
+          {
+            "id": "risks",
+            "title": "Ризики",
+            "type": "markdown",
+            "data": {
+              "source": "- Вушка compact перекривають ~76 pt меню-бару з кожного боку нотча.\n- Island-сторінки всіх апок працюють постійно, поки острів увімкнено.\n- Глобальний монітор mouseMoved: без Accessibility, але залежить від того, що macOS шле події."
+            }
+          },
+          {
+            "id": "open-questions",
+            "title": "Відкриті питання",
+            "type": "markdown",
+            "data": {
+              "source": "- Додати island у наявні апки (Light Music: трек і play/pause; таймери)?\n- Наступна зона: menuBar чи widget?\n- DeliveryServer ще не віддає per-device `main` entry (phone.html) на телефони."
+            }
+          }
+        ]
+      },
+      {
+        "id": "tislandnext",
+        "title": "Island next: відкривати апку, дії з тудушками, робота без вкладки",
+        "done": false,
+        "note": "Ask: перевірити Notes в острові; відкривати Music з острова; робити тудушки з острова; щоб процес працював у вкладці або в острові навіть без відкритої вкладки (справжні фонові процеси пізніше). Поки що лише план.\n\nПовний план із чекбоксами: `docs/plans.md` → «Surfaces and the Mac island», пункти 1–5. Там і відмічати прогрес.\n\n**Огляд Notes** (`notes/js/island.js`, зробив чат-агент): API використано правильно. Прогалини: дія «Відкрити тудушку» не виводить вікно Orc; статус зникає, коли закрита вкладка.\n\n**Зроблено (полірування острова, не закомічено)**\n- Відкриття швидше і плавніше (`IslandMotion.open`, spring 0.26 без відскоку, hover 80 мс), свайп швидше (`IslandMotion.swipe`, поріг 30 pt), без циклу на краях списку.\n- Перекриті іконки меню-бару: у відкритому острові кнопка з лічильником і меню; вибір ховає острів на 6 с і клікає іконку, якщо Orc має Accessibility (тоді й справжні назви апок). На macOS 26 усі іконки належать Control Center, тож без дозволу назви з назви вікна або «Menu bar item N». Код: `CoveredMenuBarItems.swift`.\n- Notes: дії острова англійською (у репо апки, не закомічено).\n- План оновлено: `docs/plans.md`, розділ 5.\n\n**Open to-do не працював** (кнопка лише фокусувала тудушку при схованому Orc). Додано: дія `{..., open: true}` спершу показує вікно Orc на вкладці апки, потім шле дію сторінці; `orc.app.open()` з коду. Notes: «Open to-do» з `open: true`. Документація, AGENTS.local.md, промпт чату, docs/plans.md (розділ 1) оновлено.\n- Open to-do перевірив користувач наживо: працює.\n- Закритий острів показує апку, яку останньою дивились у відкритому, поки в ній щось активне; інакше найновішу активність (`IslandService.compactActivity`). Перевірено користувачем наживо: працює.\n- Острів згортається одразу, як курсор виходить (без затримки 0.35 с); не згортається, поки відкрите меню перекритих іконок.\n\nSame task, later: one content animation for all island apps (carousel row, lowered on open). Chat '@' list for style systems and zones (+ menu rows). Options menu: Style system submenu and Zones block. Keyboard Shortcuts window with tabs and search; apps list keys via manifest `shortcuts`. See docs/plans.md → Chat, menus and shortcuts.\n\nPopup: Settings, Shortcuts (sub-tabs) and Agent instructions share one popup (OrcPopup); Settings is no longer a tab. Agent instructions moved to AgentInstructions with a shortcuts section for the agent."
+      },
+      {
+        "id": "tchatperf",
+        "title": "Чат і island: фриз при відправці, затримка кліків у нотчі, клавіатура, правило DRY для агентів",
+        "done": true,
+        "review": true,
+        "note": "Ask: апка зависає при відправці повідомлення в чат; кліки в нотчі (іконки апок, пін) із затримкою; клавіатура не працює, поки чат працює над апкою; додати агентам інструкцію DRY (апка зробила дві різні форми для схожої задачі).\n\n**Зроблено (робоче дерево feature/ios-player, не закомічено)**\n- Фриз: промпт (у чаті апки з її джерелами до 400 KB) писався в stdin CLI синхронно на main; pipe 64 KB блокує, поки CLI стартує і читає, тобто секунди. Тепер запис у фоні (`ChatReplySession.start`, те саме в `WorkerRunner`). `SIGPIPE` ігнорується в `OrcApp`.\n- Читання файлів апки для промпту винесено з main: `AppStore.miniAppBuilderContext` async + `sourceFilesContext` (detached); обхід більше не заходить у node_modules/venv/dist/build (раніше перелічувало все і фільтрувало потім).\n- Клавіатура: та сама причина (кожна відправка і кожен follow-up інструмента блокували main). Плюс island після hover над Orc лишався key window: `IslandController.returnFocus` тепер повертає фокус у вікно Orc, яке мало клавіатуру.\n- Затримка кліків: `onTapGesture(count: 2)` на рядку нотча змушував кнопки в ньому чекати інтервал подвійного кліку. У відкритому island жести тепер на шарі під рядком (`IslandStripTaps`).\n- DRY: новий розділ `AgentInstructions.reuse` у builder-промпті і в Settings → Agent instructions (\"Reusing components\"). Тест у `ComposerMentionTests`.\n- Тести: 200/200 зелені, збірка запущена.\n\n**Перевірити**: відправити повідомлення в чаті апки, вікно не має завмирати; друкувати, поки чат працює; клікнути іконки апок і пін у відкритому island; подвійний клік по вушках закритого island все ще відкриває апку."
+      },
+      {
+        "id": "tplaces",
+        "title": "Місця доставки апок: веб, боти, розширення, Android, десктопи; підключення акаунтів",
+        "done": false,
+        "note": "Ask: одна апка з одного бандла має потрапляти в різні місця: Mac-апка, Mac-острів, Windows, Linux, Chrome, Firefox, Telegram/Viber/WhatsApp/Instagram боти, веб, iPhone, Android. Без хостингу з нашого боку: користувачі входять у свої GitHub, Supabase, Google, Telegram і використовують їхні безкоштовні тарифи.\\n\\n**Три види місць**: хости HTML-бандла (Mac, web, iOS, Android, Windows/Linux Runtime, розширення), нативні картки з даними (`IslandContent`: острів, Live Activity, Watch), чат-канали (боти, викликають `tools` апки).\\n\\n**Порядок**\\n1. Веб-апка: публікація бандла на GitHub Pages / Cloudflare Pages або тунель з токеном.\\n2. Telegram-бот: токен з @BotFather, long polling без публічного URL, дзвінки на `orc.tools`, лише поки Mac онлайн.\\n3. Сторінка Orc `Підключення` (GitHub device flow, Supabase, Google, Telegram): токени в Keychain, апка декларує `\"connections\": [...]` у маніфесті і бачить лише міст, не токен.\\n4. Chrome і Firefox: одне WebExtension, тонка оболонка (бокова панель) над веб-апкою; Chrome MV3 забороняє зовнішній код.\\n5. Android: APK без стору (Play дозволяє JS у WebView), збирається на Intel Mac.\\n6. Пізніше: iPhone/Watch (потребує платного акаунта), Windows/Linux Runtime, WhatsApp/Instagram/Viber (вебхук, бізнес-верифікація, ревʼю).\\n\\nМатриця оновлена в `docs/surfaces.md` (розділ Planned places). Рішення і ризики Apple: секції `decisions`, `risks`.\\n\\n**Готово, коли** веб-апка і Telegram-бот працюють для апки, створеної в чаті, без хостингу й платежів з нашого боку.\n\n**Step 3, Connectors (2026-11-09, branch `feature/connectors`, not committed)** Ask: connect Orc to Productive safely, pull tasks into Notes, show the active status in the notch. Decided: Notes timer drives a Productive timer and timers started elsewhere show in the island; apps get read plus timers, time entries and task status; import = open tasks assigned to me.\n- [x] Orc: `connections` in the manifest, `ConnectorService` (token in a 0600 file, per-app approval, one API host, write allowlist, 30 req / 10 s), `orc.connections.status/request`, Settings → Connectors with Revoke. Spec `docs/connectors.md`, 6 tests in `ConnectorTests`, all 214 tests green.\n- [x] Chat builder prompt knows connections (`AgentInstructions`).\n- [x] Notes (`js/productive.js`, app repo, not committed): Sync Productive button and `syncProductive` tool; Productive page per project; Notes timer starts/stops a Productive timer (one time entry per task and day), moves a not-started task to the first started status; Productive timer from elsewhere shows as island activity `productive` with Stop. Checked with a fake bridge in Node.\n- [ ] Rebuild Orc, connect a real token, Sync, start a task timer, check Productive and the notch (user).\n- [ ] Later: GitHub, Supabase, Google, Telegram as more connectors; Keychain after Developer ID."
+      },
+      {
+        "id": "tisland2",
+        "title": "Острів 2 (експеримент): шари Зараз/Чекає/Апки, стилі активностей, зовнішні інтеграції",
+        "done": true,
+        "note": "Ask (2026-11-08): розвивати острів як щоденний інструмент, а не контейнер мініапок. Окремої апки «ORC Notch» не робимо — це частина Orc. Дати зовнішнім програмам будувати інтеграції в нотчі (не обов'язково через мініапку), але кожна інтеграція видна в Orc як апка. Головний експеримент — система відображення: шари «Зараз / Чекає / Апки», вигляд згорнутого острова залежно від типу активності (для музики кільце не має сенсу). Найкраще з Alcove брати, зокрема анімації; не воювати з ними. Експеримент — в окремій вітці.\n\n**Кроки (усі в експериментальній вітці)**\n- [x] Активність v2, частина 1: `style` (`status` за замовчуванням, `media`), `image` (https або data:image ≤300 KB), `playing`, `endsAt` / `startedAt` (Orc сам малює час щосекунди). Старий `update()` працює як раніше. Код: `IslandContent` в `AppSurfaces.swift`, тести в `SurfaceTests.swift`.\n- [x] Активність v2, частина 2: `id` (кілька на апку, `end(id)` / `end()` для всіх), `level` (ambient / live / attention). Дії приходять з `activity`.\n- [x] Згорнутий острів за `style`: media — обкладинка зліва, еквалайзер справа (стоїть на паузі, нерухомий з Reduce Motion), без кільця; status — як було (кільце й час разом). Окремий стиль timer не знадобився: `endsAt`/`startedAt` працюють у будь-якому стилі. Код: `IslandView.swift` (`IslandArtwork`, `IslandEqualizer`, `IslandLiveText`).\n- [x] Бульбашка другої справи праворуч від нотча (обкладинка, еквалайзер, кільце або іконка). Поки щось чекає, в ній статус, що був у вушках. Наведення або клік відкриває острів на її апці. Код: `IslandService.bubbleActivity`, `IslandBubble`, хіт-тест `IslandController.contains`.\n- [x] Відкритий острів: одна стрічка свайпу Waiting | Now | Apps (`IslandService.pages`, `Page`, `Layer`). Перемикач і точки з розривом між шарами, назва шару біля точок, дзвіночок з лічильником. Відкривається на Waiting, якщо там щось є.\n- [x] Шар Apps: поки що це сторінки апок без активності (запуск з їхньої сторінки). Окрема сітка-лаунчер — якщо знадобиться після перевірки.\n- [x] `attention`: сторінка Waiting (список, кнопки, хрестик = дія `dismiss`), бере згорнутий острів, peek на 4 с (наведення робить його звичайним відкриттям). Pomodoro шле «Focus done» з кнопкою «Start …» (`pomodoro/js/island.js`, не закомічено).\n- [x] Зовнішній вхід: Unix-сокет `island.sock` (0600, лише цей користувач, замість токена) і команда `bin/orc-island` (send / hook), ops update / end / ask / hook. Перше повідомлення нового джерела — питання Allow / Don't allow в острові; відповідь у `islandSources`, перемикачі в налаштуваннях острова → Outside. Код: `IslandIngress.swift`. Перевірено наживо: сокет, помилки, питання для нового джерела (банер).\n- [x] Хук Claude Code (`ClaudeCodeHooks.swift`, формати звірено з docs 2026-11-08): робота з таймером і поточним інструментом, PermissionRequest з Allow / Deny (45 с, потім термінал), «needs you», «done», SessionEnd. Кнопка Outside → Connect Claude Code додає хуки в `~/.claude/settings.json` (бекап, без дублів, тести на тимчасовому файлі). Наживо з Claude Code НЕ перевірено.\n- [ ] Codex: `notify` у config.toml (лише кінець ходу).\n- [x] Light Music шле `style: 'media'`, `playing` і обкладинку треку (`js/features/island.js` у репо апки, не закомічено).\n- [ ] Анімації в стилі Alcove: морфінг форми між станами, живий еквалайзер, peek.\n\n**Не в цій вітці**: Now Playing (MediaRemote), Drop Shelf, профілі, Triggers, реліз-інфраструктура (`tlaunch2`).\n- [x] Перемикач Peeks для кожної апки в налаштуваннях острова (`islandQuietApps`). Тихі апки лишаються у Waiting, але острів не відкривають.\n- [ ] Тиша в режимі Focus: `INFocusStatusCenter` потребує entitlement Communication Notifications, відкладено до підпису (`tlaunch2`).\n- [x] Правки вигляду після відгуку «виглядає погано»: назва шару не переноситься (малими капсом), активна точка — капсула; еквалайзер тонший і спокійніший, на паузі рівна лінія; обкладинка 22 pt. Відкрита картка media: обкладинка 56, назва й виконавець, тонка біла лінія прогресу, кнопки лише іконками по центру (play/pause більша). Наживо з музикою не перевірено.\n- [x] Все активне на одному екрані (відгук користувача): відкритий острів починається з огляду — спершу те, що чекає (помаранчева мітка, хрестик), далі те, що працює; рядок на справу з кнопками-іконками і тонкою лінією прогресу. Рядок відкриває сторінку апки (назад — шеврон зліва), унизу рядок усіх апок острова (крапка під тими, що працюють). Окрема сторінка Waiting, назва шару, точки і перемикач прибрані. Код: `IslandOverview`, `IslandActivityRow`, `IslandService.overviewActivities`, `Page.overview`.\n- [x] Вужче: згорнутий острів — вушка від 52 pt (було 76), відступ 10; відкритий — 380 pt (було 480), висота до 480 (було 360), сторінки острова `resize` 60–480. Сторінки Notes і Pomodoro вже мають медіа-запити під 380–400 px.\n- [x] Згорнутий острів, правки після «ще погано»: окрему бульбашку прибрано (налазила на іконки меню-бару) — друга апка тепер маленькою приглушеною іконкою/обкладинкою в кінці правого вушка (`secondaryActivity`, `IslandSecondaryMark`). Форма з вигнутими назовні верхніми кутами, як «плечі» нотча (`IslandShape.flare`). Вушка від 40 pt. Еквалайзер бере колір з обкладинки (`IslandArtworkStore`: завантаження, кеш 24, середній колір через CIAreaAverage). Наживо згорнутий вигляд не бачив.\n- [x] Баг: після перегляду апки без активності згорнутий острів зникав, хоча інші справи працювали. Тепер `compactActivity` бере справу переглянутої апки, а якщо її немає — найновішу живу справу будь-якої апки; острів ховається лише коли нічого не активне.\n- [x] Згорнутий острів вужчий і інформативніший (відгук «завеликий і мало інформації»): без заголовка (налаштування заголовка поки ігнорується, експеримент), дві справи — по одній цілій (іконка + значення) з кожного боку, «+N» коли більше; кожне вушко завширшки зі свій вміст, тому боки різні і острів зсувається від центру нотча. Перевірено на скріншоті: «⏸ Paused | ▭ 68% / 82%».\n- [x] Назад до однієї справи в згорнутому острові (відгук): лише одна активна справа; перегляд апок у відкритому острові її не змінює. Вибір — кнопка «нотч» на рядку огляду (з'являється при наведенні, у вибраного завжди видна) або «Show in the notch» у контекстному меню; зберігається в `islandCompactApp`. Порядок: те, що чекає → вибрана апка, якщо в неї щось працює → найновіша справа. Друга справа і «+N» прибрані.\n- [x] Острів — не лаунчер (відгук): лише активне. Без активних справ острів не відкривається; відкритий — огляд і сторінки апок, у яких щось працює. Рядок іконок апок і підказку «Nothing running» прибрано. Сторінки острова неактивних апок лишаються завантаженими поза кадром в одному стабільному слоті на апку (без перезавантаження, коли апка стартує чи зупиняється).\n- [x] Закриття будь-якої справи (відгук): хрестик на рядку огляду (для того, що працює, — під курсором). Що чекає — зникає; що працює — ховається, хоч би як часто апка оновлювала, доки апка не завершить справу або не надішле її як attention. Код: `IslandService.closedIDs`, `dismiss`.\n- [x] Memory & CPU (`running-apps`, не закомічено): статус в острові лише поки апка відкрита (`js/features/presence.js` шле island-сторінці `main-open` кожні 5 с, термін 12 с); сам з'являється як попередження (`id: 'warning'`, attention) коли RAM ≥ 90% або CPU ≥ 90% довше 10 с, зникає після 10 с спокою (RAM < 85%, CPU < 80%). Логіку перевірено Node-симуляцією.\n- [x] Острів = процеси, а не апки (потік від користувача): процес «стартує», коли з'являється (новий, почав чекати, знову грає) → оголошення 3 с у трохи більшому острові (фаза `banner`, `IslandBanner`), потім згортається. Займає міні-вигляд лише коли той вільний, інакше стає в список (`miniID`). Пауза (`playing: false`, будь-який процес) — зникає. Закритий хрестиком — зникає, доки не почнеться знову. Останній відкритий в острові процес займає міні-вигляд після виходу. Коли процес міні-вигляду зупиняється чи закривається — бере найновіший інший. Кнопку «показати в нотчі» прибрано. Старий peek (повне відкриття на 4 с) замінено оголошенням.\n- [x] Налаштування в острові: Announces (по апках), Announce Off/2/3/5 s, Paused Leaves/Stays, Notch Last opened/Keeps first (`islandAnnounceSeconds`, `islandKeepPausedMedia`, `islandMiniFollowsOpened`). Рядок «Closed» (заголовок) прибрано з острова.\n- [x] Notes шле `playing: false` на паузі (`notes/js/island.js`, не закомічено) — пауза ховає задачу з острова.\n- [x] Системні HUD в острові (`SystemHUD.swift`): гучність і mute, яскравість вбудованого екрана (приватний DisplayServices), мова клавіатури, живлення (заряджається / від батареї). ~1,6 с під нотчем, перемикачі в налаштуваннях острова → System. Перевірено наживо: зміна гучності показує HUD.\n- [x] Сповіщення Orc (кінець відповіді чату, повідомлення апок, нові версії) — в острові замість банерів macOS, з кнопкою Open; Notices → «Island + macOS» для обох. Наживо не перевірено.\n- [x] Connect Claude Code одразу дозволяє джерело — без окремого питання в острові.\n- [x] Як в Alcove (відгук зі скрінами): HUD тепер у самому рядку нотча (символ і назва зліва, тонка смуга справа, без додаткової висоти; фаза `hud`). Гучність слухає virtual main volume (Audio Hardware Services). Перевірено наживо скріном.\n- [x] Наведення = міні-превʼю (банер процесу з його кнопками), клік — повне відкриття; новий режим «Preview, click» за замовчуванням. Відкритий / превʼю не закривається, поки курсор у межах 18 pt з боків і 28 pt знизу.\n- [x] Музична картка: обкладинка 64, час програний / залишок біля смуги (нове поле `duration`; Light Music його шле, не закомічено).\n- [x] Превʼю як в Alcove (скріни): верхній рядок острова лишається, під ним один рядок «♪ назва · виконавець», що повільно прокручується, якщо довгий; без кнопок. Фаза `preview`, `IslandPreviewLine`, `IslandMarquee`. Наживо не перевірено (наведення не можу зробити).\n- [x] Міні-вигляд показує апку, відкриту останньою: вкладку, вибрану в Orc, сторінку апки в острові, рядок чи кнопку апки, використану в острові (`IslandService.focus`, виклик з `FloatingPanelView` при зміні вкладки). Якщо в неї нічого не працює — як раніше (той, що тримав, або найновіший). Наживо не перевірено.\n- [x] Правки (відгук): відступ між кільцем і текстом 8 pt; превʼю більше не закривається, коли курсор швидко впирається у верхній край екрана (зона тримання сягає за край, +8 pt); вибір в острові (рядок, кнопка, сторінка апки) завжди міняє міні-вигляд, навіть з Notch: Keeps first; повернення в Orc на вкладку апки теж рахується як «відкрив» (лише з Last opened). Причина «не міняється»: у користувача стояло Notch: Keeps first і Paused: Stays.\n- [x] Правки (відгук): превʼю розширюється лише на 10 pt з боку (росте вниз); точки сторінок у відкритому острові (огляд + кожна апка, активна — риска); хрестик при наведенні на рядок прибрано — закриття в меню правої кнопки («Show in the notch», «Hide until it starts again»), рядок підсвічується під курсором; клік по нотчу відкриває одразу — прибрано подвійний клік, через який кожен клік чекав інтервал подвійного кліку.\n- [x] Один активний процес — острів відкривається одразу на його апці, без огляду. Останній екран праворуч — лаунчер (`Page.launcher`, `IslandLauncher`): плитки всіх апок острова, зелена крапка у тих, що працюють; клік відкриває сторінку апки (вона лишається серед сторінок, поки острів не закриється). Нічого не працює — клік по нотчу відкриває лаунчер.\n- [x] Затримка закриття: острів і превʼю тримаються 0,4 с після виходу курсора (налаштування Closes: одразу / 0,4 / 0,8 / 1,5 с).\n- [x] Заголовок відкритого острова: зліва іконки сторінок (огляд, апки, лаунчер) замість точок і «N active»; справа «+», шпилька, налаштування.\n- [x] «+» — список апок острова з перемикачем «показувати завжди» (`islandTrackedApps`, міст `surfaceTracked`, JS `orc.island.tracked()` і подія `track`). Memory & CPU показує статус завжди, коли доданий (перевірено Node-симуляцією). Закрити: перемикач у «+» або правий клік на рядку → Remove from the island.\n- [x] «+» тепер лаунчер (відгук): плитки всіх апок острова, клік відкриває сторінку апки; окремий екран «лаунчер» у свайпі і список «+» з перемикачами прибрано. «Тримати в острові» — правий клік на плитці (шпилька на плитці). Нічого не працює — клік по нотчу відкриває лаунчер.\n- [x] Правки (відгук): лаунчер не показує апки, що вже в острові (працюють або закріплені); порожній — «Everything is already in the island». Назву апки зліва вгорі прибрано (з однією сторінкою там нічого).\n- [x] Лаунчер показує всі апки, у яких нічого не працює, і закріплені теж (зі шпилькою), щоб можна було запустити музику чи задачу; правий клік — закріпити / прибрати. Клік поза островом закриває повний вигляд одразу в усіх режимах (крім шпильки).\n- [x] Правий клік з іконками для апки (`IslandAppMenu.swift`): назва апки, Open in Orc, Reload (для сторінок), Show in the notch, Keep in / Remove from the island, Close. Одне меню скрізь: рядки огляду, іконки зверху, плитки лаунчера, сторінка апки в острові (WKWebView), картка, рядок нотча.\n- [x] Навігація спрощена (відгук): свайп лише між «домом» (список, або сама апка, коли активна одна) і лаунчером праворуч; апка відкривається кліком по рядку/плитці між ними, назад — шеврон зліва або свайп. Іконки сторінок зверху прибрано. Шпильку на плитках лаунчера прибрано (незрозуміла); «Keep in the island» лишився в меню правого кліку.\n- [x] Правки (відгук зі скрінами): превʼю зникає одразу при виході курсора; рух мʼякший, як у macOS (spring без помітного відскоку); еквалайзер — 5 смуг з градієнтом, «вдихом» і акцентами; зліва вгорі на всіх екранах іконки списку й апок; на сторінці апки праворуч +, шпилька і ✕ замість шестірні, на списку — + і шестірня (шпильку зі списку прибрано); острів відкривається там, де його залишили (остання апка); правий клік по рядку показує червону ✕ справа.\n- [x] Навігація (відгук): свайп лише назад зі сторінки апки до списку (коли список є); лаунчер лише кнопкою +; на сторінці апки зліва стрілка назад з «N running», на списку — іконки апок. Закриття прибирає процес з острова повністю, разом зі сторінкою; відкриття апки з лаунчера або її вкладки в Orc повертає закритий процес (`unhide`).\n- [x] 2026-11-09: закомічено (9c518ea) і злито в main fast-forward. Не запушено. Зміни в репо мініапок (light-music, notes, pomodoro, running-apps) не закомічені.",
+        "chatId": "22b27264-3158-47b5-a831-28d0fab162a4",
+        "sections": [
+          {
+            "id": "decisions",
+            "title": "Рішення",
+            "type": "markdown",
+            "data": {
+              "source": "- 2026-11-08: окремої апки ORC Notch немає, острів — частина Orc.\n- Зовнішні програми можуть публікувати активності напряму (CLI, URL, сокет), без мініапки. В Orc кожне джерело видно як апку: дозвіл, налаштування, вимкнення.\n- Згорнутий вигляд малює ядро нативно за `style` активності; HTML лише у відкритому острові.\n- Профілі не робимо; замість них правило на апку «може привертати увагу» і тиша у Focus.\n- Найкраще з Alcove беремо (форма, анімації, музика), не копіюємо дизайн один в один.\n- Експеримент в окремій вітці, у main не зливати до рішення користувача."
+            }
+          },
+          {
+            "id": "open-questions",
+            "title": "Відкриті питання",
+            "type": "markdown",
+            "data": {
+              "source": "- Вітка: з якого стану? На `feature/ios-player` багато незакомічених змін острова (IslandService, IslandView, IslandSettingsView).\n- Шар «Апки»: показувати всі апки з островом чи лише вибрані користувачем?\n- Чи має зовнішнє джерело право відкривати свою сторінку в острові (HTML), чи лише нативну картку?\n- Approve для Claude Code з нотча: досить хука `PermissionRequest`, чи треба окремий канал відповіді?"
+            }
+          },
+          {
+            "id": "diagram",
+            "title": "Схема: шари острова",
+            "type": "diagram",
+            "data": {
+              "source": "flowchart LR\n  subgraph SRC[Джерела активностей]\n    MA[Мініапка Orc: orc.island.update]\n    EXT[Зовнішня програма: orc activity post / сокет]\n    NAT[Ядро: таймери, пізніше Now Playing]\n  end\n  SRC --> CORE[Ядро: пріоритети, рівні, дозволи]\n  CORE --> C[Згорнутий: головна справа + бульбашка другої]\n  CORE --> PEEK[attention: peek 3-4 с]\n  C -- hover --> O\n  PEEK --> O\n  subgraph O[Відкритий острів: одна стрічка свайпу]\n    W[Чекає] --- N[Зараз] --- A[Апки: запуск нового]\n  end",
+              "caption": "Активності з трьох джерел проходять через ядро; відкритий острів — одна стрічка з трьох шарів."
+            }
+          },
+          {
+            "id": "how-to-verify",
+            "title": "Як перевірити",
+            "type": "markdown",
+            "data": {
+              "source": "- Увімкни трек у Light Music: у згорнутому острові зліва обкладинка, справа рухомий еквалайзер, кільця немає.\n- Пауза: еквалайзер лягає й стоїть. Наведення: картка з великою обкладинкою, прогресом і кнопками.\n- Pomodoro і Notes виглядають як раніше (кільце й час).\n- `./script/test.sh` — 202 тести зелені.\n\n**Шари (частина 2)**\n- Наведи на острів з кількома апками: зліва іконки з розривом між Now і Apps, справа назва шару і точки.\n- Pomodoro: постав коротку тривалість у налаштуваннях апки, дочекайся кінця — острів сам відкривається на 4 с на Waiting з «Focus done» і кнопкою «Start short break»; згорнутий острів показує це, поки не закриєш хрестиком або не стартуєш.\n- Свайп двома пальцями: Waiting → Now → Apps.\n\n**Бульбашка і Peeks (частина 3)**\n- Музика + таймер Notes/Pomodoro: у вушках одна справа, праворуч окрема бульбашка з обкладинкою іншої. Наведи на бульбашку — острів відкривається на її апці.\n- Шестірня в острові → рядок Peeks: вимкни Pomodoro, дочекайся кінця сесії — у Waiting є, острів сам не відкривається.\n\n**Огляд (частина 4)**\n- Наведи на острів: одна сторінка з усіма активними справами, кнопки працюють прямо в рядку, унизу іконки апок.\n- Клік по рядку — сторінка апки; шеврон зліва вгорі — назад. Свайп вбік теж працює.\n\n**Вибір апки для нотча (частина 5)**\n- Наведи на рядок в огляді — з'явиться кнопка-«нотч»; натисни: згорнутий острів показує цю апку. Ще раз — назад до найновішої справи.\n- Відкрий в острові апку без справ і закрий: згорнутий острів не змінюється.\n\n**Закриття і Memory & CPU (частина 6)**\n- Наведи на рядок у огляді → хрестик → рядок зникає і не повертається, поки апка сама не завершить або не попередить.\n- Memory & CPU: закрий вкладку апки — за ~12 с статус зникає з острова. Відкрий — з'являється. При RAM ≥ 90% острів сам показує «Мало вільної памʼяті».\n\n**Процеси (частина 7)**\n1. Порожній нотч → старт задачі в Notes: 3 с більший острів із задачею, потім міні з часом.\n2. Увімкни трек: 3 с оголошення треку, міні лишається з задачею; трек у списку огляду.\n3. Пауза треку або задачі — зникає з острова.\n4. Відкрий трек в острові (клік по рядку) і вийди — міні показує трек.\n5. Зупини задачу (або закрий хрестиком) коли вона в міні — міні бере трек.\n\n**Зовнішні програми і Claude Code (частина 8)**\n- В острові висить питання «Orc self-test wants to show…» від моєї перевірки — натисни Don't allow (або воно зникне після перезапуску).\n- Шестірня → Outside → Connect Claude Code. Потім у новій сесії Claude Code: перше повідомлення спитає дозволу для Claude Code → Allow. Далі: промпт → процес з часом; запит дозволу → Allow / Deny в острові; кінець → «done».\n\n**Alcove-подібне (частина 9)**\n- Зміни гучність або яскравість — у рядку нотча «🔈 Volume ▬▬▬».\n- Наведи на острів з музикою — мале превʼю з кнопками; клік — повний вигляд; відведи курсор трохи вбік/вниз — не закривається."
+            }
+          }
+        ]
+      },
+      {
+        "id": "tnotchmotion",
+        "title": "Анімації нотча і апки: рівень Alcove / Arc / Dia",
+        "done": true,
+        "note": "Знайти найкращі природні анімації для нотча і апки; зараз гірше ніж Alcove, Arc, Dia.",
+        "sections": [
+          {
+            "id": "findings",
+            "title": "Знахідки",
+            "type": "markdown",
+            "data": {
+              "source": "**Як зараз (код):** відкриття `spring(0.36, 0.88)` — майже без відскоку; закриття `spring(0.26, 1)`; контент `arrive` (blur 6, scale 0.92) із затримкою 40 мс; форма `IslandShape` анімує лише один радіус + розмір, плечі (flare) не змінюються; немає `matchedGeometryEffect` між закритим і відкритим станом; немає хаптики; паузи через `Task.sleep`. Панель не анімується (це правильно).\n\n**Що в інших (реальний код):**\n- boring.notch: open `spring(0.42, 0.8)`, close `spring(0.45, 1.0)`; `NotchShape` з `AnimatablePair(top 6, bottom 14)` → відкрито ~15/20; контент `.scale(0.8, anchor: .top)`+opacity; `matchedGeometryEffect` для обкладинки і еквалайзера; `.sensoryFeedback(.alignment)` на hover/swipe; тінь 0.7/r6 лише коли відкрито.\n- Atoll: open `spring(0.42, 1.0)`, hover `.bouncy.speed(1.2)`, заміна контенту `.blurReplace`, таби `scale 0.965` + `spring(0.34, 0.88)`, blur під час жесту до 8.\n- DynamicNotchKit: open `.bouncy(0.4)`, close `.smooth(0.4)`, compact↔expanded `.snappy(0.4)`; вуха входять `blur 10 + scale(x: 0)` від камери.\n- Alcove, Arc, Dia — закритий код; лише відгуки (\"buttery smooth\"). Решта — оцінка.\n\n**Топ змін для нас (за впливом):**\n1. Форма: анімувати верхній (flare) і нижній радіуси разом (`AnimatablePair`), закрито ~6/10, відкрито ~14/22.\n2. Відкриття з видимим, але малим відскоком: `spring(0.42, 0.78–0.8)`; закриття `spring(0.4, 1)`; між станами `.snappy`.\n3. Вуха закритого острова: вхід `scale(x: 0)` від камери + blur 10.\n4. Контент: `blurReplace` / blur 10 + scale 0.9 від верху, стаггер дітей 30–50 мс.\n5. `matchedGeometryEffect`: іконка/обкладинка з вуха перелітає у відкритий вигляд.\n6. Свайп між апками слідує за пальцем (offset = travel), спружина підхоплює швидкість.\n7. Хаптика `.alignment` на відкриття і перемикання апки.\n8. Числа `contentTransition(.numericText())` для таймерів і trailing.\n9. Тінь під відкритим островом.\n10. Вкладки апок у вікні: `scale 0.965` + `spring(0.34, 0.88)`, вихід `scale 0.92` + `.smooth(0.22)`.\n\nДжерела: github.com/TheBoredTeam/boring.notch, github.com/Ebullioscopic/Atoll, github.com/MrKai77/DynamicNotchKit, developer.apple.com/videos/play/wwdc2023/10158, macstories.net (огляд Alcove)."
+            }
+          },
+          {
+            "id": "changes",
+            "title": "Що змінено",
+            "type": "markdown",
+            "data": {
+              "source": "- `IslandShape`: анімуються радіус і плечі разом (`AnimatablePair`); радіуси 10 / 15 / 20 / 24, плечі 6 → 12 відкрито.\n- `IslandMotion`: open `spring(0.42, 0.8)` з малим відскоком, close `spring(0.36, 1)`, між закритими станами `state` `spring(0.32, 0.86)`, контент `contentIn` з затримкою 50 мс.\n- Вуха: перехід `IslandMotion.ears` — ростуть від камери (scale x 0.4→1) з blur 10.\n- Відкритий контент: scale 0.9 від верху, blur 10; рядки огляду по черзі через 40 мс (`IslandMotion.Stagger`).\n- Значок вуха перелітає в іконки відкритого рядка (`matchedGeometryEffect`).\n- Числа таймерів котяться (`compatNumericText`, macOS 14+).\n- Тінь під відкритим островом.\n- Свайп: сторінки йдуть за пальцями з опором (до 48 pt, `dragOffset`), потім пружина.\n- Хаптика `.alignment` на відкриття і перемикання сторінки.\n- Вкладки в вікні: вибраний фон ковзає між вкладками (`matchedGeometryEffect`), нові ростуть, закриті зменшуються (`OrcMotion.tab`).\n- Дозвіл бекенду апки тепер питає острів (`IslandService.ask`) і чекає відповіді: Allow / Don’t Allow / Details… (Details або вимкнений острів — звичайне вікно macOS)."
+            }
+          },
+          {
+            "id": "how-to-verify",
+            "title": "Як перевірити",
+            "type": "markdown",
+            "data": {
+              "source": "- Навести на нотч: відкриття з легким відскоком, контент з'являється з розмиття, рядки по черзі, плечі розширюються.\n- Відвести курсор: закриття без відскоку; повернути курсор посеред закриття — розвертається плавно.\n- Запустити таймер: вуха ростуть від камери; секунди котяться.\n- Свайп двома пальцями в відкритому острові: сторінка трохи йде за пальцями.\n- Перемикати вкладки в вікні: фон вкладки ковзає.\n- Змінити файл мініапки з бекендом і відкрити її: запит у нотчі, чекає відповіді."
+            }
+          }
+        ],
+        "result": "Зроблено всі 10 змін анімацій + запит дозволу бекенду в нотчі. Збірка і 214 тестів ок; вживу не перевірено.",
+        "chatId": "7449e16f-1f74-4059-b6ca-99085441068b"
+      },
+      {
+        "id": "tnotesschedule",
+        "title": "Notes: заплановані тудушки в нотчі, сповіщення, іконки тудушок і генерація іконок",
+        "done": true,
+        "chatId": "7449e16f-1f74-4059-b6ca-99085441068b",
+        "note": "Заплановані задачі мають з'являтися в нотчі як «скоро» (за замовчуванням за 10 хв до початку, налаштовується на задачі), плюс сповіщення (налаштовується на задачі). Іконки для тудушок, видно і в нотчі; генерація іконок моделлю.",
+        "result": "Замість раннього сповіщення: «Next» у нотчі з відліком, на початку — будильник (острів відкривається, світиться, дзвонить звук). Звуки: 6 вбудованих + свої файли. Питання (дозвіл бекенду) тепер повний рядок з підписаними кнопками. Логіку перевірено в Node, діалог — у браузері-імітації; вживу не перевірено.",
+        "sections": [
+          {
+            "id": "changes",
+            "title": "Що змінено",
+            "type": "markdown",
+            "data": {
+              "source": "- `js/schedule.js` (main і island.html): головна сторінка публікує заплановані тудушки в `localStorage` `notes.schedule.items`; нагадування веде сторінка острова (вона живе без вкладки), інакше головна. Стан `notes.schedule.state` (sent / snooze / dismissed) спільний, без дублів.\n- У нотчі: активність `soon-<id>` рівня attention за `lead` хв: назва, «Starts at 14:30 · сторінка», відлік `endsAt`, іконка тудушки; дії Start (відкриває Notes і запускає таймер) і «In 5 min». Після початку червона «Was due», зникає через 15 хв або коли таймер пішов.\n- Сповіщення `orc.notify` один раз за `notifyLead` хв.\n- `js/todo-extras.js`: у контекстному меню тудушки «Schedule…» та «Icon…»; діалог розкладу (дата, час, хв до нотча, сповіщення вкл/викл і хв); рядок під тудушкою «⏰ Today 14:30 · 🔔», клік відкриває розклад.\n- Іконка: 16 іконок (SVG у Notes, SF Symbol у нотчі) або згенерована `orc.ai.generateImage` (64 px PNG data URL); показ ліворуч від тексту; у нотчі як знак таймера.\n- Маніфест: дозволи `imageGeneration`, `notifications`; налаштування `scheduleLeadMinutes` (10), `scheduleNotify` (так), `scheduleNotifyMinutes` (10).\n- `island.js`: на `pagehide` закінчує лише `main`, не всі активності."
+            }
+          },
+          {
+            "id": "how-to-verify",
+            "title": "Як перевірити",
+            "type": "markdown",
+            "data": {
+              "source": "- Settings → Apps → Reload Apps (Orc спитає дозвіл бекенду в нотчі — файли змінились).\n- Правий клік на тудушці → Schedule… → час через 12 хв, Save. Рядок «⏰ Today …» під нею.\n- За 10 хв: тудушка в нотчі (Waiting), сповіщення. «In 5 min» ховає на 5 хв; Start відкриває Notes і запускає таймер.\n- Правий клік → Icon… → вибрати іконку або Generate; іконка біля тексту і в нотчі, коли таймер іде."
+            }
+          },
+          {
+            "id": "risks",
+            "title": "Ризики",
+            "type": "markdown",
+            "data": {
+              "source": "- Нагадування без відкритої вкладки працюють лише з увімкненим островом (живе island.html); інакше потрібна відкрита вкладка Notes.\n- Повтори розкладу (щодня тощо) не зроблено.\n- Положення іконки біля тексту у вкладених тудушках не перевірено візуально."
+            }
+          },
+          {
+            "id": "changes2",
+            "title": "Будильник і звуки (2026-11-10)",
+            "type": "markdown",
+            "data": {
+              "source": "- `js/schedule.js`: за `lead` хв — жива активність «Next at 14:30 · сторінка» з відліком і «Start now»; на початку — `level: attention`, `alarm: true`, дії Start / In 5 min / Silence; звук до 1 хв; сповіщення лише в момент початку (вимикається на задачі).\n- `js/sounds.js`: Chime, Bell, Digital, Marimba, Rise, Soft pulse (Web Audio), свої файли до 1.5 MB у `localStorage` `notes.sounds.custom`; у діалозі Schedule — вибір, ▶ прослухати, додати файл.\n- Маніфест: `scheduleSound` (choice), `scheduleNotify` = сповіщення на початку; `scheduleNotifyMinutes` прибрано.\n- Orc: `IslandContent.alarm`; `IslandService.raiseAlarm` відкриває й пришпилює острів до відповіді, червоне пульсування `IslandAlarmGlow`; рядок будильника/питання повний (`alarmRow` 116 pt, підписані кнопки); `ask()` теж alarm; вебвʼю мініапок грають звук без кліку (`mediaTypesRequiringUserActionForPlayback = []`)."
+            }
+          },
+          {
+            "id": "changes3",
+            "title": "Іконки і звуки, раунд 3",
+            "type": "markdown",
+            "data": {
+              "source": "- `js/icon-picker.js`: один вибір іконок для тудушок і сторінок; згенеровані іконки йдуть у бібліотеку `localStorage` `notes.icons.custom` і показуються в загальному списку; на кожній ↻ (нова версія, замінює всюди) і × (видалити, знімає всюди).\n- Генерація: вставити (⌘V) або перетягнути картинку як референс, вона йде в `generateImage({images})`.\n- Сторінки: іконка над заголовком (кнопка «Add icon» при наведенні, клік змінює), у сайдбарі перед назвою (`page.pageIcon`).\n- Свій звук: окрема кнопка «Add your own sound…» з прихованим input, файл приймається і за розширенням (m4a без MIME), помилки в рядку статусу; свій звук можна видалити в діалозі.\n- Перевірено в браузері-імітації: генерація → бібліотека → тудушка і сторінка, іконка в сайдбарі й над заголовком, додавання звуку m4a."
+            }
+          }
+        ]
+      },
+      {
+        "id": "ttaskstracker",
+        "title": "Трекер дня в нотчі Orc: таски підвʼязуються, Untitled час з логом",
+        "done": true,
+        "chatId": "b8efea62-4921-4939-81ad-f34abc55e2ce",
+        "note": "Таймер має завжди йти в нотчі, коли запущений (як тайм-трекер). Запущені таски підвʼязуються до нього; коли жодна не запущена — Untitled. Бачити, скільки було Untitled і коли.",
+        "result": "Трекер у самому Orc (не в мініапці). Іде весь день, підхоплює таймер таски в нотчі (Notes to-do, таймер Productive), без таски — Untitled. Один рядок у нотчі. Лог у вікні Time log. Тести проходять, збірка є; вживу перевірено лише автостарт від таймера Productive.",
+        "sections": [
+          {
+            "id": "changes",
+            "title": "Що змінено",
+            "type": "markdown",
+            "data": {
+              "source": "- Перша спроба (трекер в апці Tasks) прибрана повністю: користувач не користується Tasks.\n- `Sources/Orc/Services/DayTracker.swift`: `DayTrackerLog` (відрізки, on/off, `seen`, дні з поділом опівночі) і `DayTracker` (стежить за `IslandService.$activities`, файл `OrcPM/DayTracker.json`, рядок Untitled з `startedAt`, вікно Time log `DayTrackerLogView`).\n- Таска = активність мініапки з `startedAt` або `playing: true`, не на паузі, не media/ambient/attention; не зовнішні програми (Claude Code) і не рядки Orc.\n- `IslandService`: `DayTracker.sourceID` як у notices — дії, dismiss, prune, клік по рядку відкриває Time log, без анонсу.\n- `IslandSettingsView`: рядок Day tracker (On/Off, Time log). `OrcApp`: `DayTracker.shared.start()`.\n- `docs/surfaces.md`: розділ Day tracker. Тести `Tests/OrcTests/DayTrackerTests.swift` (7)."
+            }
+          },
+          {
+            "id": "decisions",
+            "title": "Рішення",
+            "type": "markdown",
+            "data": {
+              "source": "- Трекер живе в Orc, не в мініапці: лише хост бачить таймери всіх апок.\n- Старт таймера таски вмикає трекер; Stop трекера не зупиняє таску, і той самий таймер не вмикає його знову.\n- Один годинник у нотчі: поки йде таска, видно її рядок; рядок трекера тільки для Untitled."
+            }
+          },
+          {
+            "id": "tests",
+            "title": "Тести",
+            "type": "markdown",
+            "data": {
+              "source": "- `./script/test.sh --filter DayTrackerTests`: 7 пройдено.\n- Збірка `./script/build_and_run.sh` ок."
+            }
+          },
+          {
+            "id": "how-to-verify",
+            "title": "Як перевірити",
+            "type": "markdown",
+            "data": {
+              "source": "- Відкрий нотч → шестерня → Day tracker: On / Time log.\n- Зупини таймер таски: у нотчі рядок Untitled (помаранчевий), час іде від зупинки, підпис «Day … · untitled today …».\n- Запусти таску в Notes: рядок Untitled зникає, лишається рядок таски.\n- Time log: дні, відрізки з часом початку й кінця, Untitled помаранчевим, фільтр Untitled only."
+            }
+          },
+          {
+            "id": "open-questions",
+            "title": "Відкриті питання",
+            "type": "markdown",
+            "data": {
+              "source": "- Віддавати Untitled відрізок тасці (у Productive як time entry)?\n- Кнопка старту трекера на виду (лаунчер +), а не лише в шестерні."
+            }
+          }
+        ]
+      },
+      {
+        "id": "tsysnotices",
+        "title": "Сповіщення інших апок (macOS банери) в нотчі",
+        "done": true,
+        "chatId": "724387d6-0fe4-4ed2-ace8-14c3740a61d6",
+        "note": "Ask: усі системні сповіщення показувати в нотчі.\nЗроблено: Sources/Orc/Services/SystemNotifications.swift читає банери з процесу com.apple.notificationcenterui через Accessibility (AXObserver + опитування 1.5 с), бере назву апки/заголовок/текст, показує як notice в острові (іконка апки як image, Open натискає банер або активує апку). Режим «Other apps» в налаштуваннях острова: Off / Island (банер macOS закривається, зникає і з Notification Center) / Island + macOS; AppSettings.islandSystemNotices, nil = island. IslandService.notifyExternal. Власні сповіщення Orc уже йшли в острів раніше.\nПеревірено 2026-11-11: банер Claude з'явився в острові (назва апки + текст, іконка). Accessibility треба видаляти (−) і додавати знову після кожної збірки (ad-hoc підпис). ORC_DEBUG_NOTICES=1 пише дерево Notification Center в ~/Library/Logs/Orc/orc.log."
+      }
+    ],
+    "links": [
+      {
+        "label": "Chat: прибрали оркестратор, чат напряму в claude/codex",
+        "url": "vscode://anthropic.claude-code/open?session=51998c6e-2d2b-4856-8195-c79cce410e13",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: restore deleted apps, per-app chat sidebar",
+        "url": "vscode://anthropic.claude-code/open?session=92aa67c1-b22b-4c12-a5e6-5ca90d312b5b",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: dock reopen after window close",
+        "url": "vscode://anthropic.claude-code/open?session=fb8ef29f-a076-47cf-ae85-ddf934262f87",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: відео з Mac на телефон (Варта)",
+        "url": "vscode://anthropic.claude-code/open?session=ebe0552e-3ff2-40c8-bd23-1e794ee271da",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: аналіз і launch plan",
+        "url": "vscode://anthropic.claude-code/open?session=91688169-9e66-42de-b0ed-bd620ac90937",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: зони і девайси, Mac island",
+        "url": "vscode://anthropic.claude-code/open?session=66a669e7-dd9f-4b65-a635-e4658f8b24f1",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: plan for iPhone + Watch (Pomodoro on all zones)",
+        "url": "vscode://anthropic.claude-code/open?session=47e2e5bc-d01c-47b5-8e8b-4b2b697f2122",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: фриз чату, затримка кліків island, клавіатура, правило DRY",
+        "url": "vscode://anthropic.claude-code/open?session=e0aa661f-6b3a-4544-898c-4ac962a73770",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: острів 2 — шари, зовнішні інтеграції, найкраще з Alcove",
+        "url": "vscode://anthropic.claude-code/open?session=22b27264-3158-47b5-a831-28d0fab162a4",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: connectors, Productive in Notes and the island",
+        "url": "vscode://anthropic.claude-code/open?session=7449e16f-1f74-4059-b6ca-99085441068b",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: Tasks — трекер дня в нотчі, Untitled час",
+        "url": "vscode://anthropic.claude-code/open?session=b8efea62-4921-4939-81ad-f34abc55e2ce",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: системні сповіщення в нотчі",
+        "url": "vscode://anthropic.claude-code/open?session=724387d6-0fe4-4ed2-ace8-14c3740a61d6",
+        "kind": "chat"
+      }
+    ],
+    "materials": [
+      {
+        "label": "Handover для наступних сесій ШІ",
+        "path": "docs/HANDOVER.md"
+      },
+      {
+        "label": "Реліз і оновлення",
+        "path": "docs/release.md"
+      }
+    ],
+    "timeSpent": 80,
+    "sections": [
+      {
+        "id": "delivery-diagram",
+        "title": "Delivery: схема",
+        "type": "diagram",
+        "data": {
+          "source": "flowchart LR\n  subgraph Mac[Orc на Mac]\n    MA[Мініапка: web-бандл + manifest targets]\n    BE[Backend мініапки]\n    SRV[LAN сервер HTTP/WS + Bonjour]\n    DEV[Панель Devices]\n    MA --> SRV\n    BE --> SRV\n    DEV --- SRV\n  end\n  SRV -- QR + токен --> BR[Браузер: iPhone / Android / TV]\n  SRV -- протокол deploy/reload/log --> IP[Orc Player iOS]\n  SRV -- протокол --> AP[Orc Player Android / Android TV]\n  IP -. AirPlay .-> ATV[Apple TV]\n  MA -- експорт Capacitor --> ST[Окрема апка App Store / Play]",
+          "caption": "Як мініапки з Orc потрапляють на пристрої"
+        }
+      },
+      {
+        "id": "risks",
+        "title": "Delivery: ризики",
+        "type": "markdown",
+        "data": {
+          "source": "- **Безпека LAN-сервера**: без парування будь-хто в мережі бачить апки і їхній backend. Сервер вимкнений за замовчуванням, тільки з токеном.\n- **iOS Local Network permission**: Player мусить попросити доступ до локальної мережі, інакше Bonjour мовчить.\n- **Backend живе на Mac**: на пристрої апка з backend працює лише поки Mac у мережі. Для окремих апок треба інший хостинг.\n- **Apple TV без WebView**: web-бандли там не працюють, потрібен окремий підхід (фаза 5).\n- **App Store**: Player, що завантажує код ззовні, проходить як інструмент розробника/внутрішня апка (TestFlight), не як публічний релізний продукт.\n- **Фаєрвол macOS**: Orc підписаний ad-hoc, фаєрвол блокує вхідні з'єднання і може питати знову після кожної перезбірки. Довгостроково треба стабільний підпис (Apple Development).\n\n# Apple: правила для Player (2026-11-07)\n- **Правила App Store 4.7**: HTML5/JS міні-апки в хості дозволені, але хост не може відкривати їм нативні API через міст (4.7.2), потрібні індекс апок з universal links (4.7.4), вікові обмеження (4.7.5), скарги на вміст (4.7.1). Наш `window.orc` з нативним мостом у публічній версії під питанням, Player у TestFlight з мостом Apple може не пропустити на зовнішньому ревʼю. Правило 2.5.2 забороняє завантажувати код, що змінює функції апки (4.7 є винятком для міні-апок).\n- **Сира зона**: апки, згенеровані AI, у хості: коментатори кажуть, що вони під повним ревʼю разом з 4.2/4.3. Явної заборони чи дозволу нема.\n- **Запасний шлях**: PWA без акаунта (Delivery 2): працює в Safari, без нативного моста, годинника і острова.\n- **TestFlight**: перша збірка проходить App Review for TestFlight; термін збірки історично 90 днів (не підтверджено), перезаливати вчасно.\n- Джерела: developer.apple.com/app-store/review/guidelines, /testflight, /news/?id=xcz1s7cz (Mini Apps Partner Program, 15% на покупки в апці, не обовʼязкова).\n"
+        }
+      },
+      {
+        "id": "open-questions",
+        "title": "Delivery: відкриті питання",
+        "type": "markdown",
+        "data": {
+          "source": "- Чи потрібна робота поза локальною мережею (через relay/tunnel), чи вистачає Wi‑Fi?\n- Apple TV: нативний рендерер, AirPlay чи пропустити?\n- Player роздаємо лише собі (Xcode / TestFlight) чи плануємо публічний реліз?\n- Які телевізори реально є: Android TV, Samsung (Tizen), LG (webOS), Apple TV?"
+        }
+      },
+      {
+        "id": "rtc-diagram",
+        "title": "Відео: схема WebRTC",
+        "type": "diagram",
+        "data": {
+          "source": "flowchart LR\n  CAM[Камера або екран Mac] --> FF[ffmpeg avfoundation]\n  FF -- RTP H.264 + Opus, UDP localhost --> BE[Backend Варти: werift]\n  BE -- WebRTC, LAN host candidates --> PH[Телефон: Safari / Chrome / Orc Player]\n  PH -- POST /api/rtc/offer --> PX[Delivery-проксі Orc]\n  PX --> BE\n  BE -. fallback .-> MJ[MJPEG кадри /api/frame]\n  MJ --> PH",
+          "caption": "Як відео доходить до телефону"
+        }
+      },
+      {
+        "id": "rtc-risks",
+        "title": "Відео: ризики",
+        "type": "markdown",
+        "data": {
+          "source": "- **werift і SHA256-апрув**: `node_modules` у теці апки змінює хеш і вимагає повторного апруву; зафіксувати версію і вендорити.\n- **UDP і фаєрвол**: WebRTC іде UDP напряму Mac -> телефон. Фаєрвол macOS питає окремо для `node`. Ad-hoc підпис Orc скидає дозвіл після перезбірки.\n- **Дозволи камери/екрана**: ffmpeg запускає Orc, тож TCC-дозвіл видається Orc. Після перезбірки (новий cdhash) може просити знову.\n- **Затримка і H.264**: апаратного кодека немає у ffmpeg-збірці за замовчуванням; `h264_videotoolbox` швидший, але перевірити параметри низької затримки.\n- **Wi-Fi ізоляція клієнтів**: на гостьових мережах телефон не побачить Mac ні по HTTP, ні по UDP.\n- **Безпека**: потік бачить кожен спарений пристрій; кімнати Варти мають код, але парування Orc єдина межа в LAN."
+        }
+      },
+      {
+        "id": "launch-plan",
+        "title": "Launch plan: факти і пріоритети",
+        "type": "markdown",
+        "data": {
+          "source": "# Факти (аналіз 2026-10-27)\n\n- Код бекенду мініапки (`server.js`) лежить у папці апки; дані в `RuntimeState/Backends/<id>` поза git.\n- Git-репо мають 8 з 23 папок `MiniApps/Web` (чат-апки, memory/storage-monitor). `ensureRepository` викликається лише коли чат змінює апку або відкрита панель версій.\n- `.gitignore` апок: `node_modules/`; кроку `install` у маніфесті немає.\n- Сторонні апки без перезбірки Orc можливі: web-бандл + бекенд на node/python3/bun/deno. Обмеження: інтерпретатор на Mac, вендорені залежності, лише bridge-permissions, довіра до коду (права користувача).\n\n# Пріоритети\n- P0: безпека, вибір Codex/Claude, легасі, маніфест v2\n- P1: оновлення Orc (Sparkle), оновлення апок, реєстр, клони і злиття\n- P2: фідбек, голос окремо, дизайн чату і Settings\n\n# Порядок\nLaunch 1 → 2 → 3 → 4.\n"
+        }
+      },
+      {
+        "id": "decisions",
+        "title": "Рішення: Player, доставка, iCloud",
+        "type": "markdown",
+        "data": {
+          "source": "**Статус 2026-11-07: платити за Developer-акаунт поки не готові.** Усе нижче про Player в акаунті відкладено. Зараз без витрат: PWA (Delivery 2), LAN-доставка, Mac-апка; Xcode з безкоштовним Personal Team тільки для власних тестів на своєму iPhone (збірка живе 7 днів).\n\n# Рішення (2026-11-07): як Player потрапляє до користувачів\n\n- **Апки будуються лише на Mac** (агенти Claude/Codex там). На iPhone і Watch апки тільки доставляються і запускаються. Чату і генерації в Player немає.\n- **Один Player у твоєму Apple Developer-акаунті** ($99 на рік платиш ти, користувачі нічого не платять і не ставлять Xcode). Розповсюдження: TestFlight за публічним посиланням (до 10 000 тестерів), далі, можливо, App Store.\n- **Доставка між пристроями через iCloud (CloudKit)**, не лише LAN: Mac кладе бандл апки й стан у приватну базу користувача, iPhone і Watch забирають. Mac-ввімкнення для запуску апки не потрібне; backend-апки (Node/Python) працюють тільки поки Mac онлайн. Тільки Apple-пристрої.\n- **Пейринг не потрібен**: один Apple ID на всіх пристроях. Код чи email лише для спільного доступу іншій людині (CKShare).\n- **Mac-апка**: Developer ID + нотаризація, DMG, Sparkle. В Mac App Store не йдемо (Orc запускає CLI, backend-и, shell).\n- **Intel Mac 2018** (Sequoia 15.x максимум): годиться як runtime, збирати Player краще на Apple Silicon.\n- **Режим \"будувати на телефоні\" не потрібен.**\n\n# Підготовка\n1. Платний Developer-акаунт (на цьому Mac підписних ідентифікацій немає).\n2. Xcode на Apple Silicon Mac, вхід у Xcode під акаунтом.\n3. Developer ID для Orc, iCloud-контейнер, bundle id для Player і Watch.\n"
+        }
+      }
+    ],
+    "managerChatId": "8515363d-313a-492a-aaaf-a80b5e0e7f9f"
+  }
+}

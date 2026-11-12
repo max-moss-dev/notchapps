@@ -1,0 +1,78 @@
+{
+  "id": "feature-notch-stage1",
+  "title": "Notch apps: stage 1",
+  "type": "feature",
+  "icon": "rocket",
+  "order": 5,
+  "description": "Notch-only product: integrations, payments, sales",
+  "data": {
+    "summary": "Notch-only cut done; app is now NotchApps (app.notchapps.mac) with its own data folder, runs next to Orc. Next: background host, notch polish.",
+    "context": "# Notch apps: stage 1\n\nThis repo is a copy of Orc (`max-moss-dev/orc`). The product is now the **notch only**: the island over the MacBook camera with apps living in it. No main window, no app editing UI.\n\n## Stages\n\n1. **Now: integrations, payments, sales.** Polish the notch, reach 30-50 integrations, take payments, start selling.\n2. Later: users customise apps and install community apps (the chat builder, editor, version control come back then).\n3. Later: main area apps (the workspace window comes back then).\n\nStage 1 is done when 30-50 integrations ship and the app is on sale.\n\n## Decisions (2026-11-12)\n\n- The workspace window, launcher, tabs, chat builder, file editor, diff, app version control UI, app tests UI and logs panel go out of the build. Their code stays in git history (`main`, commit 8a22939) for stages 2-3.\n- Settings become their own small window: Island, Apps (on/off only, no editing), Connectors, Updates.\n- Every app runs from the notch. Apps that only sent status from their open tab need a hidden background host for their main page.\n- `orc.app.open()` and `open: true` actions open the app's page in the island instead of a window.\n- Kept: island, island ingress (outside programs, Claude Code approvals), system HUD, system notifications, day tracker, menu bar overflow, connectors, mini app backends, Sparkle updates.\n\n## State after the cut (2026-11-12)\n\nNo main window. Settings window (Island, Apps, Connectors, Updates) from the menu bar, ⌘, or the island gear. Everything an app shows lives in the island. Status-only apps (status sent from their open tab) show nothing until `tbghost` lands.\n\n## Open questions\n\n- Final product name (working name NotchApps, bundle id `app.notchapps.mac`, decided 2026-11-12). Git `origin` still points at `max-moss-dev/orc`.\n- Apple Developer account: one org account (nevercodes) for all apps; decide before the first public build, since the signing team ties users' Accessibility grants.\n- Payments provider (Paddle / Lemon Squeezy / Stripe + own licence server) and pricing (one-time, subscription, per-integration packs).\n- Which 30-50 integrations first.\n\n## Work branch\n\n`feature/notch-only`, cut from `feature/notch-motion` with its uncommitted work still in the tree.",
+    "links": [
+      {
+        "label": "Chat: notch-only plan and cut",
+        "url": "vscode://anthropic.claude-code/open?session=f76830a2-cc9c-4aab-b1dd-52d061bbc091",
+        "kind": "chat"
+      }
+    ],
+    "materials": [
+      {
+        "label": "Island / surfaces spec",
+        "path": "docs/surfaces.md"
+      },
+      {
+        "label": "Connectors spec",
+        "path": "docs/connectors.md"
+      },
+      {
+        "label": "Old Orc board",
+        "path": ".ai-canvas/canvases/feature-mugwivqo.json"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "tnotchcut",
+        "title": "Notch only: remove main window and app editing",
+        "done": true,
+        "chatId": "f76830a2-cc9c-4aab-b1dd-52d061bbc091",
+        "note": "Ask: focus on the notch only, remove the main area app and the UI for editing apps for now.\nSteps:\n1. Settings in their own window (Island, Apps on/off, Connectors, Updates).\n2. Remove the workspace window, launcher, tabs, chat sidebar, file editor, diff, version control UI, tests UI, logs panel; menu bar and hot key open the island.\n3. orc.app.open / open:true actions open the app's island page.\n4. Remove the chat builder (ChatStore, engines, composer) once nothing in the notch needs it.\n5. Build, run, screenshot the notch.\n\nDone 2026-11-12 (branch feature/notch-only, uncommitted):\n- Removed the workspace window and everything only it used: FloatingPanelView/Controller, OrcPopup, BottomDock, LogsPanel, FileEditorView, FileDiffView, AppVersionControlView, AppTestsSettings, ChatMiniAppView, ChatComposerInput, LauncherSearchField, AppCapabilitiesPanel, EngineProblemView, NoticeToast, OrcLoader.\n- Removed the chat builder: ChatStore, ChatReplySession, ChatEngine(+Health), Claude/Antigravity stream parsers, AgentInstructions/Skills, DesignGuide/DesignSystem(+Catalog), ComposerMention, ImageGenerationService (orc generateImage now returns unsupported), UsageLimits, CLIProbeService, ProjectResolver, WorkerRunner, TerminalSession(+Runner), AppFileEditor, Dictation, Screenshot, AppTestRunner, AppVersionControl, CommitMessageGenerator, GitHubAccountService, SecretScanner, WebPublisher.\n- AppStore: chat, tasks, terminal sessions and app install/clone code removed (2530 -> ~1000 lines). Bridge methods createTask/listTasks/getTask/appendTask and terminal* now return unsupported.\n- New Views/SettingsWindow.swift: own Settings window with sidebar Island / Apps / Connectors / Updates; OrcSettings.open opens it. SettingsView cut to those four pages.\n- Orc runs as an accessory app (no Dock icon); Settings switch it to regular while open. Hot key and menu bar \"Open Island\" toggle the island pinned (IslandService.toggleOpen).\n- orc.app.open, open:true actions, notice \"Open\", macOS notification click, card tap: open the app's page in the island (IslandService.openApp). Double-click toggles the app's page.\n- App notices (orc.notify) go to the island first, macOS banner only when the island is off.\n- Tests: builder tests removed; ./script/test.sh 92 tests pass. Build green; launched, island shows.\n- Data model types (WorkerKind, PMTask, ChatMessage) stay for now so the shared state.json still decodes; drop them with the new data folder (tidentity)."
+      },
+      {
+        "id": "tbghost",
+        "title": "Background host for app main pages",
+        "done": false,
+        "note": "Status-only apps (Light Music, Memory & CPU) sent orc.island.update from their open tab. With no tabs, Orc keeps their main page loaded in a hidden web view while the app is on in the island."
+      },
+      {
+        "id": "tidentity",
+        "title": "Own name, bundle id and data folder",
+        "done": true,
+        "note": "Stop sharing ai.orc.pm and OrcPM with real Orc; build script must not kill real Orc. Waits for the product name.\n\nDone 2026-11-12: bundle id app.notchapps.mac (from the owner), working name NotchApps.\n- New Sources/Orc/App/AppIdentity.swift (name, bundle id, folder name). Data: ~/Library/Application Support/NotchApps; logs: ~/Library/Logs/NotchApps; island socket, orc-island bin, Claude Code hook path, connectors, day tracker follow it.\n- script/lib/bundle.sh: APP_NAME=NotchApps, BUNDLE_ID=app.notchapps.mac, PRODUCT_NAME=Orc (Swift target/module not renamed yet). dist/NotchApps.app; build_and_run kills only NotchApps.\n- Sparkle feed off until NOTCHAPPS_RELEASES_REPO is set (Orc's feed would have replaced this app with Orc). Monaco and dictation/speech plist entries dropped.\n- Delivery LAN server no longer starts (same port 7419 as Orc; not stage 1).\n- Copied island apps light-music, notes, pomodoro, running-apps (+ their Data) from OrcPM to NotchApps. Connectors not copied: connect Productive again in Settings.\n- Build + 92 tests green; NotchApps runs next to Orc, island shows.\nOpen: git origin still max-moss-dev/orc; Swift target/module still named Orc."
+      },
+      {
+        "id": "tnotchpolish",
+        "title": "Notch polish pass",
+        "done": false,
+        "note": "Go over closed, preview, open, banner and HUD states; first-run onboarding in the notch; empty state when no app is active."
+      },
+      {
+        "id": "tintegrations",
+        "title": "Integrations: kit and first 10 of 30-50",
+        "done": false,
+        "note": "A repeatable recipe per integration (connector + island app + test), then the first batch. List to agree with the owner."
+      },
+      {
+        "id": "tpayments",
+        "title": "Payments and licences",
+        "done": false,
+        "note": "Provider, trial, licence check in the app, which integrations are paid."
+      },
+      {
+        "id": "tsell",
+        "title": "Sales pipeline: site, notarized download, updates",
+        "done": false,
+        "note": "Landing page, notarized DMG, Sparkle feed, analytics, onboarding email."
+      }
+    ]
+  }
+}
