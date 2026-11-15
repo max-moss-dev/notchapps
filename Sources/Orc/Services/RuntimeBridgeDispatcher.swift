@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Runs one `window.orc` bridge call for a web mini app. Shared by the Mac webview
+/// Runs one `window.notch` bridge call for a web mini app. Shared by the Mac webview
 /// and by devices that relay calls over the delivery protocol.
 @MainActor
 enum RuntimeBridgeDispatcher {

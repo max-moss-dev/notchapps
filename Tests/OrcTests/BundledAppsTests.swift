@@ -1,0 +1,43 @@
+import Foundation
+import Testing
+@testable import Orc
+
+/// The apps NotchApps ships (repo `Apps/`, copied into the bundle): each must load as an island-only app.
+@Suite struct BundledAppsTests {
+    private var appsFolder: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Apps", isDirectory: true)
+    }
+
+    private func folders() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: appsFolder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+    }
+
+    @Test func shipsTheThreeApps() throws {
+        #expect(Set(try folders().map(\.lastPathComponent)) == ["notes", "pomodoro", "running-apps"])
+    }
+
+    @Test func everyAppIsAnIslandPageWithNoBackend() throws {
+        for folder in try folders() {
+            let data = try Data(contentsOf: folder.appendingPathComponent("manifest.json"))
+            let manifest = try JSONDecoder().decode(RuntimeWebAppManifest.self, from: data)
+            #expect(manifest.schemaVersion == 1)
+            #expect(manifest.backend == nil, "\(manifest.id) must not need a backend")
+            let island = try #require(manifest.entry(for: .island), "\(manifest.id) has no island page")
+            #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(island).path))
+            #expect(manifest.entry == island, "\(manifest.id): the island page is the whole app")
+        }
+    }
+
+    @Test func pagesUseTheNotchBridgeOnly() throws {
+        for folder in try folders() {
+            let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
+                .compactMap { $0 as? URL }.filter { ["js", "html"].contains($0.pathExtension) } ?? []
+            for file in files {
+                let text = try String(contentsOf: file, encoding: .utf8)
+                #expect(!text.contains("window.orc"), "\(file.lastPathComponent) still talks to window.orc")
+            }
+        }
+    }
+}

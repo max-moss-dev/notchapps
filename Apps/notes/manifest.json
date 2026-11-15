@@ -1,0 +1,24 @@
+{
+  "details" : "To-dos with timers. The running task counts up in the closed island and in the day tracker.",
+  "entry" : "island.html",
+  "icon" : "checklist",
+  "id" : "notes",
+  "kind" : "runtimeWeb",
+  "name" : "Tasks",
+  "permissions" : [],
+  "projectPath" : "",
+  "schemaVersion" : 1,
+  "surfaces" : [
+    {
+      "devices" : [
+        "mac"
+      ],
+      "entry" : "island.html",
+      "zone" : "island"
+    }
+  ],
+  "targets" : [
+    "mac"
+  ],
+  "version" : "2.0.0"
+}

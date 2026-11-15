@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tasks</title>
+<link rel="stylesheet" href="css/notch.css">
+<link rel="stylesheet" href="css/tasks.css">
+</head>
+<body>
+<main id="app">
+  <section class="current" id="current" hidden>
+    <div class="current-text">
+      <span class="caption">Working on</span>
+      <div class="current-title" id="currentTitle"></div>
+    </div>
+    <div class="current-time num" id="currentTime">0:00</div>
+    <div class="current-actions">
+      <button class="round" id="pause" title="Pause"></button>
+      <button class="round primary" id="finish" title="Done"></button>
+    </div>
+  </section>
+  <ul class="tasks" id="tasks"></ul>
+  <p class="empty" id="empty" hidden>Nothing to do. Add a task below.</p>
+  <form class="add" id="addForm" autocomplete="off">
+    <input type="text" id="addInput" placeholder="Add a task" maxlength="200">
+  </form>
+  <footer class="footer" id="footer" hidden>
+    <button class="ghost link" id="toggleDone"></button>
+    <button class="ghost link" id="clearDone">Clear</button>
+  </footer>
+</main>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

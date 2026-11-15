@@ -1,0 +1,27 @@
+{
+  "details" : "CPU and memory now, and the apps using the most. Keep it in the island to see CPU load in the closed notch.",
+  "entry" : "island.html",
+  "icon" : "gauge.with.dots.needle.50percent",
+  "id" : "running-apps",
+  "kind" : "runtimeWeb",
+  "name" : "Memory & CPU",
+  "permissions" : [
+    "activeAppsRead",
+    "activeAppsControl"
+  ],
+  "projectPath" : "",
+  "schemaVersion" : 1,
+  "surfaces" : [
+    {
+      "devices" : [
+        "mac"
+      ],
+      "entry" : "island.html",
+      "zone" : "island"
+    }
+  ],
+  "targets" : [
+    "mac"
+  ],
+  "version" : "2.0.0"
+}

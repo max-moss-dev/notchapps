@@ -33,7 +33,7 @@ enum IslandAppMenu {
                 }
             })
         }
-        let open = [Item(title: "Open in Orc", icon: "arrow.up.forward.app") {
+        let open = [Item(title: "Open", icon: "arrow.up.forward.app") {
             withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
             service.openApp(appID, store: store)
         }]

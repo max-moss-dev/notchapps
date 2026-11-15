@@ -1,0 +1,40 @@
+.meters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.meter { background: var(--fill); border-radius: 13px; padding: 9px 12px 11px; }
+.meter-head { display: flex; justify-content: space-between; align-items: baseline; }
+.meter-value { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; margin: 2px 0 7px; }
+.meter-value small { font-size: 12px; font-weight: 500; color: var(--fg-3); margin-left: 2px; letter-spacing: 0; }
+.meter-bar { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.meter-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--green); transition: width 0.6s var(--ease), background 0.4s; }
+.meter-bar i.warm { background: #f5c451; }
+.meter-bar i.hot { background: var(--red); }
+
+.list-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; }
+
+.apps { list-style: none; margin: 0; padding: 0; }
+.app {
+  display: grid;
+  grid-template-columns: 22px 1fr auto 26px;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 9px;
+  transition: background 0.15s;
+}
+.app:hover { background: var(--fill); }
+.app img, .app .blank { width: 22px; height: 22px; border-radius: 5px; }
+.app .blank { background: var(--fill-strong); }
+.app .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .name small { color: var(--fg-3); margin-left: 5px; font-size: 11px; }
+.app .value { display: flex; align-items: center; gap: 10px; color: var(--fg-2); }
+.app .value .v { min-width: 50px; text-align: right; }
+.app .track { width: 44px; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.app .track i { display: block; height: 100%; border-radius: 2px; background: var(--fg-3); transition: width 0.6s var(--ease); }
+.app .quit { width: 26px; height: 26px; padding: 0; opacity: 0; background: transparent; color: var(--fg-3); }
+.app:hover .quit { opacity: 1; }
+.app .quit:hover { background: var(--fill-hover); color: var(--fg); }
+.app .quit.confirm { opacity: 1; width: auto; padding: 0 9px; background: var(--red); color: #fff; font-size: 12px; }
+.app .quit.host { visibility: hidden; }
+
+.error { color: var(--fg-3); font-size: 12px; margin: 8px 0 0; }

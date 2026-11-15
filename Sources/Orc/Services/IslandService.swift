@@ -93,13 +93,13 @@ enum SurfacePages {
         }
     }
 
-    /// Calls `window.orc._surfaceEvent(event)` in the app's pages: all zones or one, skipping the pages of `exceptZone`.
+    /// Calls `window.notch._surfaceEvent(event)` in the app's pages: all zones or one, skipping the pages of `exceptZone`.
     static func emit(appID: UUID, zone: SurfaceZone? = nil, exceptZone: SurfaceZone? = nil, type: String, data: [String: Any] = [:]) {
         let event: [String: Any] = ["type": type, "data": data]
         guard let json = try? JSONSerialization.data(withJSONObject: event), let text = String(data: json, encoding: .utf8) else { return }
         for entry in entries where entry.appID == appID && (zone == nil || entry.zone == zone) && entry.zone != exceptZone {
             guard let webView = entry.webView else { continue }
-            webView.evaluateJavaScript("window.orc && window.orc._surfaceEvent && window.orc._surfaceEvent(\(text))", completionHandler: nil)
+            webView.evaluateJavaScript("window.notch && window.notch._surfaceEvent && window.notch._surfaceEvent(\(text))", completionHandler: nil)
         }
     }
 }

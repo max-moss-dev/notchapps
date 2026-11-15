@@ -420,11 +420,6 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func openRuntimeMiniAppsFolder() {
-        ensureMiniAppDirectories()
-        NSWorkspace.shared.open(appsRootURL)
-    }
-
     func performRuntimeWebBridgeCall(
         method: String,
         params: [String: Any],
@@ -490,6 +485,16 @@ final class AppStore: ObservableObject {
             }
             saveRuntimeMiniAppState(values, for: miniApp)
             return runtimeWebSuccessPayload(message: "App state saved")
+        case "readDataFile":
+            // A JSON file the app (or an older version of it) left in its own data folder, such as Notes' notes.json.
+            guard let name = params["name"] as? String, name.hasSuffix(".json"), !name.contains("/"), !name.hasPrefix(".") else {
+                throw RuntimeWebBridgeError.invalidParameters("Give the name of a .json file in the app's data folder")
+            }
+            let url = backendDataDirectory(for: miniApp).appendingPathComponent(name)
+            guard let data = try? Data(contentsOf: url), data.count <= 20_000_000 else {
+                return runtimeWebSuccessPayload(message: "No such file", extra: ["text": NSNull()])
+            }
+            return runtimeWebSuccessPayload(message: "Data file", extra: ["text": String(decoding: data, as: UTF8.self)])
         case "copyToClipboard":
             try ensureRuntimeWebPermission(.clipboard, in: manifest)
             let text = (params["text"] as? String ?? "")
@@ -561,9 +566,19 @@ final class AppStore: ObservableObject {
         persistence.stateURL.deletingLastPathComponent()
     }
 
-    /// Apps/<folder>: one git repo per app.
+    /// The apps NotchApps ships: `Contents/Resources/Apps/<folder>` in the bundle, read only. Each app is an island page
+    /// with its own manifest; the source lives in the repo's `Apps/` folder (see docs/apps.md).
+    /// `NOTCHAPPS_APPS_DIR` points at another folder (the repo's `Apps/` while working on an app); only then are the
+    /// folders watched and reloaded on change.
     var appsRootURL: URL {
-        orcFolderURL.appendingPathComponent("Apps", isDirectory: true)
+        if let override = Self.appsDirectoryOverride { return override }
+        return (Bundle.main.resourceURL ?? URL(fileURLWithPath: Bundle.main.bundlePath))
+            .appendingPathComponent("Apps", isDirectory: true)
+    }
+
+    nonisolated static var appsDirectoryOverride: URL? {
+        guard let path = ProcessInfo.processInfo.environment["NOTCHAPPS_APPS_DIR"], !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
     }
 
     /// TestResults/<folder>: screenshots and the last report of an app's tests, never in git.
@@ -585,21 +600,23 @@ final class AppStore: ObservableObject {
         return dataDirectoryURL(forFolder: folder)
     }
 
+    /// The apps themselves are read only; only their data folders are created.
     private func ensureMiniAppDirectories() {
         do {
-            try FileManager.default.createDirectory(at: appsRootURL, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: dataRootURL, withIntermediateDirectories: true)
         } catch {
-            NSLog("Failed to create Orc apps directory: \(error.localizedDescription)")
+            NSLog("Failed to create the apps data directory: \(error.localizedDescription)")
         }
     }
 
     private func startRuntimeMiniAppsWatcher() {
         stopRuntimeMiniAppsWatcher()
-        ensureMiniAppDirectories()
+        // Bundled apps never change while the app runs.
+        guard Self.appsDirectoryOverride != nil else { return }
 
         let descriptor = open(appsRootURL.path, O_EVTONLY)
         guard descriptor >= 0 else {
-            NSLog("Failed to watch Orc runtime mini app directory")
+            NSLog("Failed to watch the apps directory")
             return
         }
 

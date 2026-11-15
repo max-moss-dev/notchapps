@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory &amp; CPU</title>
+<link rel="stylesheet" href="css/notch.css">
+<link rel="stylesheet" href="css/monitor.css">
+</head>
+<body>
+<main id="app">
+  <section class="meters">
+    <div class="meter" id="cpuMeter">
+      <div class="meter-head"><span class="caption">CPU</span><span class="caption num" id="cpuCores"></span></div>
+      <div class="meter-value num" id="cpuValue">–</div>
+      <div class="meter-bar"><i id="cpuBar"></i></div>
+    </div>
+    <div class="meter" id="memMeter">
+      <div class="meter-head"><span class="caption">Memory</span><span class="caption num" id="memTotal"></span></div>
+      <div class="meter-value num" id="memValue">–</div>
+      <div class="meter-bar"><i id="memBar"></i></div>
+    </div>
+  </section>
+  <section class="list-head">
+    <span class="caption">Using the most</span>
+    <div class="segmented" id="sort" role="group" aria-label="Sort by">
+      <button data-sort="cpu" aria-pressed="true">CPU</button>
+      <button data-sort="memory" aria-pressed="false">Memory</button>
+    </div>
+  </section>
+  <ul class="apps" id="apps"></ul>
+  <p class="error" id="error" hidden></p>
+</main>
+<script src="js/monitor.js"></script>
+</body>
+</html>

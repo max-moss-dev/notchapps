@@ -73,7 +73,7 @@ private struct RuntimeWebView: NSViewRepresentable {
         #if DEBUG
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         #endif
-        configuration.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "orcBridge")
+        configuration.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "notchBridge")
         configuration.userContentController.addUserScript(WKUserScript(
             source: injectedBridgeScript,
             injectionTime: .atDocumentStart,
@@ -152,7 +152,7 @@ private struct RuntimeWebView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "orcBridge", contentWorld: .page)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "notchBridge", contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: WebPointerStabilizer.handlerName)
         if coordinator.surface == .main {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: WebBackgroundTracker.handlerName)
@@ -222,171 +222,77 @@ private struct RuntimeWebView: NSViewRepresentable {
         return "<html><body style=\"font:13px -apple-system;color:#888;display:grid;place-items:center;height:90vh;white-space:pre-wrap;text-align:center\">\(escaped)</body></html>"
     }
 
+    /// `window.notch`: what a bundled app's page may ask NotchApps for. See docs/apps.md.
     private var injectedBridgeScript: String {
         """
-        window.orc = {
+        window.notch = {
           environment: {
-            kind: 'runtimeWeb',
-                        version: 1,
-                        permissions: \(permissionsJSONString),
-                        device: 'mac',
-                        surface: '\(surface.rawValue)'
-                    },
-                    invoke(method, params = {}) {
-                        return window.webkit.messageHandlers.orcBridge.postMessage({ method, params });
-                    },
-                    getCapabilities() { return this.invoke('getCapabilities'); },
-                    getStorageUsage() { return this.invoke('getStorageUsage'); },
-                    scanStorageFolders() { return this.invoke('scanStorageFolders'); },
-                    getCPUUsage() { return this.invoke('getCPUUsage'); },
-                    getLargeContainerUsage() { return this.invoke('getLargeContainerUsage'); },
-                    getContainerDiskUsage() { return this.invoke('getContainerDiskUsage'); },
-                    getContainerUsage() { return this.invoke('getContainerUsage'); },
-                    performContainerAction(params) { return this.invoke('performContainerAction', params); },
-                    getMemoryUsage() { return this.invoke('getMemoryUsage'); },
-                    getActiveApps(params = {}) { return this.invoke('getActiveApps', params); },
-                    getAppIcon(params) { return this.invoke('getAppIcon', params); },
-                    performActiveAppAction(params) { return this.invoke('performActiveAppAction', params); },
-                    getAppState() { return this.invoke('getAppState'); },
-                    setAppState(params) { return this.invoke('setAppState', params); },
-                    subscribe(method, callback, onError = console.error, interval = 3000) {
-                        let stopped = false, busy = false;
-                        const tick = async () => {
-                            if (stopped || busy) return;
-                            busy = true;
-                            try { const value = await this.invoke(method); if (!stopped) callback(value); }
-                            catch (error) { if (!stopped) onError(error); }
-                            finally { busy = false; }
-                        };
-                        const timer = setInterval(tick, Math.max(1000, interval));
-                        const stop = () => { stopped = true; clearInterval(timer); };
-                        window.addEventListener('pagehide', stop, {once: true});
-                        tick();
-                        return stop;
-                    },
-                    onActiveAppsChanged(callback, onError) { return this.subscribe('getActiveApps', callback, onError); },
-                    createTask(params) {
-                        return this.invoke('createTask', params);
-                    },
-                    listTasks(params = {}) {
-                        return this.invoke('listTasks', params);
-                    },
-                    getTask(params) {
-                        return this.invoke('getTask', params);
-                    },
-                    appendTask(params) {
-                        return this.invoke('appendTask', params);
-                    },
-                    copyToClipboard(params) {
-                        return this.invoke('copyToClipboard', params);
-                    },
-                    openURL(params) {
-                        return this.invoke('openURL', params);
-                    },
-                    notify(titleOrParams, body) {
-                        return this.invoke('notify', typeof titleOrParams === 'string' ? { title: titleOrParams, body: body || '' } : titleOrParams);
-                    },
-                    runTerminalCommand(params) {
-                        return this.invoke('runTerminalCommand', params);
-                    },
-                    startTerminalSession(params) {
-                        return this.invoke('startTerminalSession', params);
-                    },
-                    listTerminalSessions(params = {}) {
-                        return this.invoke('listTerminalSessions', params);
-                    },
-                    readTerminalSession(params) {
-                        return this.invoke('readTerminalSession', params);
-                    },
-                    sendTerminalInput(params) {
-                        return this.invoke('sendTerminalInput', params);
-                    },
-                    stopTerminalSession(params) {
-                        return this.invoke('stopTerminalSession', params);
-                    },
-                    reloadApps() {
-                        return this.invoke('reloadApps', {});
-                    },
-                    web: {
-                        listeners: {},
-                        open(options) { return window.orc.invoke('webOpen', options || {}); },
-                        async eval(id, script, args) { return (await window.orc.invoke('webEval', { id, script, args: args || {} })).result; },
-                        show(id) { return window.orc.invoke('webShow', { id }); },
-                        hide(id) { return window.orc.invoke('webHide', { id }); },
-                        status(id) { return window.orc.invoke('webStatus', { id }); },
-                        close(id) { return window.orc.invoke('webClose', { id }); },
-                        on(id, callback) {
-                            (this.listeners[id] = this.listeners[id] || new Set()).add(callback);
-                            return () => this.listeners[id].delete(callback);
-                        },
-                        _emit(message) { for (const callback of this.listeners[message.id] || []) { try { callback(message.data); } catch (e) { console.error(e); } } }
-                    },
-                    surfaces: {
-                        listeners: new Set(),
-                        list() { return window.orc.invoke('getSurfaces'); },
-                        post(data, zone) { return window.orc.invoke('surfacePost', { data, zone, from: window.orc.environment.surface }); },
-                        on(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
-                    },
-                    surface(zone) {
-                        const orc = window.orc;
-                        return {
-                            zone,
-                            update(content) { return orc.invoke('surfaceUpdate', Object.assign({}, content || {}, { zone })); },
-                            end(id) { return orc.invoke('surfaceEnd', id == null ? { zone } : { zone, id: String(id) }); },
-                            tracked() { return orc.invoke('surfaceTracked', { zone }).then(r => !!(r && r.tracked)); },
-                            resize(size) { return orc.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
-                            post(data) { return orc.surfaces.post(data, zone); },
-                            on(type, callback) {
-                                return orc.surfaces.on(event => { if (event.type === type && (event.data || {}).zone === zone) callback(event.data || {}); });
-                            }
-                        };
-                    },
-                    get island() { return this.surface('island'); },
-                    app: { open() { return window.orc.invoke('openSelf'); } },
-                    connections: {
-                        status(id) { return window.orc.invoke('connectorStatus', { id }); },
-                        request(id, options = {}) {
-                            return window.orc.invoke('connectorRequest', { id, method: options.method || 'GET', path: options.path || '', query: options.query || {}, body: options.body == null ? null : options.body });
-                        }
-                    },
-                    ai: {
-                        generateImage(options) { return window.orc.invoke('generateImage', options || {}); }
-                    },
-                    settings: {
-                        values: \(settingsJSONString),
-                        listeners: new Set(),
-                        get(id) { return this.values[id]; },
-                        all() { return Object.assign({}, this.values); },
-                        set(id, value) { return window.orc.invoke('setSetting', { id, value }); },
-                        on(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
-                    },
-                    _surfaceEvent(event) {
-                        if (event.type === 'settings' && event.data) {
-                            const settings = this.settings;
-                            settings.values[event.data.id] = event.data.value;
-                            for (const callback of settings.listeners) { try { callback(event.data.id, event.data.value, settings.all()); } catch (e) { console.error(e); } }
-                        }
-                        for (const callback of this.surfaces.listeners) { try { callback(event); } catch (e) { console.error(e); } }
-                    },
-                    tools: {
-                        handlers: {},
-                        register(name, handler) { this.handlers[name] = handler; },
-                        async _call(name, args) {
-                            const handler = this.handlers[name];
-                            if (!handler) throw new Error('Tool not registered by the page: ' + name);
-                            return await handler(args || {});
-                        }
-                    },
-                    backend: {
-                        async fetch(path, init = {}) {
-                            const r = await window.orc.invoke('backendRequest', { path, method: init.method || 'GET', headers: init.headers || {}, body: typeof init.body === 'string' ? init.body : (init.body == null ? undefined : JSON.stringify(init.body)), timeout: init.timeout });
-                            const text = r.bodyEncoding === 'base64' ? atob(r.body) : r.body;
-                            return { status: r.status, ok: r.status >= 200 && r.status < 300, headers: r.headers, text: async () => text, json: async () => JSON.parse(text) };
-                        },
-                        status() { return window.orc.invoke('getBackendStatus'); },
-                        logs() { return window.orc.invoke('getBackendLogs'); },
-                        restart() { return window.orc.invoke('restartBackend'); }
-                    }
+            version: 1,
+            permissions: \(permissionsJSONString),
+            device: 'mac',
+            surface: '\(surface.rawValue)'
+          },
+          invoke(method, params = {}) {
+            return window.webkit.messageHandlers.notchBridge.postMessage({ method, params });
+          },
+          getCPUUsage() { return this.invoke('getCPUUsage'); },
+          getMemoryUsage() { return this.invoke('getMemoryUsage'); },
+          getActiveApps(params = {}) { return this.invoke('getActiveApps', params); },
+          getAppIcon(params) { return this.invoke('getAppIcon', params); },
+          performActiveAppAction(params) { return this.invoke('performActiveAppAction', params); },
+          getAppState() { return this.invoke('getAppState'); },
+          setAppState(params) { return this.invoke('setAppState', params); },
+          readDataFile(name) { return this.invoke('readDataFile', { name }).then(r => r && r.text); },
+          copyToClipboard(text) { return this.invoke('copyToClipboard', { text }); },
+          openURL(url) { return this.invoke('openURL', { url }); },
+          notify(title, body) { return this.invoke('notify', { title: title || '', body: body || '' }); },
+          surfaces: {
+            listeners: new Set(),
+            list() { return window.notch.invoke('getSurfaces'); },
+            post(data, zone) { return window.notch.invoke('surfacePost', { data, zone, from: window.notch.environment.surface }); },
+            on(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
+          },
+          surface(zone) {
+            const notch = window.notch;
+            return {
+              zone,
+              update(content) { return notch.invoke('surfaceUpdate', Object.assign({}, content || {}, { zone })); },
+              end(id) { return notch.invoke('surfaceEnd', id == null ? { zone } : { zone, id: String(id) }); },
+              tracked() { return notch.invoke('surfaceTracked', { zone }).then(r => !!(r && r.tracked)); },
+              resize(size) { return notch.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
+              post(data) { return notch.surfaces.post(data, zone); },
+              on(type, callback) {
+                return notch.surfaces.on(event => { if (event.type === type && (event.data || {}).zone === zone) callback(event.data || {}); });
+              }
+            };
+          },
+          get island() { return this.surface('island'); },
+          app: { open() { return window.notch.invoke('openSelf'); } },
+          connections: {
+            status(id) { return window.notch.invoke('connectorStatus', { id }); },
+            request(id, options = {}) {
+              return window.notch.invoke('connectorRequest', { id, method: options.method || 'GET', path: options.path || '', query: options.query || {}, body: options.body == null ? null : options.body });
+            }
+          },
+          settings: {
+            values: \(settingsJSONString),
+            listeners: new Set(),
+            get(id) { return this.values[id]; },
+            all() { return Object.assign({}, this.values); },
+            set(id, value) {
+              this.values[id] = value;
+              return window.notch.invoke('setSetting', { id, value });
+            },
+            on(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
+          },
+          _surfaceEvent(event) {
+            if (event.type === 'settings' && event.data) {
+              const settings = this.settings;
+              settings.values[event.data.id] = event.data.value;
+              for (const callback of settings.listeners) { try { callback(event.data.id, event.data.value, settings.all()); } catch (e) { console.error(e); } }
+            }
+            for (const callback of this.surfaces.listeners) { try { callback(event); } catch (e) { console.error(e); } }
+          }
         };
         """
     }

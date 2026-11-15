@@ -7,7 +7,7 @@
   "description": "Notch-only product: integrations, payments, sales",
   "data": {
     "summary": "Stage 1 = 46 integrations, tasks and productivity first, 20-week plan from Nov 12; notch-only cut and own identity done.",
-    "context": "# Notch apps: stage 1\n\nThis repo is a copy of Orc (`max-moss-dev/orc`). The product is now the **notch only**: the island over the MacBook camera with apps living in it. No main window, no app editing UI.\n\n## Stages\n\n1. **Now: integrations, payments, sales** (see the Integrations plan section: 46 integrations, 20 weeks). Polish the notch, reach 30-50 integrations, take payments, start selling.\n2. Later: users customise apps and install community apps (the chat builder, editor, version control come back then).\n3. Later: main area apps (the workspace window comes back then).\n\nStage 1 is done when 30-50 integrations ship and the app is on sale.\n\n## Decisions (2026-11-12)\n\n- The workspace window, launcher, tabs, chat builder, file editor, diff, app version control UI, app tests UI and logs panel go out of the build. Their code stays in git history (`main`, commit 8a22939) for stages 2-3.\n- Settings become their own small window: Island, Apps (on/off only, no editing), Connectors, Updates.\n- Every app runs from the notch. Apps that only sent status from their open tab need a hidden background host for their main page.\n- `orc.app.open()` and `open: true` actions open the app's page in the island instead of a window.\n- Kept: island, island ingress (outside programs, Claude Code approvals), system HUD, system notifications, day tracker, menu bar overflow, connectors, mini app backends, Sparkle updates.\n\n## State after the cut (2026-11-12)\n\nNo main window. Settings window (Island, Apps, Connectors, Updates) from the menu bar, ⌘, or the island gear. Everything an app shows lives in the island. Status-only apps (status sent from their open tab) show nothing until `tbghost` lands.\n\n## Domains (decision 2026-11-12)\n\n`nevercodes.com` = company: site, mail, publisher name. A separate domain for the product (`notchapps.xyz`): site, privacy, terms, support, `auth.` for the sign-in server.\n\n## Open questions\n\n- Final product name (working name NotchApps, bundle id `app.notchapps.mac`, decided 2026-11-12).\n- Apple Developer account: one org account (nevercodes) for all apps; decide before the first public build, since the signing team ties users' Accessibility grants.\n- Payments provider (Paddle / Lemon Squeezy / Stripe + own licence server) and pricing (one-time, subscription, per-integration packs).\n- Which 30-50 integrations first.\n\n## Repo\n\nFresh git repo since 2026-11-12, branch `main`, first commit 84ee192, no remote yet. Orc's history from the copy is kept outside at `../notchapps-orc-history.git`. `script/sparkle_public_key.txt` is still Orc's key: make a new Sparkle key pair before the first release.",
+    "context": "# Notch apps: stage 1\n\nThis repo is a copy of Orc (`max-moss-dev/orc`). The product is now the **notch only**: the island over the MacBook camera with apps living in it. No main window, no app editing UI.\n\n## Stages\n\n1. **Now: integrations, payments, sales** (see the Integrations plan section: 46 integrations, 20 weeks). Polish the notch, reach 30-50 integrations, take payments, start selling.\n2. Later: users customise apps and install community apps (the chat builder, editor, version control come back then).\n3. Later: main area apps (the workspace window comes back then).\n\nStage 1 is done when 30-50 integrations ship and the app is on sale.\n\n## Decisions (2026-11-12)\n\n- The workspace window, launcher, tabs, chat builder, file editor, diff, app version control UI, app tests UI and logs panel go out of the build. Their code stays in git history (`main`, commit 8a22939) for stages 2-3.\n- Settings become their own small window: Island, Apps (on/off only, no editing), Connectors, Updates.\n- Every app runs from the notch. Apps that only sent status from their open tab need a hidden background host for their main page.\n- `orc.app.open()` and `open: true` actions open the app's page in the island instead of a window.\n- Kept: island, island ingress (outside programs, Claude Code approvals), system HUD, system notifications, day tracker, menu bar overflow, connectors, mini app backends, Sparkle updates.\n\n## Apps (decision 2026-11-15)\n\nApps ship inside the bundle (`Apps/` in the repo, `docs/apps.md`): one island page each, no backend, bridge `window.notch`. Pomodoro, Memory & CPU, Tasks (was Notes). Nothing is loaded from Orc's or the user's Apps folder; Light Music dropped.\n\n## State after the cut (2026-11-12)\n\nNo main window. Settings window (Island, Apps, Connectors, Updates) from the menu bar, ⌘, or the island gear. Everything an app shows lives in the island. Status-only apps (status sent from their open tab) show nothing until `tbghost` lands.\n\n## Domains (decision 2026-11-12)\n\n`nevercodes.com` = company: site, mail, publisher name. A separate domain for the product (`notchapps.xyz`): site, privacy, terms, support, `auth.` for the sign-in server.\n\n## Open questions\n\n- Final product name (working name NotchApps, bundle id `app.notchapps.mac`, decided 2026-11-12).\n- Apple Developer account: one org account (nevercodes) for all apps; decide before the first public build, since the signing team ties users' Accessibility grants.\n- Payments provider (Paddle / Lemon Squeezy / Stripe + own licence server) and pricing (one-time, subscription, per-integration packs).\n- Which 30-50 integrations first.\n\n## Repo\n\nFresh git repo since 2026-11-12, branch `main`, first commit 84ee192, no remote yet. Orc's history from the copy is kept outside at `../notchapps-orc-history.git`. `script/sparkle_public_key.txt` is still Orc's key: make a new Sparkle key pair before the first release.",
     "links": [
       {
         "label": "Chat: notch-only plan and cut",
@@ -17,6 +17,11 @@
       {
         "label": "Chat: fly-into-notch for Spotify, YouTube, Notion",
         "url": "vscode://anthropic.claude-code/open?session=3377c894-df28-4d02-b09d-f063dae91ee3",
+        "kind": "chat"
+      },
+      {
+        "label": "Chat: bundled notch apps, cut from Orc",
+        "url": "vscode://anthropic.claude-code/open?session=13cf5dbf-48c5-48a7-8241-93fb11a4825b",
         "kind": "chat"
       }
     ],
@@ -177,6 +182,44 @@
             "done": true
           }
         ]
+      },
+      {
+        "id": "tbundledapps",
+        "title": "Bundled notch apps, cut from Orc",
+        "done": true,
+        "chatId": "13cf5dbf-48c5-48a7-8241-93fb11a4825b",
+        "note": "Ask: disconnect the apps from Orc; apps must be self-contained in the notch and well-designed. Decided: bundled web apps (shipped inside NotchApps.app, island-only pages, bridge window.notch, no Orc repos, no Node backends). Keep Pomodoro, Memory & CPU, Notes/task timer; drop Light Music.\nDone 2026-11-15 on branch feature/bundled-apps (uncommitted): see sections bundled-changes, how-to-verify-apps, open-questions-apps. Builds; 133 tests pass (3 new in BundledAppsTests); pages checked in a browser with a stub bridge. Not checked by eye in the real notch: hover, buttons, closed-island status.",
+        "items": [
+          {
+            "text": "Apps source in repo Apps/, copied into the bundle",
+            "done": true
+          },
+          {
+            "text": "Load apps from the bundle only; drop Apps folder watcher",
+            "done": true
+          },
+          {
+            "text": "Bridge renamed window.notch",
+            "done": true
+          },
+          {
+            "text": "Pomodoro: island-only, redesigned",
+            "done": true
+          },
+          {
+            "text": "Memory & CPU: island-only, no backend, redesigned",
+            "done": true
+          },
+          {
+            "text": "Tasks (was Notes): island-only task timer, imports old notes to-dos",
+            "done": true
+          },
+          {
+            "text": "Build, tests, screenshot",
+            "done": true
+          }
+        ],
+        "review": true
       }
     ],
     "sections": [
@@ -226,6 +269,30 @@
         "type": "markdown",
         "data": {
           "source": "- **YouTube Music \"system Now Playing\"**: macOS has no public API for it. MediaRemote is private and blocked for other apps from macOS 15.4, and NotchApps never used it. I used browser Automation (tab title). Limits: no artist, cannot tell paused from playing (status stays until the tab goes), a permission prompt per browser. Alternative for a later stage: a small browser extension posting to `island.sock`. Decide if the tab-title route is acceptable.\n- **Notion**: needs the user to create an internal integration, share the tasks database with it and paste the secret and database address. Done button is off: marking done needs the database's status/checkbox property name (could be a setting). Uses API version `2022-06-28` database query; Notion's newer data-source API (2025-09-03) is needed for multi-source databases. A one-click Notion OAuth sign-in needs a public integration and a case in the `server/` worker (`providers.js`).\n- Tasks beyond the 6 shown rows (`TaskRows.maxRows`) cannot fly in.\n- Spotify cover relies on Spotify's oEmbed endpoint; if it fails the card shows the music icon.\n- **Extension distribution**: now Load unpacked (dev mode). Chrome Web Store listing gives a different ID: either upload with the same `key` (private key was not kept; generate a new one and update `extensionID`) or add the store ID to `allowed_origins`. Dia/Arc install from the Chrome Web Store.\n- Host manifest points into the app bundle path; moving the app re-registers on next launch.\n- Safari: needs a Safari Web Extension target in an Xcode project (the app is SwiftPM today).\n- Extension asks for access to all sites (needed for Media Session on any site); could be narrowed to a list of music/video sites.\n- Element position assumes browser bars above the page and any sidebar on the left; a right-side sidebar (Arc option) or a bottom bar shifts the start point.\n- `captureVisibleTab` is limited to 2 calls per second by Chrome; taken only on clicks over media cards/players.\n- Tabs open since extension 0.1 keep a stale page script until reloaded; it is now ignored, but a tab reload clears it."
+        }
+      },
+      {
+        "id": "bundled-changes",
+        "title": "Bundled apps: changes",
+        "type": "markdown",
+        "data": {
+          "source": "Branch `feature/bundled-apps` (uncommitted). Spec: `docs/apps.md`.\n\n- Apps source moved into the repo: `Apps/pomodoro`, `Apps/running-apps` (Memory & CPU), `Apps/notes` (now **Tasks**). Ids kept so saved data carries over.\n- `script/lib/bundle.sh` copies `Apps/` into `Contents/Resources/Apps`. `AppStore.appsRootURL` reads only from there; `NOTCHAPPS_APPS_DIR` overrides it for development (then the folder is watched). `~/Library/Application Support/NotchApps/Apps` (Orc copies with `max-moss-dev/orc-*` remotes) is no longer loaded; left on disk.\n- Bridge renamed `window.notch` / handler `notchBridge`, trimmed to what notch apps use (no tasks, terminal, web surfaces, backend, tools, AI). New `readDataFile(name)` reads a `.json` from the app's data folder.\n- No Node backends. Light Music dropped (browser media integration covers YouTube Music).\n- Rewritten pages, plain JS, shared `css/notch.css` island look:\n  - Pomodoro: ring dial, Focus/Short/Long, cycle dots + sessions today, durations and auto-start inside the page, chime, \"done\" waits in the island.\n  - Memory & CPU: CPU and memory cards, top 5 apps by CPU or memory with real icons, click to bring forward, two-step quit; CPU in the closed notch while pinned.\n  - Tasks: running task card with live clock, list with check / play / delete, double-click to rename, add field, done list; running task counts up in the closed island (`startedAt`, so the day tracker sees it). Imports the open to-dos (and their time) from the old Notes `notes.json` once: 13 came over.\n- Settings → Apps lists the bundled apps instead of the folder path and buttons; island menu \"Open in Orc\" is now \"Open\".\n- `Tests/OrcTests/BundledAppsTests.swift`: three apps, island-only, no backend, no `window.orc`."
+        }
+      },
+      {
+        "id": "how-to-verify-apps",
+        "title": "How to verify (bundled apps)",
+        "type": "markdown",
+        "data": {
+          "source": "Build: `./script/build_and_run.sh`. Tests: `swift test` needs `-Xswiftc -F/Library/Developer/CommandLineTools/Library/Developer/Frameworks -Xlinker -F… -Xlinker -rpath -Xlinker …` with the Command Line Tools.\n\n1. Open the island and swipe sideways: Pomodoro, Memory & CPU, Tasks.\n2. **Pomodoro**: Start, Pause, Reset, Skip; gear → change Focus to 30, Done → dial shows 30:00. Close the island: countdown with ring in the closed notch.\n3. **Memory & CPU**: numbers move every 2–3 s; CPU / Memory toggle; click a row to bring that app forward; × then Quit on a harmless app. Pin it (right-click → Keep in the island): the closed notch shows CPU %.\n4. **Tasks**: your old Notes to-dos are there with their time. ▶ on one: it moves into the orange card and counts. Close the island: the task counts up in the notch. ✓ finishes it; Show done / Clear. Double-click a title to rename."
+        }
+      },
+      {
+        "id": "open-questions-apps",
+        "title": "Open questions (bundled apps)",
+        "type": "markdown",
+        "data": {
+          "source": "- **Tasks and Productive**: the old Notes ran a Productive timer for a task. Left out; the Productive integration already lists tasks. Add timer sync to Tasks?\n- **Name**: Notes became Tasks (folder/id still `notes` for the data). OK?\n- **Old app folder**: delete `~/Library/Application Support/NotchApps/Apps` (Orc copies) once you are happy?\n- **Orc code left in the host**: backend service, web surfaces, chat tools, delivery server are now unused by any app. Remove in a follow-up?"
         }
       }
     ]

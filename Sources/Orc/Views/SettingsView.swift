@@ -186,13 +186,20 @@ struct SettingsView: View {
         }
     }
 
+    /// The apps NotchApps ships. They live in the island; the switches for which ones show are under Island.
     private var appsSection: some View {
         section("Apps") {
-            Text(store.runtimeMiniAppsPath).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
-            WrapLayout {
-                Button("Open Apps Folder") { store.openRuntimeMiniAppsFolder() }.buttonStyle(PrimaryButtonStyle(compact: true))
-                Button("Reload Apps") { store.reloadRuntimeMiniApps(announceInChat: false) }.buttonStyle(SecondaryButtonStyle())
+            ForEach(store.runtimeWebApps, id: \.id) { app in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: app.icon.isEmpty ? "app.dashed" : app.icon)
+                        .font(.system(size: 15)).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.name).font(.system(size: 13, weight: .medium))
+                        if !app.details.isEmpty { note(app.details) }
+                    }
+                }
             }
+            note("Each app opens in the island. Island → Apps in the island chooses which ones show.")
             ForEach(store.runtimeMiniAppIssues) { issue in
                 divider
                 HStack(alignment: .top, spacing: 10) {
@@ -201,9 +208,6 @@ struct SettingsView: View {
                         Text(issue.folderName).font(.system(size: 13))
                         note(issue.message)
                     }
-                    Spacer(minLength: 8)
-                    Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([issue.folderURL]) }.buttonStyle(SecondaryButtonStyle())
-                    Button("Move to Trash") { store.trashBrokenApp(issue) }.buttonStyle(SecondaryButtonStyle(destructive: true))
                 }
             }
         }
