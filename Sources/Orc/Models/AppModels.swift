@@ -710,7 +710,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// Seconds a process that starts (or starts waiting) is announced in a larger island before it settles. Nil means 3;
     /// 0 turns announcing off.
     var islandAnnounceSeconds: Double?
-    /// Nil or false: a paused process (`playing: false`) leaves the island until it runs again. True keeps it.
+    /// Nil or true: a paused process (`playing: false`, music, a video, a timer) stays in the island with its Play
+    /// button. False: it leaves until it runs again.
     var islandKeepPausedMedia: Bool?
     /// Nil or true: the process last opened in the island takes the closed island. False: it keeps what it shows.
     var islandMiniFollowsOpened: Bool?

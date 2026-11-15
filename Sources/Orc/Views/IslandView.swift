@@ -17,7 +17,7 @@ struct IslandView: View {
     private var page: IslandService.Page? { service.displayedPage(in: store) }
     /// The closed island's ears may differ in width, which moves its centre off the notch's.
     private var shift: CGFloat { service.centerShift(in: store) }
-    private var radius: CGFloat { phase == .open ? 24 : phase == .banner ? 20 : phase == .preview ? 15 : phase == .idle ? 12 : 10 }
+    private var radius: CGFloat { IslandService.radius(for: phase) }
     /// The shoulders into the menu bar widen as the island grows, so the top morphs with the body.
     private var shoulder: CGFloat { phase == .open || phase == .banner ? IslandGeometry.flare : phase == .preview ? 9 : phase == .idle ? 0 : 6 }
     /// Nothing to show on a Mac without a notch: the island is shrunk away.
@@ -741,6 +741,12 @@ private struct IslandActivityRow: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hovering ? 0.06 : 0)).padding(.horizontal, -6))
         .contentShape(Rectangle())
         .onTapGesture {
+            // An integration's row opens where it happens (the browser tab, Spotify, the task) and the island closes.
+            if IntegrationRegistry.shared.integration(source: activity.appID) != nil {
+                IntegrationRunner.shared.perform("open", source: activity.appID, key: activity.key)
+                withAnimation(IslandMotion.close) { service.close(store: store) }
+                return
+            }
             service.focus(activity.appID, explicit: true)
             withAnimation(IslandMotion.swipe) { service.launch(activity.appID, store: store) }
         }
@@ -1078,6 +1084,16 @@ final class IslandArtworkStore: ObservableObject {
         return Color(islandHex: content.tint) ?? .white
     }
 
+    /// The image once it is in, waiting up to `timeout` seconds for a load that is under way (a flight draws the cover
+    /// into its card, so it must be there).
+    func loaded(_ source: String, timeout: TimeInterval) async -> NSImage? {
+        if let image = images[source] { return image }
+        load(source)
+        let until = Date().addingTimeInterval(timeout)
+        while images[source] == nil, Date() < until { try? await Task.sleep(nanoseconds: 40_000_000) }
+        return images[source]
+    }
+
     private func load(_ source: String) {
         guard !loading.contains(source), images[source] == nil else { return }
         loading.insert(source)
@@ -1236,5 +1252,130 @@ extension Color {
     init?(islandHex hex: String?) {
         guard let hex, hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
         self.init(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+}
+
+/// What the card flying into the notch turns into on the way (`IslandFlight`): the status it lands as, drawn once into
+/// an image, laid out like `IslandBanner` or the closed island's row. `top` is the card's part above the island (past
+/// the screen's top edge), plain black.
+struct IslandFlightFace: View {
+    let activity: IslandService.Activity
+    let banner: Bool
+    let size: CGSize
+    let notch: CGSize
+    let top: CGFloat
+
+    private var content: IslandContent { activity.content }
+    private var app: MiniAppDefinition? { AppStore.shared.allMiniApps.first { $0.id == activity.appID } }
+    private var symbol: String { content.icon ?? (app?.icon.isEmpty == false ? app!.icon : "app.dashed") }
+    private var tint: Color { activity.waits ? .orange : Color(islandHex: content.tint) ?? .white }
+    private var trailing: String? { content.trailingText(at: Date()) ?? content.trailing }
+    private var media: Bool { content.style == .media }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.black.frame(height: top)
+            if banner {
+                Color.black.frame(height: notch.height)
+                bannerRow.frame(width: size.width, height: size.height - notch.height, alignment: .top)
+            } else {
+                compactRow
+            }
+        }
+        .frame(width: size.width, height: top + size.height, alignment: .top)
+        .background(Color.black)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var bannerRow: some View {
+        HStack(spacing: 12) {
+            Group {
+                if let image = content.image {
+                    IslandArtwork(source: image, size: 34, radius: 8)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(tint)
+                        .frame(width: 34, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(content.title.isEmpty ? app?.name ?? "" : content.title)
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(content.subtitle ?? app?.name ?? "")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if media {
+                IslandEqualizer(playing: content.playing ?? true, tint: IslandArtworkStore.shared.tint(for: content))
+            } else if let trailing {
+                Text(trailing).font(.system(size: 14, weight: .semibold).monospacedDigit()).foregroundStyle(.white).fixedSize()
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: IslandGeometry.bannerHeight - 6, alignment: .center)
+    }
+
+    private var compactRow: some View {
+        let ears = IslandService.ears(for: content)
+        return HStack(spacing: 0) {
+            Group {
+                if let image = content.image {
+                    IslandArtwork(source: image, size: IslandGeometry.compactArtwork, radius: 6)
+                } else {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
+                }
+            }
+            .padding(.leading, IslandGeometry.earPadding)
+            .frame(width: ears.left, alignment: .leading)
+            Color.clear.frame(width: notch.width)
+            Group {
+                if media {
+                    IslandEqualizer(playing: content.playing ?? true, tint: IslandArtworkStore.shared.tint(for: content))
+                } else {
+                    Text(trailing ?? "").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                        .lineLimit(1).fixedSize()
+                }
+            }
+            .padding(.trailing, IslandGeometry.earPadding)
+            .frame(width: ears.right, alignment: .trailing)
+        }
+        .frame(width: size.width, height: notch.height)
+    }
+}
+
+/// The picture of a source that is not a web page (a song, a new task): artwork, title and subtitle on a dark rounded
+/// card, drawn once into an image for `IslandFlight` when the caller has no picture of its own.
+struct IslandFlightCard: View {
+    let content: IslandContent
+    let size: CGSize
+
+    var body: some View {
+        let inner = max(size.height - 20, 24)
+        HStack(spacing: 12) {
+            Group {
+                if let image = content.image {
+                    IslandArtwork(source: image, size: inner, radius: 8)
+                } else {
+                    Image(systemName: content.icon ?? "app.dashed")
+                        .font(.system(size: inner * 0.42, weight: .semibold))
+                        .foregroundStyle(Color(islandHex: content.tint) ?? .white)
+                        .frame(width: inner, height: inner)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.1)))
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(content.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                if let subtitle = content.subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: size.width, height: size.height)
+        .background(Color(white: 0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .environment(\.colorScheme, .dark)
     }
 }

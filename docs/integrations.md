@@ -22,3 +22,13 @@ An integration is one outside app or system event shown in the notch. Each is on
 
 - Official APIs and OS APIs only. No scraping, no embedding another service's web player.
 - Never log tokens. Errors shown to the user come from `IntegrationError` or the service's own message.
+
+## Flying into the notch
+
+A thing that starts (a song, a new task) can fly into the notch instead of just appearing:
+`await IslandFlight.fly(from: FlightSource.rect(forBundleIDs: [...]), picture: nil, sourceID: sourceID, landing: (key, content))`.
+The card lifts from the app's frontmost window (else a small card at the top centre), morphs into the island status and lands as the announcement with a sound. The source's updates are held until it lands; Reduce Motion skips the flight but keeps the sound.
+
+- Event or timer sources conform to `StatusIntegration` (`start`/`stop`; see `SpotifyIntegration`, `BrowserMusicIntegration`).
+- A `TaskIntegration` sets `flyBundleIDs` and a task new since the last poll flies in (the first poll never does).
+- Browser media comes through the NotchApps extension (`browser-extension/`, `BrowserMediaBridge`); see its README.

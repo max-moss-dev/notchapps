@@ -183,7 +183,7 @@ final class AppStore: ObservableObject {
 
     func setIslandKeepPausedMedia(_ keep: Bool) {
         var updated = settings
-        updated.islandKeepPausedMedia = keep ? true : nil
+        updated.islandKeepPausedMedia = keep ? nil : false
         if updated != settings { settings = updated }
     }
 

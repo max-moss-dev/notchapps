@@ -8,7 +8,8 @@ let package = Package(
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "Orc", targets: ["Orc"])
+        .executable(name: "Orc", targets: ["Orc"]),
+        .executable(name: "NotchAppsMediaHost", targets: ["NotchAppsMediaHost"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
@@ -22,6 +23,10 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]
+        ),
+        .executableTarget(
+            name: "NotchAppsMediaHost",
+            path: "Sources/NotchAppsMediaHost"
         ),
         .testTarget(
             name: "OrcTests",

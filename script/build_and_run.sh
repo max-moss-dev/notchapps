@@ -32,6 +32,17 @@ case "$MODE" in
   run)
     open_app
     ;;
+  --install|install)
+    # Puts the build in ~/Applications (no admin rights needed; Spotlight, Launchpad and the Dock see it) and starts
+    # it from there. The browser extension's host is re-registered at that path on launch.
+    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+    mkdir -p "$HOME/Applications"
+    INSTALLED="$HOME/Applications/$APP_NAME.app"
+    rm -rf "$INSTALLED"
+    ditto "$APP_BUNDLE" "$INSTALLED"
+    /usr/bin/open -n "$INSTALLED"
+    echo "$INSTALLED"
+    ;;
   --debug|debug)
     lldb -- "$APP_BINARY"
     ;;
@@ -49,7 +60,7 @@ case "$MODE" in
     pgrep -x "$APP_NAME" >/dev/null
     ;;
   *)
-    echo "usage: $0 [run|--bundle|--debug|--logs|--telemetry|--verify]" >&2
+    echo "usage: $0 [run|--install|--bundle|--debug|--logs|--telemetry|--verify]" >&2
     exit 2
     ;;
 esac

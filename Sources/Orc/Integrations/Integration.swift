@@ -42,10 +42,24 @@ protocol Integration: AnyObject {
     func disconnect()
     /// Saves the token (and `extra`) after the service accepted it.
     func connect(token: String, extra: String?) async throws
+    /// Extra setup shown in Settings while the integration is on.
+    var setup: IntegrationSetup? { get }
+    func perform(_ actionID: String, key: String)
+}
+
+/// A line and a button under an integration's switch in Settings, for setup that is neither a permission nor a token
+/// (installing a browser extension).
+struct IntegrationSetup {
+    var note: String
+    var button: String?
+    var run: (@MainActor () -> Void)?
 }
 
 extension Integration {
     var oauthProvider: String? { nil }
+    var setup: IntegrationSetup? { nil }
+    /// A button on one of the integration's island rows (not tasks: those go through `TaskIntegration`).
+    func perform(_ actionID: String, key: String) {}
     /// The island source this integration's activities belong to.
     var sourceID: UUID { IntegrationRegistry.sourceID(for: id) }
     func authorize() async throws {}
@@ -62,9 +76,23 @@ protocol TaskIntegration: Integration {
     func complete(_ taskID: String) async throws
     /// False when the service only lets us read (no Done button).
     var canComplete: Bool { get }
+    /// Bundle IDs of the app the tasks live in. When set, a task that is new since the last poll flies into the notch
+    /// from that app's window (or the top centre when it has none) instead of just appearing.
+    var flyBundleIDs: [String]? { get }
 }
 
-extension TaskIntegration { var canComplete: Bool { true } }
+extension TaskIntegration {
+    var canComplete: Bool { true }
+    var flyBundleIDs: [String]? { nil }
+}
+
+/// An integration that publishes its own island activities from an event or a timer (now playing, battery). The runner
+/// starts it while it is switched on and authorized, and stops it otherwise; `start` and `stop` may be called twice.
+@MainActor
+protocol StatusIntegration: Integration {
+    func start()
+    func stop()
+}
 
 /// A task from any service, reduced to what the island shows.
 struct IntegrationTask: Equatable, Sendable {
@@ -119,7 +147,8 @@ enum IntegrationCredentials {
 final class IntegrationRegistry: ObservableObject {
     static let shared = IntegrationRegistry()
 
-    let all: [any Integration] = [RemindersIntegration(), TodoistIntegration(), ProductiveIntegration()]
+    let all: [any Integration] = [RemindersIntegration(), TodoistIntegration(), ProductiveIntegration(), NotionIntegration(),
+                                 SpotifyIntegration(), BrowserMusicIntegration()]
 
     /// Last error of each integration, shown in Settings.
     @Published private(set) var errors: [String: String] = [:]

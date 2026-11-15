@@ -86,6 +86,8 @@ write_info_plist() {
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>NotchApps reads the title of YouTube and YouTube Music tabs in your browser to show the song in the notch.</string>
   <key>NSRemindersUsageDescription</key>
   <string>NotchApps shows the reminders that are due in the notch and marks them done when you press Done.</string>
   <key>NSRemindersFullAccessUsageDescription</key>
@@ -118,6 +120,11 @@ assemble_bundle() {
   cp "$ROOT_DIR/Assets/Orc.icns" "$contents/Resources/Orc.icns"
   cp "$binary" "$contents/MacOS/$APP_NAME"
   chmod +x "$contents/MacOS/$APP_NAME"
+  # The browser extension's native messaging host, built by the same `swift build` next to the app's binary.
+  local host="$(dirname "$binary")/NotchAppsMediaHost"
+  if [[ -f "$host" ]]; then cp "$host" "$contents/MacOS/NotchAppsMediaHost"; chmod +x "$contents/MacOS/NotchAppsMediaHost"; fi
+  # The unpacked extension, so Settings can show it for "Load unpacked".
+  [[ -d "$ROOT_DIR/browser-extension/chromium" ]] && ditto "$ROOT_DIR/browser-extension/chromium" "$contents/Resources/BrowserExtension"
   write_info_plist "$contents/Info.plist"
 
   # ditto keeps the framework's symlinks. Orc is not sandboxed, so Sparkle's XPC services
@@ -132,7 +139,10 @@ assemble_bundle() {
   # are on, which notarization requires. Innermost first.
   local target out identity="${SIGN_IDENTITY:--}" flags=()
   [[ "$identity" != "-" ]] && flags=(--options runtime --timestamp)
-  for target in "$fw/Versions/B/Autoupdate" "$fw/Versions/B/Updater.app" "$fw" "$bundle"; do
+  local targets=("$fw/Versions/B/Autoupdate" "$fw/Versions/B/Updater.app" "$fw")
+  [[ -f "$contents/MacOS/NotchAppsMediaHost" ]] && targets+=("$contents/MacOS/NotchAppsMediaHost")
+  targets+=("$bundle")
+  for target in "${targets[@]}"; do
     out="$(codesign --force --sign "$identity" ${flags[@]+"${flags[@]}"} "$target" 2>&1)" || { echo "$out" >&2; return 1; }
   done
 }

@@ -13,6 +13,11 @@
         "label": "Chat: notch-only plan and cut",
         "url": "vscode://anthropic.claude-code/open?session=f76830a2-cc9c-4aab-b1dd-52d061bbc091",
         "kind": "chat"
+      },
+      {
+        "label": "Chat: fly-into-notch for Spotify, YouTube, Notion",
+        "url": "vscode://anthropic.claude-code/open?session=3377c894-df28-4d02-b09d-f063dae91ee3",
+        "kind": "chat"
       }
     ],
     "materials": [
@@ -102,6 +107,72 @@
         "title": "Communication and developer integrations",
         "done": false,
         "note": "Weeks 15-17. Slack, Discord, Telegram, GitHub, deploys, Codex/Cursor, long-job command."
+      },
+      {
+        "id": "tflyint",
+        "title": "Fly into the notch for Spotify, YouTube Music, Notion",
+        "done": true,
+        "chatId": "3377c894-df28-4d02-b09d-f063dae91ee3",
+        "note": "Ask: port Orc's fly-into-the-notch animation (IslandFlight, sound, service hold/release, flight face) and use it for Spotify, YouTube Music/YouTube in a browser and Notion.\nDone 2026-11-15 on branch feature/notch-fly-integrations (uncommitted): see sections fly-changes, how-to-verify, open-questions. Builds; 12 parsing/geometry tests pass. Not checked by eye: the flights themselves.\nFollow-up: YouTube Music did not sync (Dia missing, tab title has no song). Fixed, then built the browser extension with native host and Play/Pause/Next; see fly-changes.",
+        "review": true,
+        "items": [
+          {
+            "text": "Port IslandFlight, sound, service hold/release, face",
+            "done": true
+          },
+          {
+            "text": "Entry point with card + window finder",
+            "done": true
+          },
+          {
+            "text": "Spotify",
+            "done": true
+          },
+          {
+            "text": "YouTube Music / YouTube",
+            "done": true
+          },
+          {
+            "text": "Notion (token) or open-questions",
+            "done": true
+          },
+          {
+            "text": "Tests and build",
+            "done": true
+          },
+          {
+            "text": "YouTube Music: song from v= + oEmbed, Dia",
+            "done": true
+          },
+          {
+            "text": "Browser extension + native host + island buttons",
+            "done": true
+          },
+          {
+            "text": "Paused music/video stays in the notch",
+            "done": true
+          },
+          {
+            "text": "YouTube (video) shows in the notch: check with the user",
+            "done": false
+          },
+          {
+            "text": "Several tabs: one row each on the overview",
+            "done": true
+          },
+          {
+            "text": "Fly only on user start in the focused window, from the clicked element with its picture",
+            "done": true
+          },
+          {
+            "text": "Fix: no flights after extension update (stale page.js)",
+            "done": true
+          },
+          {
+            "text": "Click a row in the notch to open its tab / Spotify / task",
+            "done": true
+          }
+        ]
       }
     ],
     "sections": [
@@ -127,6 +198,30 @@
         "type": "markdown",
         "data": {
           "source": "# NotchApps and main area apps: how they meet, and whether we need it\n\nWritten 2026-11-12. Recommendation, not a decision.\n\n## Short answer\n\nOne product, not two. Do **not** rebuild the old Orc workspace (tabs, launcher, dock, chat sidebar). Add two small pieces only when the market asks for them: (1) a **pop-out window** for any app that needs more than the notch, (2) a **Studio window** (builder chat, app store, settings) for stage 2. A full \"main area apps\" workspace is stage 3 and only if users keep asking.\n\n## Why the notch alone is not enough\n\nStage 1 showed it: Light Music as a full page in the island looked bad at 380 pt. Some integrations need room (a full calendar, a long task list, Notion or Linear boards). The notch stays the home of glanceable status and quick actions; bigger views need a window.\n\n## The contract that keeps both worlds one\n\n`manifest.json` with `surfaces` (zones `island` and `main`), the `window.orc` bridge and the connections/permissions model already describe both zones. An app built for one zone runs in the other if it declares it. Keep this contract stable and documented (docs/surfaces.md); everything else (hosts, windows) is replaceable.\n\n## Steps, in order, each only after the previous earns it\n\n1. **Now (stage 1):** keep the contract. Do not delete `RuntimeWebAppHostView` (it already renders `surface: .main`). Old Orc's workspace code stays in `../notchapps-orc-history.git`.\n2. **Pop-out window (about 1 week, any time after the first paid users):** a plain window with one app's main page, opened from the island (\"Open in window\") or `orc.app.open()`. No tabs, no launcher, no dock. This is what `openApp` used to do before the cut.\n3. **Studio window (stage 2, about 4-6 weeks):** builder chat (ChatStore, engines and builder prompts come back from history), app store for community apps, version history, Settings. One window with sidebar, not a tab workspace.\n4. **Main area workspace (stage 3, decide with data):** tabs, launcher, side-by-side apps. Needed only if people live in custom apps all day. Otherwise skip.\n\n## Decision gate before step 3 and 4\n\n- Paying users exist and ask for custom apps (stage 2 trigger).\n- At least 5 integrations or custom apps that cannot work well at notch size.\n- Support requests about \"where is the big view\".\n\n## Alternative: keep Orc as a separate product\n\nOrc (workspace + builder) stays its own app; NotchApps stays notch only; they share the manifest and bridge, and apps move between them. Cheaper to maintain at first, but two apps to sign, update, sell and support, two permission sets for the user, and the notch would depend on Orc for anything big. Not recommended for a small team; revisit only if the two audiences turn out different (builders vs everyday users).\n\n## Risks\n\n- Re-adding the full workspace later drags back the old complexity (tabs, panels, chat sidebar): the cut removed about 16k lines.\n- Two zones means every integration must be designed for glance first, big view second.\n"
+        }
+      },
+      {
+        "id": "fly-changes",
+        "title": "Fly into the notch: changes",
+        "type": "markdown",
+        "data": {
+          "source": "Branch `feature/notch-fly-integrations` (uncommitted, built with `script/build_and_run.sh --bundle`; 12 new tests in `FlightIntegrationTests`, all pass).\n\n- Ported from Orc `17bbed2`: `IslandFlight.swift`, `IslandFlightSound.swift`; `IslandService` hold/release (`holdForFlight`, `releaseFlight`, `flightLanding`, `radius(for:)`, `bannerSize`, `ears(for:)`, holds in `update`/`end`); `IslandFlightFace` in `IslandView`. A flight always lands as the announcement.\n- New entry point `IslandFlight.fly(from:picture:sourceID:landing:)`. No picture: `IslandFlightCard` draws artwork + title + subtitle on a dark rounded card at the rect's size. Cover is preloaded (`IslandArtworkStore.loaded`) before the hold. Reduce Motion: no flight, status applied at once, sound still plays.\n- `FlightSource`: frontmost on-screen window of an app via `CGWindowListCopyWindowInfo` (no Screen Recording). Card appears in the lower middle of that window; no window: small 220x48 card below the menu bar at top centre.\n- Spotify (`SpotifyIntegration`, no auth): `com.spotify.client.PlaybackStateChanged`; song change flies from the Spotify window as media style; pause/resume only update; stop ends. Cover from Spotify public oEmbed (no key).\n- YouTube Music / YouTube (`BrowserMusicIntegration`, Automation permission): polls open tab address+title in Chrome, Safari, Arc, Brave, Edge, Vivaldi every 3 s; a tab whose title becomes a new watch page flies from that browser's window. Cover from `i.ytimg.com/vi/<id>/mqdefault.jpg`. `NSAppleEventsUsageDescription` added to `bundle.sh`.\n- Notion (`NotionIntegration`, token + database address): official API, read only. Tasks new since the last poll fly from the Notion app window (`notion.id`) or top centre. Runner: `TaskIntegration.flyBundleIDs`, `TaskRows.newKeys`; new `StatusIntegration` protocol for event/timer integrations.\n\n**Browser extension (2026-11-15, same branch):**\n- YouTube Music tabs never name the song in their title; first fix: detect songs by `v=` in the address, title and artist from YouTube oEmbed; Dia added to the AppleScript browsers.\n- Then the extension (`browser-extension/chromium`, MV3, Chrome/Dia/Arc/Brave/Edge/Vivaldi): reads the site's Media Session + playing media element, wraps `setActionHandler` for next/previous. Native host `NotchAppsMediaHost` (new SwiftPM target, copied into `Contents/MacOS` by `bundle.sh`, extension copied to `Resources/BrowserExtension`) relays to `media.sock`. `BrowserMediaBridge` owns the socket and writes host manifests for every Chromium browser on start.\n- Island: media status with cover, artist, progress, Previous / Pause-Play / Next (or Show tab). New song flies from the exact tab window (bounds from `chrome.windows`). Pause/resume only update. AppleScript polling pauses while the extension is connected.\n- Settings card: generic `IntegrationSetup` (note + button) shows \"Show extension folder\" or \"connected\". `Integration.perform(actionID,key)` routes island buttons of non-task integrations.\n- Checked: 18 tests pass; end-to-end through the real host binary: banner \"Dark Disco / Jerry Heil\" with cover landed in the notch (screenshot).\n- Paused media stays (2026-11-15, user ask): island setting \"Paused\" now defaults to Stays (`islandKeepPausedMedia` nil = stay, false = leave). A paused song/video keeps its card with a Play button.\n- Extension 0.1.1: one native connection only (was opening two hosts); injects its scripts into tabs open before install (`scripting` + host permissions); app logs each tab's media change (\"Browser media: <site> playing/paused ...\") to `~/Library/Logs/NotchApps/orc.log` for debugging.\n- One row per browser tab (user ask): each tab that has played is its own activity (key `tab-<id>`) on the island's overview list, with its own Previous / Pause-Play / Next. A tab that only loaded a video (never played) is not listed; a paused one stays. The tab where a new song starts flies in.\n- Smarter flight (extension 0.2.0, user ask): flies only when the user started a new song/video with a click or key in the focused window (gesture within 10 s, kept across same-site page loads in sessionStorage). Autoplay next, media keys from elsewhere, notch buttons and ads only update the row. On pointerdown over a media card/list row/player (YouTube, YouTube Music selectors, else the clicked button/link) the extension takes `captureVisibleTab`, crops the element and the card flies from that element's place on screen with that picture (`BrowserFlight.screenRect`: window bounds + page zoom = dpr / backing scale; browser bars assumed on top and a sidebar on the left). Without a picture a card-sized island card starts over the element.\n- Spotify and the AppleScript fallback fly only when Spotify / that browser is the frontmost app.\n- Checked: 22 tests; end to end through the host: the cropped thumbnail lifted from its place on screen and landed as the \"Dark Disco / Jerry Heil\" banner (screenshots).\n- Fix \"animation gone\" (extension 0.2.1): the old page.js (0.1) stayed in open tabs and its `__notchappsPage` flag blocked the new one, so no user start was ever reported. page.js is now versioned and a newer copy stops the older one. A user start without an element box (key press) still flies, from the window. A page title without Media Session metadata counts only once seen twice (no flight with a stale title). Checked the gesture → started logic with a Node simulation.\n- Open from the notch (user ask): clicking an integration row on the island's list opens where it happens and closes the island: the browser tab (extension focuses tab + window, the app brings the browser forward), Spotify, a task's link. The \"Show tab\" button is gone.\n- Fix \"flew only once, play/pause dead\" (extension 0.2.2): the 0.1 page script cannot be stopped and kept running in open tabs. It sent the same song without the user-start mark, and the app took that as already flown (bug: `flown` was set on plain updates; removed). It also toggled on every notch command, so Play/Pause ran twice and cancelled out. Now page/content messages carry a version (`v: 4`) and commands use a new tag (`cmd`), so old copies are ignored. `captureVisibleTab` needs `<all_urls>`: host permission changed; the reason for a missing picture is logged. Checked: Node simulation (one pause per command, start flagged), and through the host a plain update followed by the user start of the same song flies (screenshot).\n- YouTube glitches and delay (extension 0.2.3): YouTube's Media Session follows the muted hover previews, so the row flipped between videos every 1-2 s; and nothing was sent during the pre-roll ad, so the flight came only after it. Now on youtube.com the state comes from the watch page's own player (`#movie_player.getVideoData/getPlayerState`, never the preview player), during an ad from the address (`v=`) and page title, counted as playing; muted videos are ignored everywhere. Reacts at once to media events, YouTube navigation events and `<title>` changes; poll every 0.5 s. YouTube Music unchanged. Checked with a Node simulation (preview ignored, ad shows the next video).\n- Hover previews (extension 0.2.4): checked on live YouTube in the built-in browser: the hover preview is a separate muted player `#inline-preview-player` inside `ytd-video-preview`, and `navigator.mediaSession.metadata` switches to the preview's title (what the old script reported). The new logic reports nothing on the search page while a preview plays, and after a click on /watch reads the main `#movie_player` (during the pre-roll ad `getVideoData()` already describes the main video; used when its id matches `v=`). content.js now accepts only the current page script version, so stale copies in open tabs are ignored."
+        }
+      },
+      {
+        "id": "how-to-verify",
+        "title": "How to verify (fly)",
+        "type": "markdown",
+        "data": {
+          "source": "Build: `./script/build_and_run.sh` (relaunches the app). Settings → Integrations.\n\n1. **Spotify**: switch on. Play a song, then skip. The card should lift out of the Spotify window, morph into a pill, land as the announcement with the suck-and-stick sound. Close the Spotify window and skip: small card from top centre. Pause: status stays, no flight.\n2. **YouTube Music / YouTube**: switch on, allow the Automation prompt for the browser. Open a watch page or change song: card flies from the browser window. Already-open tabs at switch-on do not fly. Close the tab: status ends.\n3. **Notion**: needs a secret and database (see open-questions). Add a task in the database, wait up to 60 s: card flies from Notion, lands as a task row. First poll never flies.\n4. System Settings → Accessibility → Display → Reduce motion: no flight, sound only.\n5. Cannot check by me (needs eyes/hover): flight path from a window on another display, banner landing under the card, hover/preview afterwards.\n\n**Extension:** run `./script/build_and_run.sh`, Settings → Integrations → Music and video in the browser on → Show extension folder. In Dia: `dia://extensions` → Developer mode → Load unpacked → that folder (or `browser-extension/chromium`). Reload the YouTube Music tab, play, skip: card flies from Dia, banner shows song + artist + cover. Open the island: Pause/Next buttons work. Settings card says \"Browser extension connected.\"\n\n**Smart flight:** reload the extension (0.2.0; Dia may ask again for site access). In YouTube Music click a song in the list: the song row flies into the notch from where it was. Let a song end on its own: no flight, row updates. Press the media key while another app is in front: no flight. In YouTube click a video thumbnail on the home page: the thumbnail flies once the video starts. Check `~/Library/Logs/NotchApps/orc.log` for \"started by the user (with picture)\".\n\n**Run it yourself:** `./script/build_and_run.sh install` builds, puts `NotchApps.app` in `~/Applications` (no admin rights; Spotlight, Launchpad, Dock) and starts it from there; the extension host follows that path. After that start it like any app."
+        }
+      },
+      {
+        "id": "open-questions",
+        "title": "Open questions (fly)",
+        "type": "markdown",
+        "data": {
+          "source": "- **YouTube Music \"system Now Playing\"**: macOS has no public API for it. MediaRemote is private and blocked for other apps from macOS 15.4, and NotchApps never used it. I used browser Automation (tab title). Limits: no artist, cannot tell paused from playing (status stays until the tab goes), a permission prompt per browser. Alternative for a later stage: a small browser extension posting to `island.sock`. Decide if the tab-title route is acceptable.\n- **Notion**: needs the user to create an internal integration, share the tasks database with it and paste the secret and database address. Done button is off: marking done needs the database's status/checkbox property name (could be a setting). Uses API version `2022-06-28` database query; Notion's newer data-source API (2025-09-03) is needed for multi-source databases. A one-click Notion OAuth sign-in needs a public integration and a case in the `server/` worker (`providers.js`).\n- Tasks beyond the 6 shown rows (`TaskRows.maxRows`) cannot fly in.\n- Spotify cover relies on Spotify's oEmbed endpoint; if it fails the card shows the music icon.\n- **Extension distribution**: now Load unpacked (dev mode). Chrome Web Store listing gives a different ID: either upload with the same `key` (private key was not kept; generate a new one and update `extensionID`) or add the store ID to `allowed_origins`. Dia/Arc install from the Chrome Web Store.\n- Host manifest points into the app bundle path; moving the app re-registers on next launch.\n- Safari: needs a Safari Web Extension target in an Xcode project (the app is SwiftPM today).\n- Extension asks for access to all sites (needed for Media Session on any site); could be narrowed to a list of music/video sites.\n- Element position assumes browser bars above the page and any sidebar on the left; a right-side sidebar (Arc option) or a bottom bar shifts the start point.\n- `captureVisibleTab` is limited to 2 calls per second by Chrome; taken only on clicks over media cards/players.\n- Tabs open since extension 0.1 keep a stale page script until reloaded; it is now ignored, but a tab reload clears it."
         }
       }
     ]

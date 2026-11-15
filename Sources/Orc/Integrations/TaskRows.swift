@@ -30,6 +30,12 @@ enum TaskRows {
         }
     }
 
+    /// Row keys in `current` that were not there at the last poll. Nothing is new on the first poll (`previous` is nil).
+    static func newKeys(previous: Set<String>?, current: [String]) -> Set<String> {
+        guard let previous else { return [] }
+        return Set(current).subtracting(previous)
+    }
+
     /// Due now first, then overdue, then today, then the rest.
     private static func rank(_ task: IntegrationTask, now: Date) -> Int {
         guard let due = task.due else { return 3 }

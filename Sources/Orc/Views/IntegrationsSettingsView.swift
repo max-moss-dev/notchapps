@@ -48,6 +48,15 @@ struct IntegrationsSettingsView: View {
                     .toggleStyle(.switch).labelsHidden()
             }
             if enabled && !integration.isAuthorized { connect(integration) }
+            if enabled, let setup = integration.setup {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(setup.note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    if let title = setup.button, let run = setup.run {
+                        Button(title) { run(); refresh += 1 }.buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+            }
             if enabled && integration.isAuthorized, case .token = integration.auth {
                 Button("Disconnect") {
                     integration.disconnect()

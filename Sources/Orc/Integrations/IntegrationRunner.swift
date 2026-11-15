@@ -42,6 +42,14 @@ final class IntegrationRunner {
                 clear(integration)
             }
         }
+        for integration in registry.all.compactMap({ $0 as? any StatusIntegration }) {
+            if registry.isEnabled(integration.id, in: store), integration.isAuthorized {
+                integration.start()
+            } else {
+                integration.stop()
+                IslandService.shared.end(appID: integration.sourceID)
+            }
+        }
     }
 
     func refresh(_ integration: any TaskIntegration) {
@@ -65,9 +73,19 @@ final class IntegrationRunner {
         let island = IslandService.shared
         let rows = TaskRows.rows(from: tasks, integration: integration.name, icon: integration.icon, canComplete: integration.canComplete, now: Date())
         let keys = Set(rows.map(\.key))
+        // The first poll only learns what is there; after that a new task flies in.
+        let fresh = integration.flyBundleIDs == nil ? [] : TaskRows.newKeys(previous: published[integration.id], current: rows.map(\.key))
+        let flying = rows.last { fresh.contains($0.key) }
         for gone in (published[integration.id] ?? []).subtracting(keys) { island.end(appID: integration.sourceID, key: gone) }
-        for row in rows { island.update(appID: integration.sourceID, key: row.key, content: row.content) }
+        for row in rows where row.key != flying?.key { island.update(appID: integration.sourceID, key: row.key, content: row.content) }
         published[integration.id] = keys
+        if let flying, let bundleIDs = integration.flyBundleIDs {
+            let source = integration.sourceID
+            Task { @MainActor in
+                await IslandFlight.fly(from: FlightSource.rect(forBundleIDs: bundleIDs), picture: nil, sourceID: source,
+                                       landing: (flying.key, flying.content))
+            }
+        }
     }
 
     private func clear(_ integration: any Integration) {
@@ -78,6 +96,10 @@ final class IntegrationRunner {
 
     /// A button on one of the rows.
     func perform(_ actionID: String, source: UUID, key: String) {
+        if let other = IntegrationRegistry.shared.integration(source: source), !(other is any TaskIntegration) {
+            other.perform(actionID, key: key)
+            return
+        }
         guard let integration = IntegrationRegistry.shared.integration(source: source) as? any TaskIntegration,
               key.hasPrefix("task-") else { return }
         let taskID = String(key.dropFirst("task-".count))

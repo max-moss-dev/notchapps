@@ -144,7 +144,7 @@ struct IslandSettingsView: View {
             }
             row("Paused") {
                 chips {
-                    let keep = store.settings.islandKeepPausedMedia ?? false
+                    let keep = store.settings.islandKeepPausedMedia ?? true
                     IslandChip(title: "Leaves", on: !keep) { withAnimation(OrcMotion.snappy) { store.setIslandKeepPausedMedia(false) } }
                         .help("A paused process (music, a timer) leaves the island until it runs again")
                     IslandChip(title: "Stays", on: keep) { withAnimation(OrcMotion.snappy) { store.setIslandKeepPausedMedia(true) } }
