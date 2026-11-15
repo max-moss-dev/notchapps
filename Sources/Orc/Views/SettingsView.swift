@@ -2,24 +2,24 @@ import AppKit
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case island, apps, connectors, updates
+    case integrations, island, apps, updates
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .integrations: "Integrations"
         case .island: "Island"
         case .apps: "Apps"
-        case .connectors: "Connectors"
         case .updates: "Updates"
         }
     }
 
     var icon: String {
         switch self {
+        case .integrations: "puzzlepiece.extension"
         case .island: "capsule.tophalf.filled"
         case .apps: "square.grid.2x2"
-        case .connectors: "link"
         case .updates: "arrow.triangle.2.circlepath"
         }
     }
@@ -36,9 +36,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 Text(section.title).font(.system(size: 22, weight: .semibold, design: .rounded))
                 switch section {
+                case .integrations: IntegrationsSettingsView(store: store)
                 case .island: islandSection
                 case .apps: appsSection
-                case .connectors: ConnectorsSettingsView(store: store)
                 case .updates: updatesSection
                 }
             }

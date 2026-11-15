@@ -1,0 +1,150 @@
+import CryptoKit
+import Foundation
+
+/// How a user lets an integration reach their data.
+enum IntegrationAuth: Equatable {
+    /// Needs nothing (system events).
+    case none
+    /// A macOS permission prompt (Reminders, Calendar, Bluetooth).
+    case permission
+    /// A personal token the user pastes; `help` says where to find it.
+    /// `extra` names a second field some services need next to the token (Productive: the organization ID).
+    case token(help: String, url: URL?, extra: String? = nil)
+}
+
+enum IntegrationCategory: String, CaseIterable {
+    case tasks = "Tasks and productivity"
+    case system = "System"
+    case music = "Music and media"
+    case communication = "Communication"
+    case developer = "Developer and AI"
+}
+
+/// One thing the notch can show or do for an outside app or a system event. Each one lives in its own file under
+/// `Integrations/` and is listed once in `IntegrationRegistry.all`. See docs/integrations.md for the recipe.
+@MainActor
+protocol Integration: AnyObject {
+    /// Stable, lowercase, never renamed: it keys the settings, the stored token and the island source.
+    var id: String { get }
+    var name: String { get }
+    /// SF Symbol.
+    var icon: String { get }
+    var summary: String { get }
+    var category: IntegrationCategory { get }
+    var auth: IntegrationAuth { get }
+    /// The auth server's name for the service when it offers "Sign in with"; nil when only a token works.
+    var oauthProvider: String? { get }
+    /// Whether the permission or token is in place now.
+    var isAuthorized: Bool { get }
+    /// Asks for the permission (`.permission`); a token is saved with `IntegrationCredentials`.
+    func authorize() async throws
+    /// Forgets the account (token) or does nothing for permissions, which only System Settings can take back.
+    func disconnect()
+    /// Saves the token (and `extra`) after the service accepted it.
+    func connect(token: String, extra: String?) async throws
+}
+
+extension Integration {
+    var oauthProvider: String? { nil }
+    /// The island source this integration's activities belong to.
+    var sourceID: UUID { IntegrationRegistry.sourceID(for: id) }
+    func authorize() async throws {}
+    func disconnect() { IntegrationCredentials.remove(for: id) }
+    /// Checks and saves what the user pasted; throws a message for the user when the service refuses it.
+    func connect(token: String, extra: String?) async throws { try IntegrationCredentials.save(token, for: id) }
+}
+
+/// An integration whose content is a list of tasks. The kit polls it, turns the tasks into island rows (see
+/// `TaskRows`) and routes the Done button back to `complete`.
+@MainActor
+protocol TaskIntegration: Integration {
+    func fetchTasks() async throws -> [IntegrationTask]
+    func complete(_ taskID: String) async throws
+    /// False when the service only lets us read (no Done button).
+    var canComplete: Bool { get }
+}
+
+extension TaskIntegration { var canComplete: Bool { true } }
+
+/// A task from any service, reduced to what the island shows.
+struct IntegrationTask: Equatable, Sendable {
+    var id: String
+    var title: String
+    var due: Date?
+    /// False when only the day is known (all-day task).
+    var hasTime = false
+    var project: String?
+    /// 0 none, 1 low, 2 medium, 3 high.
+    var priority = 0
+    var url: URL?
+}
+
+enum IntegrationError: LocalizedError {
+    case notAuthorized
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notAuthorized: "Not connected."
+        case .server(let message): message
+        }
+    }
+}
+
+/// Where tokens live: a file only the user can read, like `ConnectorService`'s. A Keychain item would ask for the
+/// password again after every unsigned build; this moves there once the app is signed with a Developer ID.
+enum IntegrationCredentials {
+    static var folder: URL { AppIdentity.supportFolder.appendingPathComponent("Credentials", isDirectory: true) }
+
+    private static func url(_ id: String) -> URL { folder.appendingPathComponent("\(id).token") }
+
+    static func token(for id: String) -> String? {
+        guard let text = try? String(contentsOf: url(id), encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    static func save(_ token: String, for id: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let file = url(id)
+        try token.trimmingCharacters(in: .whitespacesAndNewlines).write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    static func remove(for id: String) { try? FileManager.default.removeItem(at: url(id)) }
+}
+
+/// Every integration, which of them are on, and the island source of each.
+@MainActor
+final class IntegrationRegistry: ObservableObject {
+    static let shared = IntegrationRegistry()
+
+    let all: [any Integration] = [RemindersIntegration(), TodoistIntegration(), ProductiveIntegration()]
+
+    /// Last error of each integration, shown in Settings.
+    @Published private(set) var errors: [String: String] = [:]
+
+    private init() {}
+
+    /// A fixed id per integration id, so the island's saved state keeps pointing at the same source across launches.
+    nonisolated static func sourceID(for id: String) -> UUID {
+        let digest = SHA256.hash(data: Data("notchapps.integration.\(id)".utf8))
+        let bytes = Array(digest.prefix(16))
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    func integration(_ id: String) -> (any Integration)? { all.first { $0.id == id } }
+    func integration(source: UUID) -> (any Integration)? { all.first { $0.sourceID == source } }
+
+    func isEnabled(_ id: String, in store: AppStore) -> Bool { (store.settings.integrationsEnabled ?? []).contains(id) }
+
+    /// Sources of the integrations that are on; the island keeps their rows.
+    func activeSourceIDs(in store: AppStore) -> Set<UUID> {
+        Set(all.filter { isEnabled($0.id, in: store) }.map(\.sourceID))
+    }
+
+    func setError(_ message: String?, for id: String) {
+        if let message { errors[id] = message } else { errors.removeValue(forKey: id) }
+    }
+}

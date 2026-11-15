@@ -1,0 +1,11 @@
+name = "notchapps-auth"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+# Create once: wrangler kv namespace create HANDOFF, then paste the id here.
+[[kv_namespaces]]
+binding = "HANDOFF"
+id = "REPLACE_WITH_KV_ID"
+
+# Secrets (wrangler secret put NAME): STATE_SECRET, TODOIST_CLIENT_ID, TODOIST_CLIENT_SECRET,
+# LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET. Optional var PUBLIC_ORIGIN when the Worker sits behind a custom domain.

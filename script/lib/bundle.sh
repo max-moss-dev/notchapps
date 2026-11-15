@@ -59,6 +59,17 @@ write_info_plist() {
   <string>$APP_NAME</string>
   <key>CFBundleIdentifier</key>
   <string>$BUNDLE_ID</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>$BUNDLE_ID</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>notchapps</string>
+      </array>
+    </dict>
+  </array>
   <key>CFBundleName</key>
   <string>$APP_NAME</string>
   <key>CFBundleIconFile</key>
@@ -75,6 +86,10 @@ write_info_plist() {
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>NotchApps shows the reminders that are due in the notch and marks them done when you press Done.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>NotchApps shows the reminders that are due in the notch and marks them done when you press Done.</string>
   <key>NSCameraUsageDescription</key>
   <string>Mini apps such as Варта use the camera only when you press the button to start it.</string>
   <key>NSMicrophoneUsageDescription</key>

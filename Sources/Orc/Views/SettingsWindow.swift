@@ -25,7 +25,7 @@ enum WorkspaceChrome {
 @MainActor
 final class SettingsNavigation: ObservableObject {
     static let shared = SettingsNavigation()
-    @Published var section: SettingsSection = .island
+    @Published var section: SettingsSection = .integrations
 }
 
 /// Orc has no main window: Settings is the only window it opens, from the menu bar, ⌘, or the island's gear.

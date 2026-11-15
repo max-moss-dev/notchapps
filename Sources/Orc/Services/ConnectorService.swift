@@ -74,6 +74,14 @@ final class ConnectorService: ObservableObject {
         }
     }
 
+    /// A read for the app's own integrations (`ProductiveIntegration`): same address and token handling, no app approval.
+    func get(_ connector: ConnectorID, path: String, query: [URLQueryItem]) async throws -> Data {
+        guard let account = accounts[connector] else { throw ConnectorError(code: "not_connected", message: "Not connected.") }
+        let (status, body) = try await send(connector, account: account, method: "GET", path: path, query: query, body: nil)
+        guard status == 200 else { throw ConnectorError(code: "http_\(status)", message: "\(connector.title) answered \(status).") }
+        return body
+    }
+
     func disconnect(_ connector: ConnectorID) {
         try? FileManager.default.removeItem(at: Self.file(connector))
         accounts[connector] = nil

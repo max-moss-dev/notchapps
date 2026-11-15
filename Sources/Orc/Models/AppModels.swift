@@ -716,6 +716,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandMiniFollowsOpened: Bool?
     /// Programs outside Orc that asked to show in the island (`orc-island`, agent hooks), with the user's answer.
     var islandSources: [IslandSource]?
+    /// Ids of the integrations (`IntegrationRegistry`) the user switched on.
+    var integrationsEnabled: [String]?
     /// `IslandHUD.Kind` raw values the island does not show (volume, brightness, keyboard, battery). Nil shows all.
     var islandHUDOff: [String]?
     /// Ids of island apps the user added with + to show all the time (the app hears it as `tracked`, for example Memory &

@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             IslandController.shared.install(store: .shared)
             IslandIngress.shared.start()
+            IntegrationRunner.shared.start(store: .shared)
             DayTracker.shared.start()
             SystemHUD.shared.start()
             SystemNotifications.shared.start()
@@ -62,6 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         HotKeyService.shared.registerDefaultHotKey()
+    }
+
+    /// `notchapps://oauth/…` after a "Sign in with" in the browser.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in for url in urls { OAuthSignIn.shared.handle(url: url) } }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

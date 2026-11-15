@@ -130,6 +130,15 @@ final class AppStore: ObservableObject {
         if !shown { IslandService.shared.prune(in: self) }
     }
 
+    func setIntegration(_ id: String, enabled: Bool) {
+        var updated = settings
+        var list = Set(updated.integrationsEnabled ?? [])
+        if enabled { list.insert(id) } else { list.remove(id) }
+        updated.integrationsEnabled = list.isEmpty ? nil : list.sorted()
+        if updated != settings { settings = updated }
+        if !enabled { IslandService.shared.end(appID: IntegrationRegistry.sourceID(for: id)) }
+    }
+
     func setIslandHUD(_ kind: IslandHUD.Kind, on: Bool) {
         var updated = settings
         var off = Set(updated.islandHUDOff ?? [])

@@ -397,6 +397,11 @@ struct IslandView: View {
         if app.runtimeWebManifest?.entry(for: .island) != nil {
             RuntimeWebAppHostView(store: store, miniApp: app, isActive: visible, surface: .island)
                 .frame(width: width, height: service.pageHeights[app.id] ?? IslandGeometry.defaultPageHeight)
+        } else if service.usesMainPage(app) {
+            // No window exists for the main page, so it is the app's page in the island; it stays loaded with the island
+            // and keeps sending the closed island's status.
+            RuntimeWebAppHostView(store: store, miniApp: app, isActive: visible, surface: .main)
+                .frame(width: width, height: IslandGeometry.mainPageHeight)
         } else {
             NativeIslandCard(app: app, content: service.activity(for: app.id)?.content, service: service, store: store)
         }

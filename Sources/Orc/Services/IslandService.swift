@@ -165,6 +165,8 @@ struct IslandGeometry: Equatable {
     /// The settings view inside the open island.
     static let settingsHeight: CGFloat = 455
     static let defaultPageHeight: CGFloat = 150
+    /// Height of a main page shown in the island.
+    static let mainPageHeight: CGFloat = 440
 
     /// Display names for the settings picker.
     @MainActor static var displayNames: [String] { NSScreen.screens.map(\.localizedName) }
@@ -398,7 +400,7 @@ final class IslandService: ObservableObject {
     /// app to the list.
     func pages(in store: AppStore) -> [Page] {
         let apps = islandApps(in: store)
-        guard !apps.isEmpty else { return [] }
+        guard !apps.isEmpty || !IntegrationRegistry.shared.activeSourceIDs(in: store).isEmpty else { return [] }
         var pages: [Page] = []
         if let home = homePage(in: store) { pages.append(home) }
         if let id = openedAppID, !pages.contains(.app(id)), apps.contains(where: { $0.id == id }) { pages.append(.app(id)) }
@@ -741,7 +743,7 @@ final class IslandService: ObservableObject {
     /// Drops activities of apps that were deleted or no longer declare the island.
     func prune(in store: AppStore) {
         // Outside sources (`IslandIngress`) are not apps; their processes stay.
-        let ids = Set(islandApps(in: store).map(\.id)).union(IslandIngress.shared.sourceIDs).union([Self.noticesID, DayTracker.sourceID])
+        let ids = Set(islandApps(in: store).map(\.id)).union(IslandIngress.shared.sourceIDs).union([Self.noticesID, DayTracker.sourceID]).union(IntegrationRegistry.shared.activeSourceIDs(in: store))
         if activities.contains(where: { !ids.contains($0.appID) }) { activities.removeAll { !ids.contains($0.appID) } }
         if let id = selectedAppID, !ids.contains(id) { selectedAppID = nil }
     }
@@ -750,6 +752,10 @@ final class IslandService: ObservableObject {
     func sendAction(_ action: IslandContent.Action, to appID: UUID, key: String = "main", store: AppStore) {
         focus(appID, explicit: true)
         if appID == DayTracker.sourceID { DayTracker.shared.perform(action.id); return }
+        if IntegrationRegistry.shared.integration(source: appID) != nil {
+            IntegrationRunner.shared.perform(action.id, source: appID, key: key)
+            return
+        }
         if appID == Self.noticesID {
             if answer(key, with: action.id) { return }
             openNotice(key, action: action.id, store: store)
@@ -818,8 +824,14 @@ final class IslandService: ObservableObject {
         }
     }
 
+    /// An island app with no island page of its own: its main page is its page in the island (there is no window to show it).
+    func usesMainPage(_ app: MiniAppDefinition) -> Bool {
+        app.runtimeWebManifest?.entry(for: .island) == nil && app.runtimeFolderPath != nil
+    }
+
     func bodyHeight(for app: MiniAppDefinition?) -> CGFloat {
         guard let app else { return 0 }
+        if usesMainPage(app) { return IslandGeometry.mainPageHeight }
         if app.runtimeWebManifest?.entry(for: .island) != nil { return pageHeights[app.id] ?? IslandGeometry.defaultPageHeight }
         let content = activity(for: app.id)?.content
         if content?.style == .media { return IslandGeometry.mediaCardHeight - (content?.progress == nil ? 26 : 0) }
