@@ -254,3 +254,26 @@ import Testing
         #expect(flight?.picture == nil)
     }
 }
+
+@Suite struct PausedRowTests {
+    @Test func pausedTabKeepsItsRowOnceItPlayed() {
+        #expect(BrowserMusicIntegration.listed(playing: true, hasPlayed: false))
+        #expect(BrowserMusicIntegration.listed(playing: false, hasPlayed: true))
+        #expect(!BrowserMusicIntegration.listed(playing: false, hasPlayed: false))
+    }
+
+    @Test @MainActor func closedIslandShowsWhatPlaysOverWhatIsPaused() {
+        func activity(_ key: String, playing: Bool?) -> IslandService.Activity {
+            var content = IslandContent(title: key)
+            content.style = .media
+            content.playing = playing
+            return IslandService.Activity(appID: UUID(), key: key, content: content, updatedAt: Date())
+        }
+        let paused = activity("paused", playing: false), music = activity("music", playing: true)
+        #expect(IslandService.preferPlaying(paused, in: [paused, music])?.key == "music")
+        #expect(IslandService.preferPlaying(music, in: [paused, music])?.key == "music")
+        #expect(IslandService.preferPlaying(paused, in: [paused])?.key == "paused")
+        let timer = activity("timer", playing: nil)
+        #expect(IslandService.preferPlaying(timer, in: [timer, music])?.key == "timer")
+    }
+}

@@ -77,6 +77,7 @@ final class BrowserMusicIntegration: StatusIntegration {
         BrowserMediaBridge.shared.onMedia = nil
         tabs = [:]
         flown = [:]
+        played = []
     }
 
     /// Reads each running browser once, so macOS shows its permission prompt now instead of on the first song.
@@ -160,6 +161,8 @@ final class BrowserMusicIntegration: StatusIntegration {
     private var tabs: [Int: BrowserTabMedia] = [:]
     /// The song each tab flew in with last: only another song flies; pause and play again just update.
     private var flown: [Int: BrowserTabMedia] = [:]
+    /// Tabs that have played since they were found: they keep their row while paused.
+    private var played: Set<Int> = []
 
     var setup: IntegrationSetup? {
         if BrowserMediaBridge.shared.isConnected {
@@ -185,12 +188,14 @@ final class BrowserMusicIntegration: StatusIntegration {
         guard let media else {
             tabs[tab] = nil
             flown[tab] = nil
+            played.remove(tab)
             island.end(appID: sourceID, key: key)
             return
         }
         tabs[tab] = media
+        if media.playing { played.insert(tab) }
         // A page that only loaded a video (never played) is not in the list; once it played, pausing keeps its row.
-        guard media.playing || flown[tab] != nil else { island.end(appID: sourceID, key: key); return }
+        guard Self.listed(playing: media.playing, hasPlayed: played.contains(tab)) else { island.end(appID: sourceID, key: key); return }
         let content = Self.content(media)
         // Only what the user started (a click or key in the focused window) flies, from what was clicked; a song that
         // follows on its own, or one started with the media keys elsewhere, only updates the row.
@@ -206,6 +211,8 @@ final class BrowserMusicIntegration: StatusIntegration {
     }
 
     nonisolated static func key(for tab: Int) -> String { "tab-\(tab)" }
+    /// Whether a tab has a row: it plays, or it played before and is paused now.
+    nonisolated static func listed(playing: Bool, hasPlayed: Bool) -> Bool { playing || hasPlayed }
     nonisolated static func tab(fromKey key: String) -> Int? { key.hasPrefix("tab-") ? Int(key.dropFirst(4)) : nil }
 
     private func flightRect(for media: BrowserTabMedia, start: BrowserFlight) -> CGRect {

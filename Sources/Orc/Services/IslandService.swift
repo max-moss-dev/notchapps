@@ -377,8 +377,17 @@ final class IslandService: ObservableObject {
     /// ones only when nothing else runs).
     private var miniActivity: Activity? {
         let follows = AppStore.shared.settings.islandMiniFollowsOpened ?? true
-        return (follows ? focusAppID.flatMap { activity(for: $0) } : nil)
+        let held = (follows ? focusAppID.flatMap { activity(for: $0) } : nil)
             ?? live.first { $0.id == miniID } ?? live.first { $0.content.level != .ambient } ?? live.first
+        return Self.preferPlaying(held, in: live)
+    }
+
+    /// Something paused (kept in the island) gives the closed island to something that plays: a song paused in one
+    /// tab must not hide the one that started in another.
+    static func preferPlaying(_ held: Activity?, in live: [Activity]) -> Activity? {
+        guard let held, held.content.playing == false,
+              let playing = live.first(where: { $0.content.playing == true && $0.content.level != .ambient }) else { return held }
+        return playing
     }
 
     /// What the closed island shows: something waiting for the user first, then the process holding it.

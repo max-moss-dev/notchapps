@@ -3,7 +3,7 @@
 // content.js through window messages tagged __notchapps.
 (() => {
   // A newer copy (the extension was updated while the tab stayed open) takes over from the older one.
-  const VERSION = 6;
+  const VERSION = 7;
   if (window.top !== window || (window.__notchappsPage && window.__notchappsPage.version >= VERSION)) return;
   if (window.__notchappsPage && window.__notchappsPage.stop) window.__notchappsPage.stop();
   let stopped = false;
@@ -37,36 +37,78 @@
     try { return best ? new URL(best.src, location.href).href : null; } catch { return null; }
   };
 
-  // YouTube (not Music): its Media Session follows whichever video plays, previews included, and it says nothing
-  // during an ad. Its own player says which video is open; during an ad the page's address and title do.
-  const isYouTube = /^(www\.|m\.)?youtube\.com$/.test(location.hostname);
+  // YouTube, YouTube Music and Shorts: the Media Session follows whatever plays (hover previews, ads), so the song or
+  // video comes from the site's own player instead: what it has open, its state, and its controls.
+  const host = location.hostname;
+  const isMusic = host === 'music.youtube.com';
+  const isYouTube = isMusic || /^(www\.|m\.)?youtube\.com$/.test(host);
+  const isShorts = () => !isMusic && location.pathname.startsWith('/shorts/');
   const cleanTitle = (t) => String(t || '').replace(/^\(\d+\)\s*/, '').replace(/\s+-\s+YouTube$/, '').trim();
-  const youtube = () => {
+
+  const ytPlayer = () => {
+    if (isMusic) return document.getElementById('movie_player');
+    if (isShorts()) return document.getElementById('shorts-player');
     // The watch page's player (also while it sits in the miniplayer), never the preview player under the pointer.
     const onWatch = location.pathname === '/watch' || !!document.querySelector('ytd-app[miniplayer-is-active], ytd-miniplayer[active]');
-    const player = onWatch && Array.from(document.querySelectorAll('#movie_player'))
-      .find((p) => !p.closest('#inline-player, ytd-video-preview, #video-preview'));
+    return onWatch ? Array.from(document.querySelectorAll('#movie_player')).find((p) => !p.closest('#inline-player, ytd-video-preview, #video-preview')) : null;
+  };
+  const adOn = (player) => !!player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')
+    || (typeof player.getAdState === 'function' && player.getAdState() === 1));
+  const addressID = () => {
+    if (isShorts()) return location.pathname.split('/')[2] || null;
+    return location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
+  };
+  // What each video id was when last seen outside an ad (title, channel or artist, cover).
+  const known = new Map();
+
+  const youtube = () => {
+    const player = ytPlayer();
     if (!player || typeof player.getVideoData !== 'function') return null;
-    const ad = adShowing();
-    const urlID = location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
-    // During an ad the player still describes the video that follows; trusted only when it matches the address.
+    const ad = adOn(player);
+    const wanted = addressID();
+    // The player describes an ad, or is between two songs, whenever its video is not the one in the address: then
+    // nothing is known for a moment (undefined: send nothing, the notch keeps what it shows). During an ad on
+    // YouTube the player usually still describes the video that follows, and that is used.
     let data = player.getVideoData() || {};
-    if (ad && data.video_id !== urlID) data = {};
-    const id = data.video_id || urlID;
-    const title = data.title || (location.pathname === '/watch' ? cleanTitle(document.title) : '');
-    if (!id || !title || title === 'YouTube') return null;
-    const video = player.querySelector('video.html5-main-video') || player.querySelector('video');
+    if (wanted && data.video_id && data.video_id !== wanted) return undefined;
+    if (ad && !wanted) return undefined;
+    const id = data.video_id || wanted;
+    if (!id) return null;
+    let info = known.get(id);
+    if (data.title) {
+      const metadata = session && session.metadata;
+      const cover = !ad && metadata && metadata.title === data.title ? artwork(metadata) : null;
+      info = { title: data.title, author: data.author || (info && info.author) || '',
+               artwork: cover || (info && info.artwork) || `https://i.ytimg.com/vi/${id}/mqdefault.jpg` };
+      known.set(id, info);
+    } else if (!info && !isMusic) {
+      const title = cleanTitle(document.title);
+      if (title && title !== 'YouTube' && title !== '-') info = { title, author: '', artwork: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` };
+    }
+    // A song that is still loading has no title yet: wait for it rather than report nothing.
+    if (!info || !info.title) return undefined;
     const code = typeof player.getPlayerState === 'function' ? player.getPlayerState() : null;
-    // During an ad the user is waiting for this video: it counts as playing.
-    const playing = ad || code === 1 || code === 3 || !!(video && !video.paused && !video.ended);
-    const duration = ad ? null : (typeof player.getDuration === 'function' ? player.getDuration() : video && video.duration) || null;
-    const author = data.author || (document.querySelector('ytd-watch-metadata #owner #channel-name a, #upload-info #channel-name a') || {}).textContent || '';
+    // During an ad the user is waiting for this song or video: it counts as playing.
+    const playing = ad || code === 1 || code === 3;
+    const duration = !ad && typeof player.getDuration === 'function' ? player.getDuration() : null;
+    const author = info.author || (!isMusic && (document.querySelector('ytd-watch-metadata #owner #channel-name a, #upload-info #channel-name a') || {}).textContent) || '';
     return {
-      title, artist: String(author).trim(), album: '', artwork: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, playing,
+      title: info.title, artist: String(author).trim(), album: '', artwork: info.artwork, playing,
       duration: duration && isFinite(duration) && duration > 0 ? duration : null,
       position: !ad && duration && typeof player.getCurrentTime === 'function' ? player.getCurrentTime() : null,
-      site: location.hostname, canNext: !!handlers.nexttrack, canPrevious: !!handlers.previoustrack,
+      site: host, canNext: !isShorts(), canPrevious: isMusic || new URLSearchParams(location.search).has('list'),
     };
+  };
+
+  // The site's own player handles play, pause, next and previous (YouTube's Media Session handlers are not reliable).
+  const ytCommand = (action) => {
+    const player = ytPlayer();
+    if (!player || typeof player.pauseVideo !== 'function') return false;
+    const code = player.getPlayerState();
+    if (action === 'toggle') { code === 1 || code === 3 ? player.pauseVideo() : player.playVideo(); return true; }
+    if (action === 'next' && typeof player.nextVideo === 'function') { player.nextVideo(); return true; }
+    if (action === 'previous' && typeof player.previousVideo === 'function') { player.previousVideo(); return true; }
+    return false;
   };
 
   const state = () => {
@@ -90,10 +132,6 @@
     };
   };
 
-  // YouTube and YouTube Music mark their player while an ad runs: the ad is not a song, so nothing is sent then and
-  // the notch keeps the last real track.
-  const adShowing = () => !!document.querySelector('.html5-video-player.ad-showing, .ad-showing #movie_player, ytmusic-player .ad-showing');
-
   // What the user last clicked or pressed in this tab. A song or video that starts within a few seconds of it was
   // started by the user, and flies into the notch from the thing clicked (its card in a list, or the player).
   // Kept in sessionStorage so a click that loads a new page of the same site still counts.
@@ -102,7 +140,7 @@
     'ytd-rich-item-renderer', 'ytd-video-renderer', 'ytd-compact-video-renderer', 'ytd-playlist-video-renderer',
     'ytd-playlist-panel-video-renderer', 'ytd-grid-video-renderer', 'ytd-reel-item-renderer',
     'ytmusic-responsive-list-item-renderer', 'ytmusic-two-row-item-renderer', 'ytmusic-player-queue-item',
-    'ytmusic-player-bar', 'ytmusic-player', '.html5-video-player', 'video', 'audio',
+    'ytmusic-player-bar', 'ytmusic-player', 'ytd-reel-video-renderer', '.html5-video-player', 'video', 'audio',
   ].join(', ');
   const FALLBACK = 'a, button, [role="button"], [role="listitem"], [role="row"], li';
 
@@ -138,11 +176,19 @@
     const media = !!(event.target.closest && event.target.closest(CARD));
     remember(element ? box(element) : null, media);
   }, true);
+  // Shorts change with a scroll: that is the user starting the next one, from the player.
+  let lastWheel = 0;
+  document.addEventListener('wheel', (event) => {
+    if (stopped || !event.isTrusted || !isShorts() || Date.now() - lastWheel < 800) return;
+    lastWheel = Date.now();
+    const player = ytPlayer();
+    remember(player ? box(player) : null, false);
+  }, { capture: true, passive: true });
   document.addEventListener('keydown', (event) => {
     if (stopped || !event.isTrusted || event.repeat) return;
     // A key (Space, Shift+N, Enter on a focused item) starts media from the player or the focused item.
     const focused = document.activeElement && document.activeElement !== document.body ? target(document.activeElement) : null;
-    const player = media();
+    const player = (isYouTube && ytPlayer()) || media();
     remember((focused && box(focused)) || (player && box(player)) || null, false);
   }, true);
 
@@ -153,9 +199,9 @@
 
   let last = '';
   const publish = (force) => {
-    // YouTube Music: nothing during an ad, the notch keeps the last song. YouTube handles ads in youtube().
-    if (stopped || (!isYouTube && adShowing())) return;
+    if (stopped) return;
     const now = state();
+    if (now === undefined) return;
     let started = null;
     // Without the site's own metadata the title is the page's, which may still be the old one for a moment: such a
     // track counts as started only once the same title is seen twice in a row.
@@ -196,13 +242,14 @@
   };
   watchTitle();
   timers.push(setInterval(() => publish(false), 500));
-  timers.push(setInterval(() => { if (state()?.playing) publish(true); }, 15000));
+  timers.push(setInterval(() => { const now = state(); if (now && now.playing) publish(true); }, 15000));
 
   window.addEventListener('message', (event) => {
     // 'cmd', not 'command': a copy of this script from extension 0.1 may still run in the tab and would act too.
     if (stopped || event.source !== window || !event.data || event.data.__notchapps !== 'cmd') return;
     const action = event.data.action;
     if (action === 'resend') { publish(true); return; }
+    if (isYouTube && ytCommand(action)) { setTimeout(() => publish(true), 300); return; }
     const element = media();
     const run = (name) => { if (handlers[name]) { try { handlers[name]({ action: name }); return true; } catch { } } return false; };
     if (action === 'toggle') {
