@@ -47,7 +47,7 @@ final class ClaudeCodeHooks {
             let answer = await IslandIngress.shared.ask(source: source, key: ask, content: question, timeout: Self.answerSeconds)
             switch answer {
             case "allow": return Self.decision(["behavior": "allow"])
-            case "deny": return Self.decision(["behavior": "deny", "message": "The user denied this from the Orc island."])
+            case "deny": return Self.decision(["behavior": "deny", "message": "The user denied this from the NotchApps island."])
             default: return ""
             }
         case "Notification":

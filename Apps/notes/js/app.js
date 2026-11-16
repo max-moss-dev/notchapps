@@ -41,8 +41,8 @@
     const used = T.elapsed(task) / 1000;
     const left = leftOf(used, task.limit);
     $('currentTitle').textContent = task.title;
-    // With a limit the big number counts down to it, then up past it with a plus: the overtime, in red.
-    $('currentTime').textContent = left == null ? T.clock(used * 1000) : (left > 0 ? '' : '+') + T.clock(Math.abs(left) * 1000);
+    // The big number is the time spent on the task; the limit, and what is left or over, are the line below.
+    $('currentTime').textContent = T.clock(used * 1000);
     $('current').classList.toggle('over', left != null && left <= 0);
     $('current').classList.toggle('warn', left != null && left > 0 && left <= WARN_MINUTES * 60);
     const readout = $('curLimitText');
@@ -200,10 +200,11 @@
       if (limitOpen === task.id && !task.done) list.appendChild(editorRow(limitEditor(task.limit, minutes => { T.setLimit(task.id, minutes); })));
     };
     open.forEach(put);
-    if (showDone) done.forEach(task => list.appendChild(row(task)));
-    $('empty').hidden = open.length > 0 || !!running || !!(prod && prod.title) || (showDone && done.length > 0);
-    $('footer').hidden = done.length === 0;
-    $('toggleDone').textContent = (showDone ? 'Hide ' : 'Show ') + done.length + ' done';
+    if (showDone) { done.forEach(task => list.appendChild(row(task))); prodDone.forEach(item => list.appendChild(prodDoneRow(item))); }
+    const doneCount = done.length + prodDone.length;
+    $('empty').hidden = open.length > 0 || !!running || !!(prod && prod.title) || (showDone && doneCount > 0);
+    $('footer').hidden = doneCount === 0;
+    $('toggleDone').textContent = (showDone ? 'Hide ' : 'Show ') + doneCount + ' done';
   }
 
   const add = () => {
@@ -218,7 +219,7 @@
   $('pause').addEventListener('click', () => T.pause());
   $('finish').addEventListener('click', () => { const t = T.running(); if (t) T.toggleDone(t.id); });
   $('toggleDone').addEventListener('click', () => { showDone = !showDone; render(); });
-  $('clearDone').addEventListener('click', () => { T.clearDone(); showDone = false; render(); });
+  $('clearDone').addEventListener('click', () => { T.clearDone(); if (notch?.productive) safely(notch.productive.command('clearDone')); showDone = false; render(); });
 
   // MARK: Productive timer (from the browser extension, through the app)
 
@@ -239,14 +240,14 @@
     const icon = $('prodIcon');
     if (prod.iconURL && icon.dataset.src !== prod.iconURL) { icon.dataset.src = prod.iconURL; icon.src = prod.iconURL; }
     icon.hidden = !prod.iconURL;
-    $('prodTime').textContent = left == null ? T.clock(used * 1000) : (left > 0 ? '' : '+') + T.clock(Math.abs(left) * 1000);
+    $('prodTime').textContent = T.clock(used * 1000);
     box.classList.toggle('over', left != null && left <= 0 && prod.running);
     box.classList.toggle('warn', left != null && left > 0 && left <= WARN_MINUTES * 60 && prod.running);
     $('prodToggle').innerHTML = prod.running ? ICONS.stop : ICONS.play;
     $('prodToggle').title = prod.running ? 'Stop the timer' : 'Resume';
-    const canLimit = !!prod.taskId;
+    const canLimit = true;
     const readout = $('prodLimitText');
-    readout.textContent = !canLimit ? 'No task: no limit' : limit
+    readout.textContent = limit
       ? 'Limit ' + minutesText(limit) + (prod.ownLimit ? '' : ' (estimate)') + (left > 0 ? ' · left ' : ' · over by ') + T.clock(Math.abs(left) * 1000)
       : 'No time limit';
     readout.classList.toggle('on', !!limit);
@@ -258,35 +259,28 @@
     $('prodBarFill').style.width = limit ? Math.min(100, Math.max(0, used / (limit * 60) * 100)) + '%' : '0';
   }
 
-  // The stopped Productive timer, as a row of the list with Productive's icon and name.
+  // The stopped Productive timer, as a row of the list: the same row as any task (title, time spent, limit, start, remove)
+  // with Productive's icon in the place of the check and its name under the title.
   function prodRow() {
     const li = document.createElement('li');
     li.className = 'task from-productive';
     const icon = document.createElement('img');
     icon.className = 'row-icon';
     icon.alt = '';
-    // Always takes its column, so the title never slides into it when there is no icon.
     if (prod.iconURL) icon.src = prod.iconURL; else icon.style.visibility = 'hidden';
     const text = document.createElement('span');
     text.className = 'title';
     text.textContent = prod.title;
-    const sub = document.createElement('span');
-    sub.className = 'sub';
     const tag = document.createElement('span');
     tag.className = 'tag';
     tag.textContent = 'Productive' + (prod.number ? ' ' + prod.number : '');
-    const spent = document.createElement('span');
-    spent.className = 'num';
-    spent.textContent = 'stopped · ' + T.total((prod.usedSeconds || 0) * 1000);
-    sub.append(tag, spent);
-    text.appendChild(sub);
+    text.appendChild(tag);
     const meta = document.createElement('span');
     meta.className = 'meta';
-    const play = document.createElement('button');
-    play.className = 'play';
-    play.title = 'Resume in Productive';
-    play.innerHTML = ICONS.play;
-    play.addEventListener('click', () => safely(notch.productive.command('resume')));
+    const spent = document.createElement('span');
+    spent.className = 'spent num';
+    spent.textContent = T.total((prod.usedSeconds || 0) * 1000);
+    meta.append(spent);
     if (prod.taskId) {
       const limit = document.createElement('button');
       limit.className = 'limit' + (prod.limitMinutes ? ' set' : '');
@@ -295,16 +289,66 @@
       limit.addEventListener('click', () => { limitOpen = limitOpen === 'productive' ? null : 'productive'; render(); });
       meta.append(limit);
     }
-    meta.append(play);
+    // Done here: the task goes to the done list below; Productive itself is not changed (its statuses are custom).
+    const done = document.createElement('button');
+    done.className = 'done-btn';
+    done.title = 'Mark done';
+    done.innerHTML = ICONS.check;
+    done.addEventListener('click', () => safely(notch.productive.command('done')));
+    const play = document.createElement('button');
+    play.className = 'play';
+    play.title = 'Resume in Productive';
+    play.innerHTML = ICONS.play;
+    play.addEventListener('click', () => safely(notch.productive.command('resume')));
+    // Productive's own statuses are custom, so removing only takes it off this list.
+    const remove = document.createElement('button');
+    remove.className = 'delete';
+    remove.title = 'Remove from here';
+    remove.innerHTML = ICONS.xmark;
+    remove.addEventListener('click', () => safely(notch.productive.command('dismiss')));
+    meta.append(done, play, remove);
     li.append(icon, text, meta);
-    // Clicking the row goes to Productive (its tab in the browser); the play button resumes the timer.
+    // Clicking the row goes to Productive (its tab in the browser).
     li.style.cursor = 'pointer';
     li.title = 'Open in Productive';
     li.addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
     return li;
   }
 
+  /// A Productive task marked done here: in the done list, struck through, with its tag and a way back.
+  function prodDoneRow(item) {
+    const li = document.createElement('li');
+    li.className = 'task done from-productive';
+    const icon = document.createElement('img');
+    icon.className = 'row-icon';
+    icon.alt = '';
+    if (item.iconURL) icon.src = item.iconURL; else icon.style.visibility = 'hidden';
+    const text = document.createElement('span');
+    text.className = 'title';
+    text.textContent = item.title;
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = 'Productive' + (item.number ? ' ' + item.number : '');
+    text.appendChild(tag);
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    const spent = document.createElement('span');
+    spent.className = 'spent num';
+    spent.textContent = T.total((item.spentSeconds || 0) * 1000);
+    const undo = document.createElement('button');
+    undo.className = 'play';
+    undo.title = 'Not done';
+    undo.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3L2.5 5.5 5 8M2.8 5.5H9a4 4 0 0 1 0 8H6"/></svg>';
+    undo.addEventListener('click', () => safely(notch.productive.command('undone', item.key)));
+    meta.append(spent, undo);
+    li.append(icon, text, meta);
+    return li;
+  }
+
+  let prodDone = [];
+
   function takeProd(snapshot) {
+    prodDone = (snapshot && snapshot.done) || [];
     prod = snapshot && !snapshot.none ? snapshot : null;
     prodAt = Date.now();
     renderProd();
@@ -324,6 +368,8 @@
   $('prodEdit').addEventListener('click', () => { limitOpen = limitOpen === 'productive-card' ? null : 'productive-card'; renderProd(); resize(); });
   $('prod').querySelector('.prod-main').addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
   $('prod').querySelector('.prod-main').style.cursor = 'pointer';
+  $('prodDone').innerHTML = ICONS.check;
+  $('prodDone').addEventListener('click', () => safely(notch.productive.command('done')));
   $('prodToggle').addEventListener('click', () => { if (prod) safely(notch.productive.command(prod.running ? 'stop' : 'resume')); });
   if (notch?.productive) {
     notch.surfaces.on((event) => { if (event.type === 'productive') takeProd(event.data); });
@@ -351,8 +397,8 @@
     safely(island.update({
       id: 'limit', level: 'attention', title: 'Time is up: ' + task.title.replace(/\s+/g, ' '),
       subtitle: 'Over the limit of ' + minutesText(task.limit), icon: 'exclamationmark.circle.fill', tint: '#F0584D',
-      // The overtime keeps counting on the alert: it takes the notch while it waits.
-      startedAt: Date.now() + Math.min(0, left) * 1000,
+      // The time spent keeps counting on the alert: it takes the notch while it waits.
+      startedAt: task.startedAt - task.spent,
       actions: [{ id: 'pause', title: 'Pause', icon: 'pause.fill' }, { id: 'extend', title: '+15 min', icon: 'plus' }]
     }));
   }
@@ -377,23 +423,19 @@
       ]
     };
     if (task.limit) {
-      // The notch counts down to the limit (orange near it), then up past it (red); the progress shows how much is used.
+      // The clock is the time spent (counting up); the limit shows as the ring, the line under the title and the colour.
       status.progress = Math.min(1, Math.max(0, used / (task.limit * 60)));
       if (left > 0) {
-        delete status.startedAt;
-        status.endsAt = Date.now() + left * 1000;
-        status.playing = true;
         status.subtitle = 'Left ' + minutesText(Math.ceil(left / 60)) + ' · limit ' + minutesText(task.limit);
         status.tint = left <= WARN_MINUTES * 60 ? '#F5B63D' : '#5B9DFF';
       } else {
-        status.startedAt = Date.now() + left * 1000;
-        status.subtitle = 'Over the limit of ' + minutesText(task.limit);
+        status.subtitle = 'Over by ' + minutesText(Math.ceil(-left / 60)) + ' · limit ' + minutesText(task.limit);
         status.tint = '#F0584D';
       }
     }
     limitAlert(task, left == null ? 1 : left);
-    // The countdown is drawn by the island from endsAt; only what changes between calls is compared.
-    const compare = JSON.stringify(Object.assign({}, status, { endsAt: status.endsAt ? Math.round(status.endsAt / 5000) : undefined, startedAt: status.startedAt && task.limit ? Math.round(status.startedAt / 5000) : status.startedAt }));
+    // The clock is drawn by the island from startedAt; only what changes between calls is compared.
+    const compare = JSON.stringify(status);
     if (compare !== last) { last = compare; safely(island.update(status)); }
   }
 
@@ -422,5 +464,6 @@
   T.load();
   render();
   resize();
-  window.addEventListener('pagehide', () => { clearInterval(interval); clearInterval(publishing); if (island) safely(island.end()); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) T.flush(); });
+  window.addEventListener('pagehide', () => { T.flush(); clearInterval(interval); clearInterval(publishing); if (island) safely(island.end()); });
 })();

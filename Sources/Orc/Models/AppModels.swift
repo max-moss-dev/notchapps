@@ -56,6 +56,8 @@ enum RuntimeWebAppPermission: String, Codable, Equatable, CaseIterable, Sendable
     case imageGeneration
     /// Read the running Productive timer and set time limits (`notch.productive`, see ProductiveTimerIntegration).
     case productive
+    /// Read the day tracker's log and switch it on or off (`notch.tracker`, see DayTracker).
+    case tracker
 }
 
 /// Where a web mini app can run. Orc on the Mac is always a target; the others
@@ -80,7 +82,7 @@ enum DeliveryTarget: String, Codable, Equatable, CaseIterable, Sendable {
             return .native
         case .tasks, .workers, .activeAppsRead, .storageRead, .containerTools, .reloadApps:
             return .relayed
-        case .activeAppsControl, .openApp, .revealPath, .terminal, .webSurface, .notifications, .imageGeneration, .productive:
+        case .activeAppsControl, .openApp, .revealPath, .terminal, .webSurface, .notifications, .imageGeneration, .productive, .tracker:
             return .unavailable
         }
     }
@@ -721,6 +723,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// chosen. NotchApps and Orc send the choice to each other (`RivalNotchApps`); `islandNotchOwnerAt` says which is newer.
     var islandNotchOwner: String?
     var islandNotchOwnerAt: Double?
+    /// How large the open island is drawn (1 = normal): pinch on it, or Settings → More → Size. Nil: 1.
+    var islandScale: Double?
     /// True: several task timers may run at once. Nil or false: starting one stops the others (`TaskTimerCoordinator`).
     var islandSeveralTimers: Bool?
     /// Programs outside Orc that asked to show in the island (`orc-island`, agent hooks), with the user's answer.

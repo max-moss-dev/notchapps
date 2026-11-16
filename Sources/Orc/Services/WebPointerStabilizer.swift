@@ -185,11 +185,8 @@ final class OrcWebView: WKWebView {
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         menu.removeAllItems()
-        if let islandAppID {
-            // The system menu stays empty (so none shows); the island's own menu opens at the pointer instead.
-            DispatchQueue.main.async { [weak self] in
-                IslandMenuPanel.show(appID: islandAppID, reload: { [weak self] in self?.reload() })
-            }
+        if islandAppID != nil {
+            // An island page has no right-click menu: the page's own `contextmenu` event is all there is.
             return
         }
         guard menuAppID != nil else { return }

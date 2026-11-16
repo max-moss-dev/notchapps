@@ -140,3 +140,14 @@ async function injectIntoOpenTabs() {
 
 chrome.runtime.onInstalled.addListener(injectIntoOpenTabs);
 connect();
+
+// Productive pages look for a timer started elsewhere every few seconds, but a page in a background tab is slowed by the
+// browser to about once a minute. This worker is not slowed (it stays alive while the app's connection is open), so it
+// asks those pages to look.
+setInterval(async () => {
+  if (!port) return;
+  const tabs = await chrome.tabs.query({ url: ['*://*.productive.io/*'] }).catch(() => []);
+  for (const tab of tabs) {
+    if (!tab.discarded && !tab.incognito) chrome.tabs.sendMessage(tab.id, { type: 'command', action: 'refresh' }).catch(() => {});
+  }
+}, 5000);

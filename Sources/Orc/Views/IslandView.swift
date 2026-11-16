@@ -45,7 +45,10 @@ struct IslandView: View {
             }
             IslandShape(radius: radius, flare: IslandGeometry.flare, shoulder: shoulder, minimum: geometry.hasNotch ? geometry.notch : .zero)
                     .fill(Color.black)
-                    .frame(width: size.width + IslandGeometry.flare * 2, height: size.height)
+                    // A few points above the screen's edge as well, so a fractional pixel row at the very top (while the island
+                    // is moving or scaled) never shows what is behind it as a thin line.
+                    .frame(width: size.width + IslandGeometry.flare * 2, height: size.height + 3)
+                    .offset(y: -3)
                     .scaleEffect(x: hidden ? 0.2 : 1, y: hidden ? 0.1 : 1, anchor: .top)
                     // Open, the island floats a little over what is below it.
                     .shadow(color: .black.opacity(lifted ? 0.45 : 0), radius: lifted ? 14 : 0, y: lifted ? 6 : 0)
@@ -95,8 +98,7 @@ struct IslandView: View {
         }
         .modifier(IslandStripTaps(behindContent: phase == .open,
                                   single: { withAnimation(IslandMotion.open) { service.setOpen(true, store: store) } }))
-        .islandMenu(appID: phase == .open ? page?.appID : service.compactActivity?.appID, store: store,
-                    extra: [.init(title: "Settings…", icon: "gearshape") { IslandSettingsPopup.shared.show() }])
+        .islandMenu(appID: nil, store: store, extra: [.init(title: "Settings…", icon: "gearshape") { IslandSettingsPopup.shared.show() }])
     }
 
     private var openRow: some View {
@@ -276,15 +278,12 @@ struct IslandView: View {
     }
 
     /// On an app's page: takes that app's process out of the island (the row's right-click menu does the same on the
-    /// overview). The island closes when nothing is left to show.
+    /// On an app's page: closes the app (not the island) and goes back to the apps list.
     @ViewBuilder private var closeButton: some View {
-        if !service.showingSettings, let id = page?.appID, let shown = service.activity(for: id) {
-            let tracked = service.isTracked(id, in: store)
+        if !service.showingSettings, page?.appID != nil {
             Button {
-                withAnimation(IslandMotion.close) {
-                    service.dismiss(shown)
-                    if service.pages(in: store).isEmpty { service.setOpen(false, store: store) }
-                }
+                // Closes the app, not the island: back to the apps list, which is also where the island opens next time.
+                withAnimation(IslandMotion.swipe) { service.closeApp(store: store) }
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
@@ -295,7 +294,7 @@ struct IslandView: View {
             }
             .buttonStyle(.plain)
             .focusable(false)
-            .help(tracked ? "Remove from the island" : "Hide until it starts again")
+            .help("Close the app: back to the apps list")
         }
     }
 
@@ -363,30 +362,75 @@ struct IslandView: View {
         // The launcher sits to the right of the pages for the slide, though only + reaches it.
         let pages = service.pages(in: store) + [.launcher]
         let shownIndex = pages.firstIndex { $0 == page } ?? 0
-        let width = max(IslandGeometry.openWidth, geometry.notch.width + IslandGeometry.earWidth * 2)
+        let wide = service.isWide(in: store)
+        let width = service.openWidth(in: store)
+        let layout = wide ? service.wideLayout(in: store, width: width) : IslandService.WideLayout()
         let open = phase == .open
         // One slot per island app for as long as the app is in the island, whether it runs something or not: an island
         // page must not reload when its app starts or stops (a reload ends its status, which would hide it again).
         // Slots not among the pages stay loaded out of sight, so their pages can start a status by themselves.
+        // In the wide view the same slots are moved into columns (so nothing reloads when the island widens); the
+        // apps that run nothing stay out of sight.
         let slots: [IslandService.Page] = [.overview] + service.islandApps(in: store).map { .app($0.id) } + [.launcher]
         return ZStack(alignment: .top) {
+            if wide && open {
+                // The cards behind the widgets, and the rows of outside sources as widgets of their own.
+                ForEach(layout.items) { item in
+                    if let frame = layout.frames[item.id] {
+                        wideCard(item, frame: frame, width: width)
+                    }
+                }
+            }
             ForEach(slots, id: \.self) { item in
                 let index = pages.firstIndex(of: item)
-                let visible = open && index == shownIndex
-                slot(for: item, visible: visible, width: width)
-                    .frame(width: width)
-                    .offset(x: CGFloat((index ?? shownIndex) - shownIndex) * width + service.dragOffset, y: open ? 0 : -IslandMotion.appearOffset)
+                let cell = item.appID.flatMap { layout.frames["app:\($0.uuidString)"] }
+                let visible = wide ? (open && cell != nil) : (open && index == shownIndex)
+                slot(for: item, visible: visible, width: wide ? (cell?.width ?? width) : width)
+                    .frame(width: wide ? (cell?.width ?? width) : width)
+                    .offset(x: wide ? (cell.map { $0.midX - width / 2 } ?? 0) : CGFloat((index ?? shownIndex) - shownIndex) * width + service.dragOffset,
+                            y: (wide ? (cell.map { $0.minY + 24 } ?? 0) : 0) + (open ? 0 : -IslandMotion.appearOffset))
                     .scaleEffect(open ? 1 : 0.9, anchor: .top)
-                    .blur(radius: open ? min(abs(service.dragOffset) / 10, 4) : 10)
+                    .blur(radius: open && !wide ? min(abs(service.dragOffset) / 10, 4) : (open ? 0 : 10))
                     .opacity(visible ? 1 : 0)
                     .animation(open ? IslandMotion.contentIn : IslandMotion.contentOut, value: open)
                     .allowsHitTesting(visible)
+                    .zIndex(1)
             }
         }
         .frame(width: width, alignment: .top)
         .animation(IslandMotion.swipe, value: shownIndex)
+        .animation(IslandMotion.swipe, value: wide)
         .frame(width: size.width, height: max(0, size.height - geometry.notch.height), alignment: .top)
         .clipped()
+    }
+
+    /// A widget of the wide view: the card, with the app's name over its page, or the outside row inside it.
+    @ViewBuilder private func wideCard(_ item: IslandService.WideItem, frame: CGRect, width: CGFloat) -> some View {
+        Group {
+            switch item.kind {
+            case .app(let app):
+                HStack(spacing: 6) {
+                    Image(systemName: app.icon.isEmpty ? "app.dashed" : app.icon).font(.system(size: 10.5, weight: .semibold))
+                    Text(app.name).font(.system(size: 11, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(.white.opacity(0.4))
+                .padding(.horizontal, 14).frame(width: frame.width, height: frame.height, alignment: .topLeading).padding(.top, 8)
+            case .row(let activity):
+                Group {
+                    if activity.content.style == .media && !activity.waits {
+                        IslandMediaCard(activity: activity, service: service, store: store)
+                    } else {
+                        IslandActivityRow(activity: activity, app: store.allMiniApps.first { $0.id == activity.appID }, service: service, store: store)
+                            .padding(.horizontal, 8)
+                    }
+                }
+                .frame(width: frame.width, height: frame.height, alignment: .top)
+            }
+        }
+        .frame(width: frame.width, height: frame.height, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
+        .offset(x: frame.midX - width / 2, y: frame.minY)
     }
 
     @ViewBuilder private func slot(for item: IslandService.Page, visible: Bool, width: CGFloat) -> some View {
@@ -398,6 +442,12 @@ struct IslandView: View {
             appSlot(for: app, visible: visible, width: width)
         }
     }
+
+    /// The big view: every outside row and every app as a widget, in one column that scrolls when it is long. The apps'
+    /// pages live here (one each), so none reloads when the island opens, closes or scrolls.
+
+
+
 
     @ViewBuilder private func appSlot(for app: MiniAppDefinition, visible: Bool, width: CGFloat) -> some View {
         if app.runtimeWebManifest?.entry(for: .island) != nil {
@@ -539,7 +589,6 @@ private struct NativeIslandCard: View {
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12)
         .contentShape(Rectangle())
         .onTapGesture { IslandService.shared.openApp(app.id, store: store) }
-        .islandMenu(appID: app.id, store: store)
     }
 }
 
@@ -568,6 +617,80 @@ private struct IslandOverview: View {
     }
 }
 
+/// Playback as a card on the dashboard: big cover, title and artist, a progress line and the transport buttons.
+private struct IslandMediaCard: View {
+    let activity: IslandService.Activity
+    @ObservedObject var service: IslandService
+    @ObservedObject var store: AppStore
+
+    var body: some View {
+        let content = activity.content
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                ZStack(alignment: .bottomTrailing) {
+                    if let image = content.image {
+                        IslandArtwork(source: image, size: IslandGeometry.mediaArtwork, radius: 12)
+                    } else {
+                        Image(systemName: content.icon ?? "music.note")
+                            .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                            .frame(width: IslandGeometry.mediaArtwork, height: IslandGeometry.mediaArtwork)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.08)))
+                    }
+                    if let badge = content.badge {
+                        IslandArtwork(source: badge, size: 20, radius: 5)
+                            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(Color.black, lineWidth: 2))
+                            .offset(x: 5, y: 5)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(content.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    if let subtitle = content.subtitle {
+                        Text(subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                IslandEqualizer(playing: content.playing ?? true, tint: IslandArtworkStore.shared.tint(for: content))
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if let open = content.actions.first(where: { $0.id == "open" }) { service.sendAction(open, to: activity.appID, key: activity.key, store: store) }
+            }
+            if let progress = content.progress {
+                HStack(spacing: 10) {
+                    if let duration = content.duration {
+                        Text(IslandContent.clock(progress * duration, roundingUp: false)).frame(minWidth: 30, alignment: .leading)
+                    }
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.14))
+                            Capsule().fill(Color.white.opacity(0.85)).frame(width: max(3, proxy.size.width * progress))
+                        }
+                    }
+                    .frame(height: 4)
+                    .animation(.linear(duration: 1), value: progress)
+                    if let duration = content.duration {
+                        Text("-" + IslandContent.clock((1 - progress) * duration)).frame(minWidth: 34, alignment: .trailing)
+                    }
+                }
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(height: 14)
+            }
+            let transport = content.actions.filter { $0.id != "open" }
+            HStack(spacing: 18) {
+                ForEach(Array(transport.enumerated()), id: \.element.id) { index, action in
+                    IslandTransportButton(action: action, prominent: transport.count == 3 && index == 1) {
+                        service.sendAction(action, to: activity.appID, key: activity.key, store: store)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 10)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
+    }
+}
+
 /// The launcher behind + in the open island: every island app as a tile. A tile opens the app's island page (or card)
 /// right here, to start something. Apps already running something are not offered.
 /// Right-click a tile: Keep in the island / Remove from the island (the app hears `orc.island.tracked()` / `track`).
@@ -589,7 +712,6 @@ private struct IslandLauncher: View {
                         IslandLauncherTile(app: app, running: false, tracked: tracked) {
                             withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                         }
-                        .islandMenu(appID: app.id, store: store)
                     }
                 }
             }

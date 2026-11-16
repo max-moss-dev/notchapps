@@ -249,6 +249,10 @@
           {
             "text": "Settings in their own popup under the notch (gear, ✕ or Esc closes, stays while the pointer is elsewhere)",
             "done": true
+          },
+          {
+            "text": "Time app: the day tracker as an app (switch, current task or No task, today's log, days back)",
+            "done": true
           }
         ],
         "review": true
@@ -320,6 +324,10 @@
           {
             "text": "Time limit on every task in the Tasks app (started or not), local and Productive: chip on the row, editor under it; running card counts down, orange/red, island status and Time is up alert",
             "done": true
+          },
+          {
+            "text": "10 bug fixes: pinch/⌘+ widens at once, Tasks flush on close, cached source ids and layout, quieter diagnostics log, Time log pin releases, background polling from the extension, no Orc strings, better limit key, done tasks hidden by task",
+            "done": true
           }
         ]
       }
@@ -378,7 +386,7 @@
         "title": "Bundled apps: changes",
         "type": "markdown",
         "data": {
-          "source": "Branch `feature/bundled-apps` (uncommitted). Spec: `docs/apps.md`.\n\n- Apps source moved into the repo: `Apps/pomodoro`, `Apps/running-apps` (Memory & CPU), `Apps/notes` (now **Tasks**). Ids kept so saved data carries over.\n- `script/lib/bundle.sh` copies `Apps/` into `Contents/Resources/Apps`. `AppStore.appsRootURL` reads only from there; `NOTCHAPPS_APPS_DIR` overrides it for development (then the folder is watched). `~/Library/Application Support/NotchApps/Apps` (Orc copies with `max-moss-dev/orc-*` remotes) is no longer loaded; left on disk.\n- Bridge renamed `window.notch` / handler `notchBridge`, trimmed to what notch apps use (no tasks, terminal, web surfaces, backend, tools, AI). New `readDataFile(name)` reads a `.json` from the app's data folder.\n- No Node backends. Light Music dropped (browser media integration covers YouTube Music).\n- Rewritten pages, plain JS, shared `css/notch.css` island look:\n  - Pomodoro: ring dial, Focus/Short/Long, cycle dots + sessions today, durations and auto-start inside the page, chime, \"done\" waits in the island.\n  - Memory & CPU: CPU and memory cards, top 5 apps by CPU or memory with real icons, click to bring forward, two-step quit; CPU in the closed notch while pinned.\n  - Tasks: running task card with live clock, list with check / play / delete, double-click to rename, add field, done list; running task counts up in the closed island (`startedAt`, so the day tracker sees it). Imports the open to-dos (and their time) from the old Notes `notes.json` once: 13 came over.\n- Settings → Apps lists the bundled apps instead of the folder path and buttons; island menu \"Open in Orc\" is now \"Open\".\n- `Tests/OrcTests/BundledAppsTests.swift`: three apps, island-only, no backend, no `window.orc`."
+          "source": "Branch `feature/bundled-apps` (uncommitted). Spec: `docs/apps.md`.\n\n- Apps source moved into the repo: `Apps/pomodoro`, `Apps/running-apps` (Memory & CPU), `Apps/notes` (now **Tasks**). Ids kept so saved data carries over.\n- `script/lib/bundle.sh` copies `Apps/` into `Contents/Resources/Apps`. `AppStore.appsRootURL` reads only from there; `NOTCHAPPS_APPS_DIR` overrides it for development (then the folder is watched). `~/Library/Application Support/NotchApps/Apps` (Orc copies with `max-moss-dev/orc-*` remotes) is no longer loaded; left on disk.\n- Bridge renamed `window.notch` / handler `notchBridge`, trimmed to what notch apps use (no tasks, terminal, web surfaces, backend, tools, AI). New `readDataFile(name)` reads a `.json` from the app's data folder.\n- No Node backends. Light Music dropped (browser media integration covers YouTube Music).\n- Rewritten pages, plain JS, shared `css/notch.css` island look:\n  - Pomodoro: ring dial, Focus/Short/Long, cycle dots + sessions today, durations and auto-start inside the page, chime, \"done\" waits in the island.\n  - Memory & CPU: CPU and memory cards, top 5 apps by CPU or memory with real icons, click to bring forward, two-step quit; CPU in the closed notch while pinned.\n  - Tasks: running task card with live clock, list with check / play / delete, double-click to rename, add field, done list; running task counts up in the closed island (`startedAt`, so the day tracker sees it). Imports the open to-dos (and their time) from the old Notes `notes.json` once: 13 came over.\n- Settings → Apps lists the bundled apps instead of the folder path and buttons; island menu \"Open in Orc\" is now \"Open\".\n- `Tests/OrcTests/BundledAppsTests.swift`: three apps, island-only, no backend, no `window.orc`.\n- **Time app** (`Apps/time`, permission `tracker`): the day tracker (`DayTracker`) as an app. Big total for the day, the segment that runs (the task and where it comes from, or *No task* when none does) with its clock, Start/Stop, a day switcher and the log of the day (range, task, source app, length). The log is still kept by NotchApps; the page asks for it through `notch.tracker.get/setOn` and refreshes on a `tracker` event. Time with no task timer running is logged as *No task* (was *Untitled*). The old Time log window opens this app instead; Start/Stop is manual (a task timer does not switch it on)."
         }
       },
       {
@@ -419,6 +427,14 @@
         "type": "markdown",
         "data": {
           "source": "1. Reload the extension (chrome://extensions → reload NotchApps, version 0.5.0), reload the Productive tab.\n2. Settings → Integrations → switch on Productive timer.\n3. In Productive start a timer on a task: a card should fly from the button into the notch, then count up. The row shows the task, `Productive #number · 2h logged today`.\n4. Stop in the notch: the timer stops in Productive and the row says Stopped with Resume. Resume starts a new timer on the same entry.\n5. Start a timer in the Productive phone/desktop app with a Productive tab open: within ~15 s it shows without a flight.\nIf nothing shows: `~/Library/Logs/NotchApps/orc.log` has a `Browser timer:` line when the extension sends one. Open question: field names are from Productive's public API (`timers.started_at/stopped_at`, `time_entries.time` in minutes); the web app may differ."
+        }
+      },
+      {
+        "id": "bugfix-round",
+        "title": "Bug round (10)",
+        "type": "markdown",
+        "data": {
+          "source": "1. Width: the island widens with the scale at once (no dead zone below 112%, works on an empty view); past 112% the active apps show in columns.\n2. Done / removed Productive tasks hidden by task key (any tab, any stopped timer), not by tab + timer id.\n3. Tasks: `flush()` sends the last change to the app on `pagehide` / hidden (native copy is read first on start).\n4. `IntegrationRegistry.sourceID(for:)` cached; `integration(source:)` is a dictionary lookup.\n5. Wide items / layout cached per layout version (activities, page heights, closed rows, width).\n6. Diagnostics: the extension sends and the app logs only when the timer / error / headers change; the path list once.\n7. `openApp(temporarily:)`: the Time log opens the island pinned only until the pointer has visited and left.\n8. Extension 0.6.3: the service worker asks Productive pages to look for timers every 5 s (background tabs are throttled).\n9. User-facing text says NotchApps (log, errors, help, Connectors → Integrations).\n10. Limit key for a timer without a task: budget line + note (spacing and case ignored); the old title key is still read."
         }
       }
     ]

@@ -9,6 +9,8 @@ struct RuntimeWebAppHostView: View {
     var isActive = true
     /// The zone this page fills; each zone of an app may have its own entry file (see AppSurfaces.swift).
     var surface: SurfaceZone = .main
+    /// Page zoom, for an island page shown larger or smaller (the island scales; the page is zoomed to match so it is sharp).
+    var zoom: CGFloat = 1
 
     private var folderURL: URL? {
         guard let path = miniApp.runtimeFolderPath, !path.isEmpty else { return nil }
@@ -35,7 +37,8 @@ struct RuntimeWebAppHostView: View {
                 versionToken: miniApp.runtimeVersionToken ?? "",
                 reloadCount: store.reloadCounts[miniApp.id] ?? 0,
                 isActive: isActive,
-                surface: surface
+                surface: surface,
+                zoom: zoom
             )
         } else {
             CompatEmptyState(
@@ -58,6 +61,7 @@ private struct RuntimeWebView: NSViewRepresentable {
     var reloadCount: Int
     var isActive = true
     var surface: SurfaceZone = .main
+    var zoom: CGFloat = 1
 
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -128,13 +132,16 @@ private struct RuntimeWebView: NSViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.navigationDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground")
-        webView.allowsMagnification = true
+        // Pinch on an island page belongs to the island (it scales); elsewhere it zooms the page.
+        webView.allowsMagnification = surface != .island
+        webView.pageZoom = zoom
         load(entryURL: entryURL, folderURL: folderURL, into: webView)
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         (webView as? OrcWebView)?.tracksMouse = isActive
+        if webView.pageZoom != zoom { webView.pageZoom = zoom }
         let coordinator = context.coordinator
         coordinator.store = store
         coordinator.miniApp = miniApp
@@ -268,10 +275,14 @@ private struct RuntimeWebView: NSViewRepresentable {
           },
           get island() { return this.surface('island'); },
           app: { open() { return window.notch.invoke('openSelf'); } },
+          tracker: {
+            get(offset = 0) { return window.notch.invoke('trackerGet', { offset }); },
+            setOn(on, offset = 0) { return window.notch.invoke('trackerSetOn', { on, offset }); }
+          },
           productive: {
             get() { return window.notch.invoke('productiveGet'); },
             setLimit(taskId, minutes) { return window.notch.invoke('productiveSetLimit', { taskId, minutes }); },
-            command(action) { return window.notch.invoke('productiveCommand', { action }); }
+            command(action, key) { return window.notch.invoke('productiveCommand', { action, key }); }
           },
           connections: {
             status(id) { return window.notch.invoke('connectorStatus', { id }); },

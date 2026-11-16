@@ -45,6 +45,9 @@ protocol Integration: AnyObject {
     /// Whether its island rows are task timers (a running task counts time): starting one stops the others
     /// (`TaskTimerCoordinator`). Tasks services (Productive, Notion, Todoist) say true when they run timers.
     var tracksTime: Bool { get }
+    /// The app this integration shows things from (Spotify, Notion, Reminders...): its icon sits small on the corner of
+    /// each of its rows in the island, so it is clear where a row comes from. Nil for browser rows (they badge the browser).
+    var badgeBundleID: String? { get }
     /// Extra setup shown in Settings while the integration is on.
     var setup: IntegrationSetup? { get }
     func perform(_ actionID: String, key: String)
@@ -62,6 +65,7 @@ extension Integration {
     var oauthProvider: String? { nil }
     var setup: IntegrationSetup? { nil }
     var tracksTime: Bool { false }
+    var badgeBundleID: String? { nil }
     /// A button on one of the integration's island rows (not tasks: those go through `TaskIntegration`).
     func perform(_ actionID: String, key: String) {}
     /// The island source this integration's activities belong to.
@@ -161,14 +165,24 @@ final class IntegrationRegistry: ObservableObject {
 
     /// A fixed id per integration id, so the island's saved state keeps pointing at the same source across launches.
     nonisolated static func sourceID(for id: String) -> UUID {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if let known = cachedSourceIDs[id] { return known }
         let digest = SHA256.hash(data: Data("notchapps.integration.\(id)".utf8))
         let bytes = Array(digest.prefix(16))
-        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+        let uuid = UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                               bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+        cachedSourceIDs[id] = uuid
+        return uuid
     }
 
+    /// The hash is worked out once per integration: it is asked for on every island update and button press.
+    nonisolated(unsafe) private static var cachedSourceIDs: [String: UUID] = [:]
+    private static let cacheLock = NSLock()
+
     func integration(_ id: String) -> (any Integration)? { all.first { $0.id == id } }
-    func integration(source: UUID) -> (any Integration)? { all.first { $0.sourceID == source } }
+    func integration(source: UUID) -> (any Integration)? { bySource[source] }
+    private lazy var bySource: [UUID: any Integration] = Dictionary(uniqueKeysWithValues: all.map { ($0.sourceID, $0) })
 
     func isEnabled(_ id: String, in store: AppStore) -> Bool { (store.settings.integrationsEnabled ?? []).contains(id) }
 

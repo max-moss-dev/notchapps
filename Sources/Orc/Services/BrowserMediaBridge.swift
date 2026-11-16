@@ -26,9 +26,20 @@ struct BrowserTabMedia: Equatable, Sendable {
     var todayMinutes: Double?
     /// A Productive timer's task, its estimate and the time worked on it so far (minutes), and when this run began (ms).
     var taskID: String?
+    /// The budget line (Productive service) a timer without a task logs to.
+    var serviceID: String?
+    /// What a NotchApps limit hangs on: the Productive task; for a timer without one (a budget line and a note) the line
+    /// plus the note with spacing and case ignored. Limits are a NotchApps feature, so every timer can have one.
+    var limitKey: String {
+        if let taskID { return taskID }
+        let words = title.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return "s:\(serviceID ?? "")|\(words)"
+    }
     var estimateMinutes: Double?
     var workedMinutes: Double?
     var runStartedAt: Double?
+    /// Minutes already logged on the timer's time entry (what a timer without a task counts from).
+    var entryMinutes: Double?
     /// The tab's window, in Core Graphics screen points (origin top left of the main display).
     var window: CGRect?
     var browserPID: pid_t?
@@ -141,17 +152,29 @@ final class BrowserMediaBridge {
             if media == nil { tabClient[tab] = nil } else { tabClient[tab] = client }
             notify(tab, media)
         case "diag":
-            // What a Productive page's traffic looks like, from the extension: shown in the log when it changes.
-            guard let diag = message["diag"] as? [String: Any],
-                  let data = try? JSONSerialization.data(withJSONObject: diag, options: [.sortedKeys]),
-                  let text = String(data: data, encoding: .utf8) else { return }
-            if lastDiag != text { lastDiag = text; AppLog.info("Browser page diagnostics: \(String(text.prefix(2500)))", source: "integration") }
+            // What a Productive page's traffic looks like, from the extension. Logged when what matters changes (the timer, an
+            // error, the extension's version), not for every request count, and the list of paths only the first time.
+            guard var diag = message["diag"] as? [String: Any] else { return }
+            diag["requests"] = nil
+            diag["api"] = nil
+            diag["timerAnswers"] = nil
+            let paths = diag.removeValue(forKey: "paths")
+            guard let data = try? JSONSerialization.data(withJSONObject: diag, options: [.sortedKeys]),
+                  let text = String(data: data, encoding: .utf8), lastDiag != text else { return }
+            lastDiag = text
+            var line = "Browser page diagnostics: \(String(text.prefix(700)))"
+            if !loggedPaths, let paths, let pathData = try? JSONSerialization.data(withJSONObject: paths), let list = String(data: pathData, encoding: .utf8) {
+                loggedPaths = true
+                line += " paths=\(String(list.prefix(1500)))"
+            }
+            AppLog.info(line, source: "integration")
         default:
             break
         }
     }
 
     private var lastDiag = ""
+    private var loggedPaths = false
 
     private func disconnected(_ client: Int32) {
         connections[client] = nil
@@ -250,8 +273,10 @@ final class BrowserMediaBridge {
                                startedAt: (state["startedAt"] as? NSNumber)?.doubleValue.nilIfNotFinite,
                                trackID: (state["timerId"] as? String).map { String($0.prefix(40)) },
                                todayMinutes: number("todayMinutes"), taskID: (state["taskId"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) },
+                               serviceID: (state["serviceId"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) },
                                estimateMinutes: number("estimateMinutes"), workedMinutes: number("workedMinutes"),
                                runStartedAt: (state["runStartedAt"] as? NSNumber)?.doubleValue.nilIfNotFinite,
+                               entryMinutes: number("entryMinutes"),
                                window: window, browserPID: browserPID, flight: flight)
     }
 }

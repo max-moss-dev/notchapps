@@ -122,7 +122,7 @@ final class ActiveAppsService {
     @discardableResult
     func suspendApplication(rootPID: Int32) throws -> Set<Int32> {
         guard rootPID != getpid() else {
-            throw ActiveAppsServiceError.signalFailed("Orc cannot sleep itself.")
+            throw ActiveAppsServiceError.signalFailed("\(AppIdentity.name) cannot sleep itself.")
         }
 
         let pids = Set([rootPID]).union(descendantPIDs(of: rootPID))
@@ -145,7 +145,7 @@ final class ActiveAppsService {
 
     func closeApplication(rootPID: Int32) throws {
         guard rootPID != getpid() else {
-            throw ActiveAppsServiceError.signalFailed("Orc cannot close itself from this mini app.")
+            throw ActiveAppsServiceError.signalFailed("\(AppIdentity.name) cannot close itself from this mini app.")
         }
 
         if suspendedProcessGroups[rootPID] != nil {

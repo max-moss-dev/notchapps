@@ -25,7 +25,6 @@ final class IslandMenuPanel {
         if let appID {
             title = store.miniApp(with: appID)?.name
             groups = IslandAppMenu.groups(for: appID, store: store).map { $0.map { Entry(title: $0.title, icon: $0.icon, enabled: $0.enabled, run: $0.run) } }
-            if let reload { groups.insert([Entry(title: "Reload", icon: "arrow.clockwise", run: reload)], at: min(1, groups.count)) }
         }
         if !extra.isEmpty { groups.append(extra) }
         shared.present(title: title, groups: groups, at: NSEvent.mouseLocation)
@@ -115,7 +114,7 @@ private struct IslandMenuView: View {
             }
         }
         .padding(6)
-        .frame(width: 208)
+        .frame(width: 214)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.07))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
@@ -134,8 +133,6 @@ private struct IslandMenuRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: entry.icon).font(.system(size: 12, weight: .medium)).frame(width: 16)
-                    .foregroundStyle(.white.opacity(hovering ? 1 : 0.65))
                 Text(entry.title).font(.system(size: 13)).foregroundStyle(.white.opacity(hovering ? 1 : 0.88))
                 Spacer(minLength: 0)
             }

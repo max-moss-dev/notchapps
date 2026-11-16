@@ -56,7 +56,7 @@ final class AppStore: ObservableObject {
                 var recovered = task
                 if recovered.status == .running || recovered.status == .blocked {
                     recovered.status = .failed
-                    recovered.errorMessage = "Interrupted when Orc last quit."
+                    recovered.errorMessage = "Interrupted when \(AppIdentity.name) last quit."
                     recovered.processID = nil
                 }
                 recovered = Self.normalizedTaskModel(recovered)
@@ -184,6 +184,13 @@ final class AppStore: ObservableObject {
     func setIslandKeepPausedMedia(_ keep: Bool) {
         var updated = settings
         updated.islandKeepPausedMedia = keep ? nil : false
+        if updated != settings { settings = updated }
+    }
+
+    func setIslandScale(_ scale: Double) {
+        var updated = settings
+        let value = min(max(scale, IslandGeometry.minScale), IslandGeometry.maxScale)
+        updated.islandScale = abs(value - 1) < 0.01 ? nil : (value * 100).rounded() / 100
         if updated != settings { settings = updated }
     }
 
@@ -471,7 +478,7 @@ final class AppStore: ObservableObject {
             guard let pid = params["pid"] as? Int, let app = activeApps.first(where: { Int($0.processID) == pid }),
                   let action = params["action"] as? String else { throw RuntimeWebBridgeError.invalidParameters("Choose a running app and action") }
             if app.processID == ProcessInfo.processInfo.processIdentifier && ["pause", "quit"].contains(action) {
-                throw RuntimeWebBridgeError.invalidParameters("Orc cannot pause or quit itself from a miniapp")
+                throw RuntimeWebBridgeError.invalidParameters("\(AppIdentity.name) cannot pause or quit itself from a miniapp")
             }
             switch action {
             case "pause": _ = try activeAppsService.suspendApplication(rootPID: app.processID)

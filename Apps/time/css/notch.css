@@ -1,0 +1,103 @@
+/* NotchApps island look, shared by every bundled app (each app keeps its own copy: an app page may only read its own folder).
+   The island is black; pages are transparent, about 380 px wide, and size themselves with notch.island.resize(height). */
+:root {
+  color-scheme: dark;
+  --fg: #fff;
+  --fg-2: rgba(255, 255, 255, 0.64);
+  --fg-3: rgba(255, 255, 255, 0.4);
+  --fg-4: rgba(255, 255, 255, 0.22);
+  --fill: rgba(255, 255, 255, 0.08);
+  --fill-hover: rgba(255, 255, 255, 0.14);
+  --fill-strong: rgba(255, 255, 255, 0.2);
+  --line: rgba(255, 255, 255, 0.07);
+  --accent: #ed795b;
+  --task: #5b9dff;
+  --warn: #f5b63d;
+  --over: #f0584d;
+  --green: #5fd38d;
+  --red: #ff6b5e;
+  --ease: cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  cursor: default;
+}
+
+main { padding: 4px 18px 16px; width: 100%; }
+
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  margin: 0;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--fill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s, transform 0.12s var(--ease), opacity 0.15s;
+}
+button:hover { background: var(--fill-hover); }
+button:active { transform: scale(0.95); }
+button:disabled { opacity: 0.35; pointer-events: none; }
+button.primary { background: var(--accent); color: #fff; }
+button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
+button.round { width: 30px; padding: 0; }
+button.ghost { background: transparent; }
+button.ghost:hover { background: var(--fill); }
+button svg { width: 14px; height: 14px; flex: none; }
+
+input[type="text"] {
+  font: inherit;
+  color: var(--fg);
+  background: var(--fill);
+  border: 0;
+  border-radius: 9px;
+  height: 32px;
+  padding: 0 11px;
+  width: 100%;
+  outline: none;
+  transition: background 0.15s;
+}
+input[type="text"]::placeholder { color: var(--fg-3); }
+input[type="text"]:focus { background: var(--fill-hover); }
+
+.caption { color: var(--fg-3); font-size: 11px; font-weight: 500; letter-spacing: 0.02em; }
+.muted { color: var(--fg-2); }
+
+/* Segmented control: a row of options in one pill. */
+.segmented { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--fill); gap: 2px; }
+.segmented button { height: 24px; padding: 0 10px; font-size: 12px; background: transparent; color: var(--fg-2); }
+.segmented button:hover { color: var(--fg); background: transparent; }
+.segmented button[aria-pressed="true"] { background: var(--fill-strong); color: var(--fg); }
+
+/* Switch */
+.switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--fill-strong); padding: 0; transition: background 0.2s; }
+.switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.25s var(--ease); }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch:hover { background: var(--fill-strong); }
+.switch[aria-checked="true"]:hover { background: var(--accent); }
+
+.fade-in { animation: fade-in 0.28s var(--ease) both; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

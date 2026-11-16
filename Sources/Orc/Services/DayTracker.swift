@@ -27,7 +27,7 @@ struct DayTrackerLog: Codable, Equatable {
         var app: String?
     }
 
-    static let untitled = "Untitled"
+    static let untitled = "No task"
     static let keepDays: Double = 120
     /// Switches shorter than this (a task paused and resumed at once) are not kept as their own segment.
     static let minimumSegment: TimeInterval = 1
@@ -218,6 +218,7 @@ final class DayTracker: ObservableObject {
     /// Shows the Untitled row while the tracker runs with no task timer; a running task shows in its own row.
     func publish() {
         let island = IslandService.shared
+        defer { notifyTimeApp() }
         guard log.isOn, let current = log.current, current.isUntitled else {
             if published != nil { published = nil; island.end(appID: Self.sourceID) }
             return
@@ -233,6 +234,37 @@ final class DayTracker: ObservableObject {
         guard content != published else { return }
         published = content
         island.update(appID: Self.sourceID, content: content)
+    }
+
+    // MARK: The Time app
+
+    /// What the Time app shows: the switch, the segment that runs, and one day (0 today, -1 yesterday...) with its parts.
+    func snapshot(dayOffset: Int = 0, now: Date = Date()) -> [String: Any] {
+        let calendar = Calendar.current
+        let date = calendar.date(byAdding: .day, value: dayOffset, to: now) ?? now
+        let day = log.day(containing: date, now: now)
+        func ms(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
+        var current: Any = NSNull()
+        if log.isOn, let segment = log.current {
+            current = ["title": segment.title, "app": segment.app ?? NSNull(), "untitled": segment.isUntitled, "start": ms(segment.start)] as [String: Any]
+        }
+        return [
+            "on": log.isOn, "startedAt": log.startedAt.map(ms) ?? NSNull(), "current": current, "offset": dayOffset,
+            "hasEarlier": dayOffset > -60,
+            "day": [
+                "start": ms(day.start), "total": day.total, "untitled": day.untitled,
+                "parts": day.parts.map { part -> [String: Any] in
+                    ["start": ms(part.start), "end": part.end.map(ms) ?? NSNull(), "title": part.title,
+                     "app": part.app ?? NSNull(), "untitled": part.isUntitled]
+                },
+            ] as [String: Any],
+        ]
+    }
+
+    /// Tells the Time app's page that the tracker changed; it asks for what it shows.
+    private func notifyTimeApp() {
+        guard let app = AppStore.shared.allMiniApps.first(where: { $0.runtimeID == "time" }) else { return }
+        SurfacePages.emit(appID: app.id, type: "tracker", data: [:])
     }
 
     /// A button on the tracker's row.
@@ -260,6 +292,11 @@ final class DayTracker: ObservableObject {
     // MARK: Time log window
 
     func showLog() {
+        // The Time app in the island is the log; the window is only for a build without it.
+        if let app = AppStore.shared.allMiniApps.first(where: { $0.runtimeID == "time" }) {
+            IslandService.shared.openApp(app.id, store: .shared, temporarily: true)
+            return
+        }
         if IslandService.shared.isOpen { withAnimation(IslandMotion.close) { IslandService.shared.setOpen(false, store: .shared) } }
         if let window = logWindow {
             window.makeKeyAndOrderFront(nil)
@@ -295,7 +332,7 @@ struct DayTrackerLogView: View {
                     Text("Running since \(started.formatted(date: .omitted, time: .shortened))")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Off. Starting a task timer switches it on.").foregroundStyle(.secondary)
+                    Text("Off. Start it to log your time.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 Toggle("Untitled only", isOn: $untitledOnly).toggleStyle(.checkbox)
@@ -303,7 +340,7 @@ struct DayTrackerLogView: View {
             .padding(14)
             Divider()
             if days.isEmpty {
-                Text("Nothing tracked yet. Time with no task timer running is kept as Untitled.")
+                Text("Nothing tracked yet. Time with no task timer running is kept as No task.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

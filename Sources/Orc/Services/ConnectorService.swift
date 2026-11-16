@@ -123,7 +123,7 @@ final class ConnectorService: ObservableObject {
     func request(app: MiniAppDefinition, params: [String: Any]) async throws -> [String: Any] {
         let (connector, spec) = try declared(app, params)
         guard let account = accounts[connector] else {
-            throw ConnectorError(code: "not_connected", message: "\(connector.title) is not connected. Connect it in Orc Settings → Connectors.")
+            throw ConnectorError(code: "not_connected", message: "\(connector.title) is not connected. Connect it in Settings → Integrations.")
         }
         let method = (params["method"] as? String ?? "GET").uppercased()
         let path = params["path"] as? String ?? ""
@@ -177,7 +177,7 @@ final class ConnectorService: ObservableObject {
         let what = spec.access == .write
             ? "It can read your \(spec.id.title) data, log time, start and stop timers and change a task's status."
             : "It can read your \(spec.id.title) data. It cannot change anything."
-        alert.informativeText = [spec.reason, what, "Orc keeps the token; the app never sees it. You can revoke this in Settings → Connectors."]
+        alert.informativeText = [spec.reason, what, "NotchApps keeps the token; the app never sees it. You can revoke this in Settings → Integrations."]
             .compactMap { $0 }.joined(separator: "\n\n")
         alert.addButton(withTitle: "Don't Allow")
         alert.addButton(withTitle: "Allow")

@@ -133,7 +133,8 @@ final class BrowserMusicIntegration: StatusIntegration {
                 media.author = found.author
             }
             guard mine == self.generation, !media.title.isEmpty else { return }
-            let content = Self.content(media)
+            var content = Self.content(media)
+            content.badge = AppIconService.dataURL(pid: nil, bundleIdentifier: browser.bundleID, path: nil, size: 32)
             if fly, FlightSource.isFrontmost([browser.bundleID]) {
                 await IslandFlight.fly(from: FlightSource.rect(forBundleIDs: [browser.bundleID]), picture: nil, sourceID: source,
                                        landing: ("media", content))
@@ -198,7 +199,7 @@ final class BrowserMusicIntegration: StatusIntegration {
         if media.playing { played.insert(tab) }
         // A page that only loaded a video (never played) is not in the list; once it played, pausing keeps its row.
         guard Self.listed(playing: media.playing, hasPlayed: played.contains(tab)) else { island.end(appID: sourceID, key: key); return }
-        let content = Self.content(media)
+        let content = Self.content(media, browserIcon: media.browserPID.flatMap { AppIconService.dataURL(pid: Int($0), bundleIdentifier: nil, path: nil, size: 32) })
         // Only what the user started (a click or key in the focused window) flies, from what was clicked; a song that
         // follows on its own, or one started with the media keys elsewhere, only updates the row.
         if media.playing, let start = media.flight, !(flown[tab].map { $0.sameTrack(as: media) } ?? false) {
@@ -254,12 +255,13 @@ final class BrowserMusicIntegration: StatusIntegration {
         }
     }
 
-    nonisolated static func content(_ media: BrowserTabMedia) -> IslandContent {
+    nonisolated static func content(_ media: BrowserTabMedia, browserIcon: String? = nil) -> IslandContent {
         var content = IslandContent(icon: "play.rectangle", title: media.title,
                                     subtitle: media.artist.isEmpty ? media.site.replacingOccurrences(of: "www.", with: "") : media.artist,
                                     tint: "#FF3B30")
         content.style = .media
         content.image = media.artwork
+        content.badge = browserIcon
         content.playing = media.playing
         if let duration = media.duration, duration > 0 {
             content.duration = duration

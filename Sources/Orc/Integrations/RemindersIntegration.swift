@@ -9,6 +9,7 @@ final class RemindersIntegration: TaskIntegration {
     let icon = "checklist"
     let summary = "Reminders due today or overdue, with a Done button."
     let category = IntegrationCategory.tasks
+    var badgeBundleID: String? { "com.apple.reminders" }
     let auth = IntegrationAuth.permission
 
     private let store = EKEventStore()

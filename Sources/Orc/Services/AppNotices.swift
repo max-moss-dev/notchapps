@@ -50,7 +50,7 @@ final class AppNotices: ObservableObject {
             guard recent.count < Self.ratePerWindow else { sent[key] = recent; return false }
             sent[key] = recent + [now]
         }
-        let notice = OrcNotice(title: title.isEmpty ? (appName ?? "Orc") : title, body: body, appID: appID, appName: appName)
+        let notice = OrcNotice(title: title.isEmpty ? (appName ?? AppIdentity.name) : title, body: body, appID: appID, appName: appName)
         log("Notification\(appName.map { " from \($0)" } ?? ""): \(notice.title)\(body.isEmpty ? "" : " – \(body)")")
         // The island is where Orc talks to the user; a macOS banner only when the island is off.
         if showInIsland(notice) { return true }

@@ -8,6 +8,7 @@ final class TodoistIntegration: TaskIntegration {
     let icon = "checkmark.circle"
     let summary = "Tasks due today or overdue, with a Done button."
     let category = IntegrationCategory.tasks
+    var badgeBundleID: String? { "com.todoist.mac.Todoist" }
     let auth = IntegrationAuth.token(help: "Todoist → Settings → Integrations → Developer → API token.",
                                      url: URL(string: "https://app.todoist.com/app/settings/integrations/developer"), extra: nil)
 

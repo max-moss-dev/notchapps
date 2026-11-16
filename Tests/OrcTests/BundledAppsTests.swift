@@ -14,8 +14,8 @@ import Testing
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
     }
 
-    @Test func shipsTheThreeApps() throws {
-        #expect(Set(try folders().map(\.lastPathComponent)) == ["notes", "pomodoro", "running-apps"])
+    @Test func shipsTheApps() throws {
+        #expect(Set(try folders().map(\.lastPathComponent)) == ["notes", "pomodoro", "running-apps", "time"])
     }
 
     @Test func everyAppIsAnIslandPageWithNoBackend() throws {

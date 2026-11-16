@@ -3,7 +3,7 @@
 // content.js through window messages tagged __notchapps.
 (() => {
   // A newer copy (the extension was updated while the tab stayed open) takes over from the older one.
-  const VERSION = 13;
+  const VERSION = 16;
   if (window.top !== window || (window.__notchappsPage && window.__notchappsPage.version >= VERSION)) return;
   if (window.__notchappsPage && window.__notchappsPage.stop) window.__notchappsPage.stop();
   let stopped = false;
@@ -254,7 +254,7 @@
     const title = (task && String(a(task).title || '')) || plain(a(entry).note) || (service && String(a(service).name || '')) || '';
     const where = (deal && String(a(deal).name || '')) || (task ? '' : '');
     if (title || where || entry) {
-      PROD.task = { id: task ? task.id : '', title: title || 'Productive timer', number: task ? (a(task).task_number || '') : '', where,
+      PROD.task = { serviceId: service ? service.id : '', id: task ? task.id : '', title: title || 'Productive timer', number: task ? (a(task).task_number || '') : '', where,
                     // Minutes: the task's estimate (its time limit in Productive) and the time worked on it so far.
                     estimate: task ? Number(a(task).initial_estimate) || 0 : 0, worked: task ? Number(a(task).worked_time) || 0 : 0 };
     } else if (fresh) PROD.task = null;
@@ -359,7 +359,7 @@
     return {
       kind: 'timer', title: label.title, artist: label.number ? '#' + label.number : (label.where || ''), album: '', artwork: favicon(), playing: running,
       startedAt: running ? PROD.timer.startedAt - base : null, timerId: PROD.timer.id, todayMinutes: PROD.today,
-      taskId: label.id || '', estimateMinutes: label.estimate || 0, workedMinutes: label.worked || 0, runStartedAt: running ? PROD.timer.startedAt : null,
+      taskId: label.id || '', serviceId: label.serviceId || '', estimateMinutes: label.estimate || 0, workedMinutes: label.worked || 0, runStartedAt: running ? PROD.timer.startedAt : null, entryMinutes: PROD.entry ? PROD.entry.minutes : 0,
       duration: null, position: null, site: host, canNext: false, canPrevious: false,
     };
   };
@@ -419,7 +419,9 @@
       const diag = { requests: DIAG.requests, api: DIAG.api, timerAnswers: DIAG.timerAnswers, headers: DIAG.headers,
                      timer: PROD.timer ? { running: !PROD.stopped, title: PROD.task ? PROD.task.title.slice(0, 40) : null, entry: !!PROD.entry, person: !!PROD.person } : null,
                      paths: Array.from(DIAG.seen).slice(-40), shape: DIAG.shape || null, error: DIAG.error, host, version: VERSION };
-      const json = JSON.stringify(diag);
+      // Only a change that matters is sent (the timer, an error, the headers); request counts and the path list change
+      // all the time and are not worth a message each.
+      const json = JSON.stringify({ ...diag, requests: 0, api: 0, timerAnswers: 0, paths: DIAG.sent ? 0 : diag.paths });
       if (json === DIAG.sent) return;
       DIAG.sent = json;
       window.postMessage({ __notchapps: 'diag', v: VERSION, diag }, '*');
@@ -570,6 +572,7 @@
     if (stopped || event.source !== window || !event.data || event.data.__notchapps !== 'cmd') return;
     const action = event.data.action;
     if (action === 'resend') { publish(true); return; }
+    if (action === 'refresh') { if (isProductive) refreshTimers(); return; }
     if (isProductive) { productiveCommand(action).then(() => setTimeout(() => publish(true), 300)); return; }
     if (isYouTube && ytCommand(action)) { setTimeout(() => publish(true), 300); return; }
     const element = media();

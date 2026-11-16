@@ -12,18 +12,15 @@ enum IslandAppMenu {
         var run: () -> Void
     }
 
-    /// Groups of items, separated in the menu: open, the island, closing.
+    /// Groups of items, separated in the menu: the island, closing. Opening and bringing to the notch are not here:
+    /// a click on the row or the app already does them.
     static func groups(for appID: UUID, store: AppStore = .shared) -> [[Item]] {
         let service = IslandService.shared
         let running = service.activity(for: appID)
         let tracked = service.isTracked(appID, in: store)
-        var island: [Item] = []
-        if running != nil {
-            island.append(Item(title: "Show in the notch", icon: "rectangle.topthird.inset.filled") { service.focus(appID, explicit: true) })
-        }
-        island.append(Item(title: tracked ? "Remove from the island" : "Keep in the island", icon: tracked ? "pin.slash" : "pin") {
+        let island = [Item(title: tracked ? "Remove from the island" : "Keep in the island", icon: tracked ? "pin.slash" : "pin") {
             withAnimation(OrcMotion.snappy) { store.setIslandTracked(appID, tracked: !tracked) }
-        })
+        }]
         var close: [Item] = []
         if let running {
             close.append(Item(title: running.waits ? "Dismiss" : "Close", icon: "xmark.circle") {
@@ -33,11 +30,7 @@ enum IslandAppMenu {
                 }
             })
         }
-        let open = [Item(title: "Open", icon: "arrow.up.forward.app") {
-            withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
-            service.openApp(appID, store: store)
-        }]
-        return [open, island, close].filter { !$0.isEmpty }
+        return [island, close].filter { !$0.isEmpty }
     }
 
     /// The same menu for an AppKit view (the island's web pages), with the app's name and icon on top.

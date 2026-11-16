@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Time</title>
+<link rel="stylesheet" href="css/notch.css">
+<link rel="stylesheet" href="css/time.css">
+</head>
+<body>
+<main id="app">
+  <section class="hero" id="hero">
+    <div class="hero-text">
+      <span class="caption" id="heroCaption">Today</span>
+      <div class="total num" id="total">0:00</div>
+    </div>
+    <div class="now" id="now">
+      <span class="dot" id="dot"></span>
+      <div class="now-text">
+        <div class="now-title" id="nowTitle">Not tracking</div>
+        <div class="now-sub caption" id="nowSub"></div>
+      </div>
+      <div class="now-time num" id="nowTime"></div>
+    </div>
+    <button class="primary toggle" id="toggle">Start</button>
+  </section>
+
+  <section class="daybar">
+    <button class="round ghost small" id="prev" title="Earlier day"></button>
+    <span class="day-title" id="dayTitle">Today</span>
+    <button class="round ghost small" id="next" title="Later day"></button>
+    <span class="totals num" id="totals"></span>
+  </section>
+
+  <ul class="log" id="log"></ul>
+  <p class="empty" id="empty" hidden></p>
+</main>
+<script src="js/app.js"></script>
+</body>
+</html>

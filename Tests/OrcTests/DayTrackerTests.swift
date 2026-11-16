@@ -14,7 +14,7 @@ import Testing
         log.follow(design, now: at(10))
         log.follow(nil, now: at(40))
         log.stop(now: at(45))
-        #expect(log.segments.map(\.title) == ["Untitled", "Design", "Untitled"])
+        #expect(log.segments.map(\.title) == ["No task", "Design", "No task"])
         #expect(log.segments.map { $0.length(until: at(45)) } == [600, 1800, 300])
         let day = log.day(containing: at(0), now: at(45))
         #expect(day.total == 2700)
@@ -54,7 +54,7 @@ import Testing
         log.start(now: at(0), running: nil)
         log.follow(design, now: at(5))
         log.follow(nil, now: at(5).addingTimeInterval(0.4))
-        #expect(log.segments.map(\.title) == ["Untitled", "Untitled"])
+        #expect(log.segments.map(\.title) == ["No task", "No task"])
     }
 
     @Test func segmentsAcrossMidnightAreSplitByDay() {
@@ -73,5 +73,77 @@ import Testing
     @Test func formatsHoursAndMinutes() {
         #expect(DayTrackerLog.hm(0) == "0:00")
         #expect(DayTrackerLog.hm(3_725) == "1:02")
+    }
+}
+
+@Suite struct DayTrackerSnapshotTests {
+    @MainActor @Test func snapshotCarriesTheSwitchTheCurrentSegmentAndTheDay() throws {
+        let snapshot = DayTracker.shared.snapshot(dayOffset: 0)
+        #expect(snapshot["on"] is Bool)
+        #expect(snapshot["hasEarlier"] as? Bool == true)
+        let day = try #require(snapshot["day"] as? [String: Any])
+        #expect(day["parts"] is [[String: Any]])
+        #expect(day["total"] is Double)
+        // Days before the oldest the log keeps say there is nothing earlier.
+        #expect(DayTracker.shared.snapshot(dayOffset: -60)["hasEarlier"] as? Bool == false)
+    }
+
+    @Test func nothingRunningIsLoggedAsNoTask() {
+        #expect(DayTrackerLog.untitled == "No task")
+    }
+}
+
+@Suite struct IslandScaleTests {
+    @MainActor @Test func theOpenIslandWidthStaysWithinItsLimits() {
+        let service = IslandService.shared
+        defer { service.liveScale = nil }
+        service.liveScale = 9
+        #expect(service.scale(in: .shared) == CGFloat(IslandGeometry.maxScale))
+        service.liveScale = 0.2
+        #expect(service.scale(in: .shared) == CGFloat(IslandGeometry.minScale))
+    }
+
+    @Test func theWindowHoldsTheWidestIsland() {
+        #expect(IslandGeometry.openWidth * CGFloat(IslandGeometry.maxScale) <= IslandGeometry.windowWidth)
+    }
+}
+
+@Suite struct WideLayoutTests {
+    @MainActor @Test func nothingActiveMeansNoWideItemsAndTheNormalViewStays() {
+        let service = IslandService.shared
+        defer { service.liveScale = nil }
+        service.liveScale = 2
+        // With nothing running the wide view has nothing to show, so the island does not go wide.
+        if service.wideItems(in: .shared).isEmpty { #expect(!service.isWide(in: .shared)) }
+    }
+
+    @MainActor @Test func columnsFitTheWidthAndFramesStayInside() {
+        let layout = IslandService.shared.wideLayout(in: .shared, width: 760)
+        for frame in layout.frames.values {
+            #expect(frame.minX >= 14 - 0.01 && frame.maxX <= 760 - 14 + 0.01)
+        }
+    }
+}
+
+@Suite struct PerformanceFixesTests {
+    @MainActor @Test func integrationSourceIDsAreStableAndLookupsFindThem() {
+        let registry = IntegrationRegistry.shared
+        for integration in registry.all {
+            #expect(IntegrationRegistry.sourceID(for: integration.id) == integration.sourceID)
+            #expect(registry.integration(source: integration.sourceID)?.id == integration.id)
+        }
+    }
+
+    @Test func aSignInSettingsLinkNamesTheNotchAppsTab() {
+        #expect(IslandSettingsTab(rawValue: "integrations") == .integrations)
+    }
+}
+
+@Suite struct CloseAppTests {
+    @MainActor @Test func closingAnAppForgetsItSoTheIslandOpensOnTheList() {
+        let service = IslandService.shared
+        service.closeApp(store: .shared)
+        #expect(service.lastOpenedAppID == nil)
+        #expect(service.openedAppID == nil)
     }
 }

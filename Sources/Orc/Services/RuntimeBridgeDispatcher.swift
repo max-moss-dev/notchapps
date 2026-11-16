@@ -50,6 +50,13 @@ enum RuntimeBridgeDispatcher {
             default: return try web.close(app: miniApp, params: params)
             }
         }
+        if method == "trackerGet" || method == "trackerSetOn" {
+            guard miniApp.runtimeWebManifest?.permissions.contains(.tracker) == true else {
+                throw BridgeError(code: "permission_denied", message: "Declare the tracker permission in the manifest")
+            }
+            if method == "trackerSetOn", let on = params["on"] as? Bool { DayTracker.shared.setOn(on) }
+            return DayTracker.shared.snapshot(dayOffset: min(0, (params["offset"] as? NSNumber)?.intValue ?? 0))
+        }
         if ["productiveGet", "productiveSetLimit", "productiveCommand"].contains(method) {
             guard miniApp.runtimeWebManifest?.permissions.contains(.productive) == true else {
                 throw BridgeError(code: "permission_denied", message: "Declare the productive permission in the manifest")
@@ -63,7 +70,12 @@ enum RuntimeBridgeDispatcher {
                 timer.setLimit(taskID: task, minutes: (params["minutes"] as? NSNumber)?.doubleValue)
                 return ["ok": true]
             case "productiveCommand":
-                if let action = params["action"] as? String, ["stop", "resume", "open"].contains(action) { timer.command(action) }
+                switch params["action"] as? String {
+                case "undone": if let key = params["key"] as? String { timer.undone(key: key) }
+                case "clearDone": timer.clearDone()
+                case let action? where ["stop", "resume", "open", "done", "dismiss"].contains(action): timer.command(action)
+                default: break
+                }
                 return ["ok": true]
             default:
                 return timer.snapshot() ?? ["none": true]

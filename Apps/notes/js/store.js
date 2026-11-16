@@ -73,9 +73,19 @@
     const json = JSON.stringify(data);
     try { localStorage.setItem(KEY, json); } catch (e) { console.error(e); }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      Promise.resolve(notch?.setAppState({ values: { [KEY]: json } })).catch(console.error);
-    }, 300);
+    pending = json;
+    saveTimer = setTimeout(flush, 300);
+  }
+
+  /// Sends the last change to the app now. The page calls it when it is hidden or closing: a change made less than 300 ms
+  /// before would otherwise never reach the app's copy, which is the one read first on the next start.
+  let pending = null;
+  function flush() {
+    clearTimeout(saveTimer);
+    if (pending == null) return;
+    const json = pending;
+    pending = null;
+    Promise.resolve(notch?.setAppState({ values: { [KEY]: json } })).catch(console.error);
   }
 
   function emit() { for (const listener of listeners) { try { listener(); } catch (e) { console.error(e); } } }
@@ -93,6 +103,7 @@
 
   const Tasks = {
     load,
+    flush,
     on(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     all: () => data.tasks,
     open: () => data.tasks.filter(t => !t.done),

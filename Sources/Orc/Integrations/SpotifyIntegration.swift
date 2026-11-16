@@ -22,6 +22,7 @@ final class SpotifyIntegration: StatusIntegration {
     let icon = "music.note"
     let summary = "The song that plays in Spotify, flying into the notch when it changes."
     let category = IntegrationCategory.music
+    var badgeBundleID: String? { "com.spotify.client" }
     let auth = IntegrationAuth.none
     var isAuthorized: Bool { true }
 

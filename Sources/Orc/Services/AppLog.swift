@@ -22,7 +22,7 @@ enum AppLog {
         NSSetUncaughtExceptionHandler { exception in
             AppLog.error("Uncaught exception \(exception.name.rawValue): \(exception.reason ?? "-")\n\(exception.callStackSymbols.joined(separator: "\n"))")
         }
-        info("Orc started, pid \(ProcessInfo.processInfo.processIdentifier)")
+        info("\(AppIdentity.name) started, pid \(ProcessInfo.processInfo.processIdentifier)")
     }
 
     private static func write(_ level: LogLevel, _ message: String, source: String, app: String?) {

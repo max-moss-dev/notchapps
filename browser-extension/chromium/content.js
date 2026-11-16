@@ -1,7 +1,7 @@
 // The bridge between page.js (the page's world) and the extension's service worker.
 (() => {
   // Must match VERSION in page.js: messages from an older page script left in an open tab are ignored.
-  const PAGE_VERSION = 13;
+  const PAGE_VERSION = 16;
   if (window.top !== window || window.__notchappsContent >= PAGE_VERSION) return;
   window.__notchappsContent = PAGE_VERSION;
   window.addEventListener('message', (event) => {

@@ -51,14 +51,14 @@ struct PersistenceStore {
             refreshBackup()
             try encoder.encode(state).write(to: stateURL, options: [.atomic])
         } catch {
-            AppLog.error("Failed to persist Orc state: \(error.localizedDescription)")
+            AppLog.error("Failed to persist \(AppIdentity.name) state: \(error.localizedDescription)")
         }
     }
 
     private func decode(_ url: URL) throws -> PersistedState {
         let state = try decoder.decode(PersistedState.self, from: Data(contentsOf: url))
         if let version = state.schemaVersion, version > Self.currentSchemaVersion {
-            throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "State was written by a newer Orc (schema \(version))."])
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "State was written by a newer \(AppIdentity.name) (schema \(version))."])
         }
         return state
     }

@@ -26,6 +26,43 @@ enum ProductiveLimits {
     }
 }
 
+/// Productive tasks the user marked done in NotchApps (kept here, not written to Productive: its statuses are custom).
+/// They sit in the Tasks app's done list, and can be taken back.
+enum ProductiveDone {
+    struct Item: Codable, Equatable {
+        var key: String
+        var title: String
+        var number: String
+        var iconURL: String?
+        var taskID: String?
+        var doneAt: Double
+        var spentSeconds: Double
+    }
+
+    private static let storeKey = "productive.done"
+
+    static var items: [Item] {
+        guard let data = UserDefaults.standard.data(forKey: storeKey), let list = try? JSONDecoder().decode([Item].self, from: data) else { return [] }
+        // One entry per task: the same task kept under an older key shows once, newest first.
+        var seen = Set<String>()
+        return list.filter { seen.insert(sameTask($0)).inserted }
+    }
+
+    /// What makes two entries the same task: its title and number, spacing and case ignored.
+    private static func sameTask(_ item: Item) -> String {
+        item.title.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") + "|" + item.number
+    }
+
+    private static func save(_ list: [Item]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(Array(list.prefix(60))), forKey: storeKey)
+    }
+
+    static func add(_ item: Item) { save([item] + items.filter { $0.key != item.key && sameTask($0) != sameTask(item) }) }
+    static func remove(key: String) { save(items.filter { $0.key != key }) }
+    static func clear() { save([]) }
+    static func contains(key: String) -> Bool { items.contains { $0.key == key } }
+}
+
 /// The running Productive timer, from the browser extension (no API token): the extension reads what Productive's web
 /// app itself loads (`browser-extension/chromium/page.js`), so a timer started in the web app lands in the notch,
 /// counting up, flying in from the clicked button like music does. Stop and Resume go back through the page.
@@ -49,6 +86,12 @@ final class ProductiveTimerIntegration: StatusIntegration {
     private var flown: [Int: String] = [:]
     /// Timers whose limit alert was already raised, so it comes once.
     private var alerted: Set<String> = []
+    /// Tasks the user removed in NotchApps, by task (not by tab or timer: a reloaded tab, another tab or a new stopped
+    /// timer of the same task must not bring the row back). Productive's own statuses are custom and not followed: this
+    /// only hides the row here, until that task runs again.
+    private var hiddenKeys: Set<String> = []
+    /// Tabs whose timer was told to stop for "Done": the row goes once it reports stopped.
+    private var doneAfterStop: Set<Int> = []
     private var ticker: Timer?
 
     var setup: IntegrationSetup? {
@@ -96,6 +139,20 @@ final class ProductiveTimerIntegration: StatusIntegration {
             }
             return
         }
+        // A stopped timer the user dismissed stays away; a running one (or a new timer) brings its row back.
+        if isHidden(media) {
+            tabs[tab] = media
+            island.end(appID: sourceID, key: key)
+            island.end(appID: sourceID, key: Self.alertKey(for: tab))
+            notifyTasks()
+            return
+        }
+        if media.playing {
+            // Working on a task again takes it out of the done list.
+            hiddenKeys.remove(media.limitKey)
+            ProductiveDone.remove(key: media.limitKey)
+        }
+        if !media.playing, doneAfterStop.remove(tab) != nil { tabs[tab] = media; markDone(media); return }
         tabs[tab] = media
         let content = content(for: media)
         // Only a timer the user started in the focused window flies, from the button clicked; one that was running
@@ -125,11 +182,16 @@ final class ProductiveTimerIntegration: StatusIntegration {
 
     /// The limit in minutes: the user's for this task, else the task's estimate in Productive.
     func limitMinutes(for media: BrowserTabMedia) -> Double? {
-        if let task = media.taskID, let own = ProductiveLimits.minutes(for: task) { return own }
+        if let own = ownLimit(media) { return own }
         return media.estimateMinutes.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    func hasOwnLimit(_ media: BrowserTabMedia) -> Bool { media.taskID.flatMap { ProductiveLimits.minutes(for: $0) } != nil }
+    func hasOwnLimit(_ media: BrowserTabMedia) -> Bool { ownLimit(media) != nil }
+
+    /// The user's limit for this timer: under its key, or under the title key an earlier version used for timers without a task.
+    private func ownLimit(_ media: BrowserTabMedia) -> Double? {
+        ProductiveLimits.minutes(for: media.limitKey) ?? (media.taskID == nil ? ProductiveLimits.minutes(for: "t:" + media.title.lowercased()) : nil)
+    }
 
     private func content(for media: BrowserTabMedia) -> IslandContent {
         Self.content(media, limit: limitMinutes(for: media), warn: ProductiveLimits.warnMinutes, now: Date(),
@@ -152,8 +214,8 @@ final class ProductiveTimerIntegration: StatusIntegration {
         var alert = IslandContent(icon: "exclamationmark.circle.fill", title: "Time is up: \(media.title)",
                                   subtitle: "Over the limit of \(Self.duration(minutes: limit))", tint: "#F0584D")
         alert.level = .attention
-        // The overtime keeps counting on the alert, since it takes the notch while it waits.
-        alert.startedAt = Date(timeIntervalSinceNow: left)
+        // The time spent keeps counting on the alert, since it takes the notch while it waits.
+        alert.startedAt = Date(timeIntervalSinceNow: -Self.usedSeconds(media, now: Date()))
         alert.actions = [.init(id: "stop", title: "Stop timer", icon: "stop.fill"), .init(id: "extend", title: "+15 min", icon: "plus")]
         island.update(appID: sourceID, key: alertKey, content: alert)
     }
@@ -171,14 +233,33 @@ final class ProductiveTimerIntegration: StatusIntegration {
             BrowserMediaBridge.shared.send(actionID, tab: tab)
         case "extend":
             if let media = tabs[tab] { extend(media, by: 15) }
+        case "dismiss":
+            if let media = tabs[tab] { dismiss(media) }
         default:
             break
         }
     }
 
+    /// Marks a stopped timer done / removes it here: the row leaves the island and the Tasks list.
+    private func dismiss(_ media: BrowserTabMedia) {
+        guard !media.playing else { return }
+        hiddenKeys.insert(media.limitKey)
+        // Every tab that shows this task loses its row.
+        for (tab, other) in tabs where other.limitKey == media.limitKey && !other.playing {
+            IslandService.shared.end(appID: sourceID, key: Self.key(for: tab))
+            IslandService.shared.end(appID: sourceID, key: Self.alertKey(for: tab))
+        }
+        notifyTasks()
+    }
+
+    /// A stopped timer of a task the user removed or marked done stays away until that task runs again.
+    private func isHidden(_ media: BrowserTabMedia) -> Bool {
+        !media.playing && (hiddenKeys.contains(media.limitKey) || ProductiveDone.contains(key: media.limitKey))
+    }
+
     /// Raises the limit by `minutes` (from what it is now, or from the time used when that is already over).
     private func extend(_ media: BrowserTabMedia, by minutes: Double) {
-        guard let task = media.taskID else { return }
+        let task = media.limitKey
         let limit = limitMinutes(for: media) ?? 0
         let used = (Self.usedSeconds(media, now: Date()) / 60).rounded(.up)
         ProductiveLimits.set(max(limit, used) + minutes, for: task)
@@ -189,16 +270,21 @@ final class ProductiveTimerIntegration: StatusIntegration {
 
     /// What the Tasks app shows about the running timer (nil when no Productive timer is open).
     func snapshot() -> [String: Any]? {
-        let media = tabs.values.sorted { ($0.playing ? 0 : 1, $0.tab) < ($1.playing ? 0 : 1, $1.tab) }.first
-        guard let media else { return nil }
+        let done = ProductiveDone.items.map { item -> [String: Any] in
+            ["key": item.key, "title": item.title, "number": item.number, "iconURL": item.iconURL ?? NSNull(), "doneAt": item.doneAt, "spentSeconds": item.spentSeconds]
+        }
+        let visible = tabs.values.filter { $0.playing || !isHidden($0) }
+        let media = visible.sorted { ($0.playing ? 0 : 1, $0.tab) < ($1.playing ? 0 : 1, $1.tab) }.first
+        guard let media else { return done.isEmpty ? nil : ["none": true, "done": done] }
         let limit = limitMinutes(for: media)
         var out: [String: Any] = [
             "tab": media.tab, "title": media.title, "number": media.artist, "running": media.playing,
-            "taskId": media.taskID ?? "", "ownLimit": hasOwnLimit(media),
+            "taskId": media.limitKey, "ownLimit": hasOwnLimit(media),
             "iconURL": (media.artwork ?? (media.site.hasSuffix("productive.io") ? Self.productiveIcon : nil)) as Any? ?? NSNull(), "todayMinutes": media.todayMinutes ?? NSNull(),
             "estimateMinutes": media.estimateMinutes ?? NSNull(),
             "limitMinutes": limit ?? NSNull(),
             "usedSeconds": Self.usedSeconds(media, now: Date()),
+            "done": done,
         ]
         if let started = media.runStartedAt { out["runStartedAt"] = started }
         if let limit { out["leftSeconds"] = Self.leftSeconds(media, limit: limit, now: Date()) }
@@ -210,8 +296,33 @@ final class ProductiveTimerIntegration: StatusIntegration {
         tick()
     }
 
+    /// Done: the task goes to the done list (not to Productive) and its row leaves the notch and the list.
+    private func markDone(_ media: BrowserTabMedia) {
+        let key = media.limitKey
+        ProductiveDone.add(.init(key: key, title: media.title, number: media.artist, iconURL: media.artwork ?? Self.productiveIcon,
+                                 taskID: media.taskID, doneAt: Date().timeIntervalSince1970 * 1000,
+                                 spentSeconds: Self.usedSeconds(media, now: Date())))
+        dismiss(media)
+    }
+
+    /// Takes a task back out of the done list; if it is the stopped timer shown here, its row returns.
+    func undone(key: String) {
+        ProductiveDone.remove(key: key)
+        hiddenKeys.remove(key)
+        for (tab, media) in tabs where media.limitKey == key && !media.playing { receive(tab, media) }
+        notifyTasks()
+    }
+
+    func clearDone() { ProductiveDone.clear(); notifyTasks() }
+
     func command(_ action: String) {
         guard let media = tabs.values.first(where: { $0.playing }) ?? tabs.values.first else { return }
+        // Done: stop it if it runs, then remove it here (the new state arrives from the page).
+        if action == "done" {
+            if media.playing { BrowserMediaBridge.shared.send("stop", tab: media.tab); doneAfterStop.insert(media.tab) } else { markDone(media) }
+            return
+        }
+        if action == "dismiss" { dismiss(media); return }
         // Open brings the Productive tab and its browser forward.
         if action == "open" { perform("open", key: Self.key(for: media.tab)); return }
         BrowserMediaBridge.shared.send(action, tab: media.tab)
@@ -238,11 +349,14 @@ final class ProductiveTimerIntegration: StatusIntegration {
         return total >= 60 ? "\(total / 60)h" + (total % 60 > 0 ? " \(total % 60)m" : "") : "\(total)m"
     }
 
-    /// Time on the task: what Productive had worked on it, plus this run.
+    /// Time on the task: what Productive had logged before (the task's worked time, or at least this entry's time: a
+    /// timer on a budget line has no task), plus this run. An older extension sends only the entry-based start.
     nonisolated static func usedSeconds(_ media: BrowserTabMedia, now: Date) -> Double {
-        let before = (media.workedMinutes ?? 0) * 60
-        guard media.playing, let started = media.runStartedAt else { return before }
-        return before + max(0, now.timeIntervalSince1970 - started / 1000)
+        let before = max(media.workedMinutes ?? 0, media.entryMinutes ?? 0) * 60
+        guard media.playing else { return before }
+        if let run = media.runStartedAt { return before + max(0, now.timeIntervalSince1970 - run / 1000) }
+        if let started = media.startedAt { return max(0, now.timeIntervalSince1970 - started / 1000) }
+        return before
     }
 
     nonisolated static func leftSeconds(_ media: BrowserTabMedia, limit: Double, now: Date) -> Double {
@@ -261,27 +375,25 @@ final class ProductiveTimerIntegration: StatusIntegration {
         if media.playing, let started = media.startedAt {
             content.startedAt = Date(timeIntervalSince1970: started / 1000)
             content.actions = [.init(id: "stop", title: "Stop", icon: "stop.fill"), .init(id: "open", title: "Open", icon: "arrow.up.forward")]
+            // The clock counts the time spent on the task (Productive's worked time plus this run); the limit is the ring,
+            // the line under the title and the colour.
+            if media.runStartedAt != nil { content.startedAt = now.addingTimeInterval(-usedSeconds(media, now: now)) }
             if let limit, limit > 0 {
                 let used = usedSeconds(media, now: now)
                 let left = limit * 60 - used
                 content.progress = min(1, max(0, used / (limit * 60)))
                 if left > 0 {
-                    // The ear counts down to the limit; the day tracker still sees a running timer.
-                    content.startedAt = nil
-                    content.endsAt = now.addingTimeInterval(left)
-                    content.playing = true
-                    content.subtitle = "Time left \(UIClock.short(left)) · limit \(duration(minutes: limit))"
+                    content.subtitle = "Left \(duration(minutes: ceil(left / 60))) · limit \(duration(minutes: limit))"
                     content.tint = left <= warn * 60 ? "#F5B63D" : "#7B6CF6"
                 } else {
-                    content.startedAt = now.addingTimeInterval(left)
-                    content.subtitle = "Over by \(UIClock.short(-left)) · limit \(duration(minutes: limit))"
+                    content.subtitle = "Over by \(duration(minutes: ceil(-left / 60))) · limit \(duration(minutes: limit))"
                     content.tint = "#F0584D"
                 }
             }
         } else {
             content.playing = false
             content.subtitle = (["Stopped"] + parts.dropFirst()).joined(separator: " · ")
-            content.actions = [.init(id: "resume", title: "Resume", icon: "play.fill"), .init(id: "open", title: "Open", icon: "arrow.up.forward")]
+            content.actions = [.init(id: "resume", title: "Resume", icon: "play.fill"), .init(id: "dismiss", title: "Remove", icon: "xmark"), .init(id: "open", title: "Open", icon: "arrow.up.forward")]
         }
         return content
     }

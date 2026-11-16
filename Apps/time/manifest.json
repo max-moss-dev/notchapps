@@ -1,0 +1,26 @@
+{
+  "details" : "Logs your time: the task that runs, or No task when none does. Today's log, day by day.",
+  "entry" : "island.html",
+  "icon" : "clock",
+  "id" : "time",
+  "kind" : "runtimeWeb",
+  "name" : "Time",
+  "permissions" : [
+    "tracker"
+  ],
+  "projectPath" : "",
+  "schemaVersion" : 1,
+  "surfaces" : [
+    {
+      "devices" : [
+        "mac"
+      ],
+      "entry" : "island.html",
+      "zone" : "island"
+    }
+  ],
+  "targets" : [
+    "mac"
+  ],
+  "version" : "1.0.0"
+}

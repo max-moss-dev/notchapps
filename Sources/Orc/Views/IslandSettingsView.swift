@@ -116,6 +116,15 @@ struct IslandSettingsView: View {
                         .help("The closed island keeps the process it shows until that one stops")
                 }
             }
+            row("Width") {
+                chips {
+                    let current = store.settings.islandScale ?? 1
+                    ForEach([1.0, 1.5, 2.0, 2.5], id: \.self) { value in
+                        IslandChip(title: value == 1 ? "Normal" : "\(Int(value * 100))%", on: abs(current - value) < 0.1) { withAnimation(OrcMotion.snappy) { store.setIslandScale(value) } }
+                            .help(value == 1 ? "The usual island: a list, one app at a time" : "A wider island with the active apps side by side")
+                    }
+                }
+            }
             row("Paused") {
                 chips {
                     let keep = store.settings.islandKeepPausedMedia ?? true
@@ -160,9 +169,9 @@ struct IslandSettingsView: View {
                 chips {
                     let also = store.settings.islandNotificationsAlsoMacOS ?? false
                     IslandChip(title: "Island", on: !also) { withAnimation(OrcMotion.snappy) { store.setIslandNotificationsAlsoMacOS(false) } }
-                        .help("Orc's notifications show in the island only")
+                        .help("NotchApps' notifications show in the island only")
                     IslandChip(title: "Island + macOS", on: also) { withAnimation(OrcMotion.snappy) { store.setIslandNotificationsAlsoMacOS(true) } }
-                        .help("Orc's notifications show in the island and as macOS banners")
+                        .help("NotchApps' notifications show in the island and as macOS banners")
                 }
             }
             row("Other apps") {
@@ -178,7 +187,7 @@ struct IslandSettingsView: View {
                         IslandChip(title: "Allow Accessibility", icon: "lock.open", on: false) {
                             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
                         }
-                        .help("Reading other apps' banners needs Accessibility access for Orc (System Settings › Privacy & Security › Accessibility)")
+                        .help("Reading other apps' banners needs Accessibility access for NotchApps (System Settings › Privacy & Security › Accessibility)")
                     }
                 }
             }
@@ -195,7 +204,7 @@ struct IslandSettingsView: View {
                         }
                     }
                     .help(claudeConnected ? "Claude Code reports its sessions here (hooks in ~/.claude/settings.json). Click to remove the hooks"
-                                          : "Adds Orc's hooks to ~/.claude/settings.json (a backup is kept), so Claude Code shows work, questions and Allow / Deny here")
+                                          : "Adds NotchApps' hooks to ~/.claude/settings.json (a backup is kept), so Claude Code shows work, questions and Allow / Deny here")
                     ForEach(store.settings.islandSources ?? [], id: \.id) { source in
                         IslandChip(title: source.name, icon: source.icon, on: source.allowed, check: true) {
                             withAnimation(OrcMotion.snappy) { IslandIngress.shared.setAllowed(source, !source.allowed) }

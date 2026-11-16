@@ -11,6 +11,7 @@ final class NotionIntegration: TaskIntegration {
     let icon = "doc.text"
     let summary = "Open tasks of one Notion database; a new one flies in from the Notion app."
     let category = IntegrationCategory.tasks
+    var badgeBundleID: String? { "notion.id" }
     let auth = IntegrationAuth.token(help: "notion.so/profile/integrations → new internal integration → secret. Then in the database: ••• → Connections → add it. Paste the database address or ID below.",
                                      url: URL(string: "https://www.notion.so/profile/integrations"), extra: "Database address or ID")
     let canComplete = false

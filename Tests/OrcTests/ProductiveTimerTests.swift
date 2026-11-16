@@ -39,7 +39,7 @@ import Testing
         #expect(content.startedAt == nil)
         #expect(content.playing == false)
         #expect(content.subtitle == "Stopped · 45m logged today")
-        #expect(content.actions.map(\.id) == ["resume", "open"])
+        #expect(content.actions.map(\.id) == ["resume", "dismiss", "open"])
     }
 
     @Test func durationsRead() {
@@ -83,26 +83,27 @@ import Testing
         #expect(ProductiveTimerIntegration.leftSeconds(media, limit: 60, now: now) == 60 * 60 - 2400)
     }
 
-    @Test func limitCountsDownAndTurnsOrangeThenRed() {
-        // 50 min used of 60: 10 left, outside the 5 minute warning.
+    @Test func clockShowsTimeSpentAndTheLimitIsTheLineUnderIt() {
+        // 40 min worked before, a 10 minute run: 50 min spent of 60.
         var media = timer(worked: 40, runStartedAt: (1_800_000_000 - 600) * 1000)
-        var content = ProductiveTimerIntegration.content(media, limit: 60, warn: 5, now: now)
-        #expect(content.endsAt == now.addingTimeInterval(600))
-        #expect(content.startedAt == nil && content.playing == true)
-        #expect(content.subtitle == "Time left 10:00 · limit 1h")
-        #expect(content.tint == "#7B6CF6")
-        #expect(content.progress != nil && abs(content.progress! - 50.0 / 60.0) < 0.001)
-        // 56 min: inside the warning.
-        media = timer(worked: 46, runStartedAt: (1_800_000_000 - 600) * 1000)
-        content = ProductiveTimerIntegration.content(media, limit: 60, warn: 5, now: now)
-        #expect(content.tint == "#F5B63D")
-        // 65 min: over by 5.
-        media = timer(worked: 55, runStartedAt: (1_800_000_000 - 600) * 1000)
-        content = ProductiveTimerIntegration.content(media, limit: 60, warn: 5, now: now)
+        var content = ProductiveTimerIntegration.content(media, limit: 60, warn: 15, now: now)
         #expect(content.endsAt == nil)
-        #expect(content.subtitle == "Over by 5:00 · limit 1h")
+        #expect(content.startedAt == now.addingTimeInterval(-3000))
+        #expect(content.subtitle == "Left 10m · limit 1h")
+        #expect(content.tint == "#F5B63D")
+        #expect(content.progress != nil && abs(content.progress! - 50.0 / 60.0) < 0.001)
+        // 20 min left: outside the 15 minute warning.
+        media = timer(worked: 30, runStartedAt: (1_800_000_000 - 600) * 1000)
+        content = ProductiveTimerIntegration.content(media, limit: 60, warn: 15, now: now)
+        #expect(content.tint == "#7B6CF6")
+        #expect(content.subtitle == "Left 20m · limit 1h")
+        // 65 min: over by 5, the clock keeps counting the time spent.
+        media = timer(worked: 55, runStartedAt: (1_800_000_000 - 600) * 1000)
+        content = ProductiveTimerIntegration.content(media, limit: 60, warn: 15, now: now)
+        #expect(content.endsAt == nil)
+        #expect(content.subtitle == "Over by 5m · limit 1h")
         #expect(content.tint == "#F0584D")
-        #expect(content.startedAt == now.addingTimeInterval(-300))
+        #expect(content.startedAt == now.addingTimeInterval(-3900))
     }
 
     @Test func rowCarriesProductiveIconAndBrowserBadge() {
@@ -155,5 +156,97 @@ import Testing
 
     @Test func severalAtOnceIsOffByDefault() {
         #expect(AppSettings.defaults.islandSeveralTimers == nil)
+    }
+}
+
+@Suite struct SourceBadgeTests {
+    @Test func browserMusicRowCarriesTheBrowserIcon() {
+        let media = BrowserTabMedia(tab: 1, title: "Song", artist: "A", album: "", artwork: nil, playing: true, duration: nil, position: nil,
+                                    site: "music.youtube.com", canNext: true, canPrevious: true)
+        #expect(BrowserMusicIntegration.content(media, browserIcon: "data:image/png;base64,AA").badge == "data:image/png;base64,AA")
+        #expect(BrowserMusicIntegration.content(media).badge == nil)
+    }
+
+    @MainActor @Test func outsideAppIntegrationsNameTheirApp() {
+        let registry = IntegrationRegistry.shared
+        #expect(registry.integration("spotify")?.badgeBundleID == "com.spotify.client")
+        #expect(registry.integration("notion")?.badgeBundleID == "notion.id")
+        #expect(registry.integration("browsermusic")?.badgeBundleID == nil)
+    }
+}
+
+@Suite(.serialized) struct ProductiveDoneTests {
+    @Test func doneTasksAreKeptNewestFirstAndCanBeTakenBack() {
+        ProductiveDone.clear()
+        let a = ProductiveDone.Item(key: "a", title: "A", number: "#1", iconURL: nil, taskID: "1", doneAt: 1, spentSeconds: 60)
+        let b = ProductiveDone.Item(key: "b", title: "B", number: "#2", iconURL: nil, taskID: "2", doneAt: 2, spentSeconds: 120)
+        ProductiveDone.add(a)
+        ProductiveDone.add(b)
+        #expect(ProductiveDone.items.map(\.key) == ["b", "a"])
+        ProductiveDone.add(a)
+        #expect(ProductiveDone.items.map(\.key) == ["a", "b"])
+        ProductiveDone.remove(key: "a")
+        #expect(!ProductiveDone.contains(key: "a") && ProductiveDone.contains(key: "b"))
+        ProductiveDone.clear()
+        #expect(ProductiveDone.items.isEmpty)
+    }
+
+    @Test func theSameTaskUnderTwoKeysIsListedOnce() {
+        ProductiveDone.clear()
+        ProductiveDone.add(.init(key: "timer-1", title: "Add gtm scripts", number: "", iconURL: nil, taskID: nil, doneAt: 1, spentSeconds: 10))
+        ProductiveDone.add(.init(key: "s:9|add gtm scripts", title: "Add  GTM scripts", number: "", iconURL: nil, taskID: nil, doneAt: 2, spentSeconds: 20))
+        #expect(ProductiveDone.items.count == 1)
+        #expect(ProductiveDone.items.first?.key == "s:9|add gtm scripts")
+        ProductiveDone.clear()
+    }
+}
+
+@Suite struct ProductiveTimeSpentTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func media(worked: Double?, entry: Double?, run: Double?, started: Double?, playing: Bool = true) -> BrowserTabMedia {
+        var m = BrowserTabMedia(tab: 1, title: "Add gtm scripts", artist: "", album: "", artwork: nil, playing: playing, duration: nil, position: nil,
+                                site: "app.productive.io", canNext: false, canPrevious: false)
+        m.kind = "timer"; m.workedMinutes = worked; m.entryMinutes = entry; m.runStartedAt = run; m.startedAt = started
+        return m
+    }
+
+    @Test func aTimerWithoutATaskCountsFromItsEntry() {
+        // 9 min already on the entry, this run began 18 s ago: 9:18, not 0:18.
+        let m = media(worked: 0, entry: 9, run: (1_800_000_000 - 18) * 1000, started: (1_800_000_000 - 558) * 1000)
+        #expect(ProductiveTimerIntegration.usedSeconds(m, now: now) == 9 * 60 + 18)
+        let content = ProductiveTimerIntegration.content(m, now: now)
+        #expect(content.startedAt == now.addingTimeInterval(-(9 * 60 + 18)))
+    }
+
+    @Test func anOlderExtensionStillGivesTheRightClock() {
+        // No run start sent, only the entry-based start (run start minus the entry time): 9:18 ago.
+        let m = media(worked: nil, entry: nil, run: nil, started: (1_800_000_000 - 558) * 1000)
+        #expect(ProductiveTimerIntegration.usedSeconds(m, now: now) == 558)
+    }
+
+    @Test func aStoppedTimerKeepsItsTime() {
+        let m = media(worked: 30, entry: 9, run: nil, started: nil, playing: false)
+        #expect(ProductiveTimerIntegration.usedSeconds(m, now: now) == 30 * 60)
+    }
+}
+
+@Suite struct ProductiveLimitKeyTests {
+    private func timer(_ title: String, task: String? = nil, service: String? = nil) -> BrowserTabMedia {
+        var media = BrowserTabMedia(tab: 1, title: title, artist: "", album: "", artwork: nil, playing: true, duration: nil, position: nil,
+                                    site: "app.productive.io", canNext: false, canPrevious: false)
+        media.taskID = task
+        media.serviceID = service
+        return media
+    }
+
+    @Test func everyTimerCanHaveALimit() {
+        #expect(timer("Add GTM Scripts", service: "9").limitKey == "s:9|add gtm scripts")
+        #expect(timer("Add GTM Scripts", task: "55", service: "9").limitKey == "55")
+    }
+
+    @Test func spacingAndCaseDoNotSplitALimitButAnotherBudgetLineDoes() {
+        #expect(timer("Add  GTM   scripts ", service: "9").limitKey == timer("add gtm scripts", service: "9").limitKey)
+        #expect(timer("Add gtm scripts", service: "9").limitKey != timer("Add gtm scripts", service: "10").limitKey)
     }
 }
