@@ -15,7 +15,7 @@ function connect() {
   port.onMessage.addListener(onHost);
   port.onDisconnect.addListener(() => {
     port = null;
-    setTimeout(connect, 5000);
+    setTimeout(connect, 1000);
   });
 }
 
@@ -97,9 +97,13 @@ async function sendState(tab, state, started) {
 async function onHost(message) {
   if (!message) return;
   if (message.type === 'hello') {
-    // NotchApps (re)started: every tab tells its state again.
-    for (const [id] of states) chrome.tabs.sendMessage(id, { type: 'command', action: 'resend' }).catch(() => {});
+    // NotchApps (re)started: every tab tells its state again. Every tab is asked, not only the ones remembered here:
+    // this worker may have been asleep and lost its list, and a paused tab would otherwise stay silent.
     for (const { tab, state } of states.values()) sendState(tab, state, null);
+    const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).catch(() => []);
+    for (const tab of tabs) {
+      if (!tab.discarded) chrome.tabs.sendMessage(tab.id, { type: 'command', action: 'resend' }).catch(() => {});
+    }
   } else if (message.type === 'command' && typeof message.tab === 'number') {
     if (message.action === 'open') {
       try {
@@ -116,6 +120,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (!message || !sender.tab || sender.frameId !== 0) return;
   if (message.type === 'state') sendState(sender.tab, message.state, message.started);
   else if (message.type === 'gesture') onGesture(sender.tab, message.gesture);
+  else if (message.type === 'diag' && !sender.tab.incognito) post({ type: 'diag', tab: sender.tab.id, diag: message.diag });
 });
 
 chrome.tabs.onRemoved.addListener((id) => {

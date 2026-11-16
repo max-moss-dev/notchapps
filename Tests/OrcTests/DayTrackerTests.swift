@@ -22,30 +22,29 @@ import Testing
         #expect(!log.isOn)
     }
 
-    @Test func taskThatStartsSwitchesTrackerOn() {
+    @Test func taskTimerNeverSwitchesTrackerOn() {
         var log = DayTrackerLog()
         log.follow(design, now: at(0))
-        #expect(log.isOn)
-        #expect(log.current?.title == "Design")
-    }
-
-    @Test func stopSticksWhileTheSameTaskKeepsRunning() {
-        var log = DayTrackerLog()
-        log.follow(design, now: at(0))
-        log.stop(now: at(5))
+        log.follow(nil, now: at(5))
         log.follow(design, now: at(6))
         #expect(!log.isOn)
-        // Another task that starts switches it on again.
-        log.follow(.init(source: "notes/main", title: "Review", app: "Notes"), now: at(7))
-        #expect(!log.isOn)
+        #expect(log.segments.isEmpty)
+    }
+
+    @Test func stopSticksWhileTasksKeepRunning() {
+        var log = DayTrackerLog()
+        log.start(now: at(0), running: design)
+        log.stop(now: at(5))
+        log.follow(design, now: at(6))
         log.follow(nil, now: at(8))
         log.follow(design, now: at(9))
-        #expect(log.isOn)
+        #expect(!log.isOn)
+        #expect(log.segments.map(\.title) == ["Design"])
     }
 
     @Test func taskSwitchedInPlaceOpensNewSegment() {
         var log = DayTrackerLog()
-        log.follow(design, now: at(0))
+        log.start(now: at(0), running: design)
         log.follow(.init(source: "notes/main", title: "Review", app: "Notes"), now: at(10))
         #expect(log.segments.map(\.title) == ["Design", "Review"])
     }

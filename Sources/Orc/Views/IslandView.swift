@@ -19,7 +19,7 @@ struct IslandView: View {
     private var shift: CGFloat { service.centerShift(in: store) }
     private var radius: CGFloat { IslandService.radius(for: phase) }
     /// The shoulders into the menu bar widen as the island grows, so the top morphs with the body.
-    private var shoulder: CGFloat { phase == .open || phase == .banner ? IslandGeometry.flare : phase == .preview ? 9 : phase == .idle ? 0 : 6 }
+    private var shoulder: CGFloat { phase == .open || phase == .banner ? IslandGeometry.flare : phase == .preview ? 9 : phase == .idle ? (service.idleHover ? 5 : 0) : 6 }
     /// Nothing to show on a Mac without a notch: the island is shrunk away.
     private var hidden: Bool { phase == .idle && !geometry.hasNotch }
     private var lifted: Bool { phase == .open || phase == .banner }
@@ -30,7 +30,7 @@ struct IslandView: View {
         case .open, .banner: IslandMotion.open
         case .preview: IslandMotion.preview
         case .compact, .hud: IslandMotion.state
-        case .idle: IslandMotion.close
+        case .idle: service.idleHover ? IslandMotion.idleHover : IslandMotion.close
         }
     }
 
@@ -38,6 +38,11 @@ struct IslandView: View {
         ZStack(alignment: .top) {
             // Always there: going away it shrinks back into the camera notch (where black on black hides it) instead
             // of fading; without a notch it shrinks to a point at the top centre.
+            if geometry.hasNotch {
+                IslandIdleGlow(active: service.idleHover && phase == .idle)
+                    .frame(width: size.width + 6, height: size.height)
+                    .offset(x: shift)
+            }
             IslandShape(radius: radius, flare: IslandGeometry.flare, shoulder: shoulder, minimum: geometry.hasNotch ? geometry.notch : .zero)
                     .fill(Color.black)
                     .frame(width: size.width + IslandGeometry.flare * 2, height: size.height)
@@ -95,7 +100,7 @@ struct IslandView: View {
                 IslandAppContextMenu(appID: id, store: store)
                 Divider()
             }
-            Button { OrcSettings.open(.island) } label: { Label("Island settings…", systemImage: "gearshape") }
+            Button { IslandSettingsPopup.shared.show() } label: { Label("Settings…", systemImage: "gearshape") }
         }
     }
 
@@ -112,7 +117,8 @@ struct IslandView: View {
                 if phase == .open {
                     // An app's page: + to start something, pin, and ✕ (close it in the island) where the gear would be.
                     // The list and the launcher: + and the island's settings.
-                    addButton
+                    // On the launcher the + is the way back (✕); with nothing running there is no "back".
+                    if page != .launcher || service.homePage(in: store) != nil { addButton }
                     if page?.appID != nil, !service.showingSettings {
                         pinButton
                         closeButton
@@ -180,7 +186,7 @@ struct IslandView: View {
     @ViewBuilder private func glyph(_ activity: IslandService.Activity) -> some View {
         let app = store.allMiniApps.first { $0.id == activity.appID }
         if let image = activity.content.image {
-            IslandArtwork(source: image, size: IslandGeometry.compactArtwork, radius: 6)
+            IslandArtwork(source: image, size: IslandService.compactArtworkSize(activity.content), radius: 5)
         } else {
             Image(systemName: activity.content.icon ?? (app?.icon.isEmpty == false ? app!.icon : "app.dashed"))
                 .font(.system(size: 13, weight: .semibold))
@@ -212,7 +218,8 @@ struct IslandView: View {
     /// things run. On the list: each running app's icon, a click opens it.
     @ViewBuilder private var openLeading: some View {
         let home = service.homePage(in: store)
-        if let page, page != .overview, home == .overview || page == .launcher {
+        // The launcher with nothing running is the island's first screen: there is nowhere to go back to.
+        if let page, page != .overview, home == .overview || (page == .launcher && home != nil) {
             Button {
                 withAnimation(IslandMotion.swipe) {
                     if let home { service.select(home, store: store) } else { service.setOpen(false, store: store) }
@@ -319,19 +326,23 @@ struct IslandView: View {
         .help(onLauncher ? "Back" : "Apps: start something new (or swipe left)")
     }
 
-    /// Opens the island's own settings in place of the app, and back.
+    /// Opens the settings in their own window under the notch (`IslandSettingsPopup`): inside the island they were
+    /// cramped and went away with the pointer.
     private var settingsButton: some View {
-        Button { withAnimation(OrcMotion.snappy) { service.showingSettings.toggle() } } label: {
-            Image(systemName: service.showingSettings ? "xmark" : "gearshape.fill")
+        Button {
+            withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
+            IslandSettingsPopup.shared.toggle()
+        } label: {
+            Image(systemName: "gearshape.fill")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(service.showingSettings ? 0.95 : 0.55))
+                .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(Color.white.opacity(service.showingSettings ? 0.18 : 0.08)))
+                .background(Circle().fill(Color.white.opacity(0.08)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help(service.showingSettings ? "Back to the app" : "Island settings")
+        .help("Settings")
     }
 
     /// Keeps the full view open, wherever the pointer goes, until it is pressed again.
@@ -481,7 +492,7 @@ private struct NativeIslandCard: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 if let image = content?.image {
-                    IslandArtwork(source: image, size: 38, radius: 10)
+                    IslandMark(source: image, cover: content?.style == .media, size: 38, radius: 10)
                 } else {
                     Image(systemName: content?.icon ?? (app.icon.isEmpty ? "app.dashed" : app.icon))
                         .font(.system(size: 20, weight: .semibold)).foregroundStyle(tint)
@@ -598,19 +609,30 @@ private struct IslandLauncherTile: View {
     var tracked = false
     let perform: () -> Void
     @State private var hovering = false
+    @State private var hoverStart = Date()
+
+    private var glyph: IslandAppGlyph { IslandAppGlyph(app: app) }
 
     var body: some View {
+        let glyph = glyph
         Button(action: perform) {
             VStack(spacing: 6) {
-                Image(systemName: app.icon.isEmpty ? "app.dashed" : app.icon)
-                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Color.white.opacity(hovering ? 0.16 : 0.09)))
-                    .overlay(alignment: .bottomTrailing) {
-                        if running { Circle().fill(Color.green).frame(width: 8, height: 8).overlay(Circle().stroke(Color.black, lineWidth: 1.5)) }
-                    }
+                ZStack {
+                    Circle().fill(Color.white.opacity(0.09))
+                    // The app's own colours wash in under the pointer.
+                    Circle().fill(LinearGradient(colors: glyph.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .opacity(hovering ? 1 : 0)
+                        .shadow(color: glyph.colors[0].opacity(hovering ? 0.55 : 0), radius: 8, y: 2)
+                    IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering, since: hoverStart)
+                        .frame(width: 22, height: 22)
+                }
+                .frame(width: 38, height: 38)
+                .scaleEffect(hovering ? 1.12 : 1)
+                .overlay(alignment: .bottomTrailing) {
+                    if running { Circle().fill(Color.green).frame(width: 8, height: 8).overlay(Circle().stroke(Color.black, lineWidth: 1.5)) }
+                }
 
-                Text(app.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                Text(app.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(hovering ? 1 : 0.7)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
             .contentShape(Rectangle())
@@ -618,8 +640,156 @@ private struct IslandLauncherTile: View {
         .buttonStyle(.plain)
         .focusable(false)
         .help("Open \(app.name)")
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .onHover { inside in
+            if inside { hoverStart = Date() }
+            hovering = inside
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hovering)
+    }
+}
+
+/// Which drawn, moving icon an app has on the launcher, and its colours. The bundled apps each have their own;
+/// anything else keeps its SF Symbol, which bounces.
+enum IslandAppGlyph: Equatable {
+    case tasks, pomodoro, gauge, symbol(seed: Int)
+
+    init(app: MiniAppDefinition) {
+        switch app.runtimeID {
+        case "notes": self = .tasks
+        case "pomodoro": self = .pomodoro
+        case "running-apps": self = .gauge
+        default: self = .symbol(seed: app.name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 360 })
+        }
+    }
+
+    var colors: [Color] {
+        switch self {
+        case .tasks: [Color(red: 0.25, green: 0.82, blue: 0.56), Color(red: 0.10, green: 0.62, blue: 0.78)]
+        case .pomodoro: [Color(red: 1.0, green: 0.56, blue: 0.33), Color(red: 0.93, green: 0.27, blue: 0.36)]
+        case .gauge: [Color(red: 0.45, green: 0.55, blue: 1.0), Color(red: 0.66, green: 0.36, blue: 0.96)]
+        case .symbol(let seed):
+            [Color(hue: Double(seed) / 360, saturation: 0.65, brightness: 0.95),
+             Color(hue: (Double(seed) + 40).truncatingRemainder(dividingBy: 360) / 360, saturation: 0.75, brightness: 0.8)]
+        }
+    }
+}
+
+/// An app's icon drawn stroke by stroke, so it can move: checks tick themselves off, the timer's hand goes round, the
+/// gauge's needle swings. Still, it rests in one pose; under the pointer it plays in a loop.
+struct IslandAnimatedIcon: View {
+    let glyph: IslandAppGlyph
+    let symbol: String
+    let animating: Bool
+    let since: Date
+
+    var body: some View {
+        if case .symbol = glyph {
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { timeline in
+                let t = animating ? timeline.date.timeIntervalSince(since) : 0
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(animating ? 1 : 0.9))
+                    .rotationEffect(.degrees(animating ? sin(t * 5) * 9 * exp(-t * 0.6) : 0))
+                    .offset(y: animating ? -abs(sin(t * 4)) * 2.5 * exp(-t * 0.8) : 0)
+            }
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animating)) { timeline in
+                let t = animating ? max(0, timeline.date.timeIntervalSince(since)) : nil
+                Canvas { context, size in
+                    // Drawn on a 22 pt grid.
+                    context.scaleBy(x: size.width / 22, y: size.height / 22)
+                    let ink = GraphicsContext.Shading.color(.white.opacity(animating ? 1 : 0.9))
+                    switch glyph {
+                    case .tasks: Self.drawTasks(&context, t: t, ink: ink)
+                    case .pomodoro: Self.drawPomodoro(&context, t: t, ink: ink)
+                    case .gauge: Self.drawGauge(&context, t: t, ink: ink)
+                    case .symbol: break
+                    }
+                }
+            }
+        }
+    }
+
+    private static let stroke = StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+
+    /// 0…1 inside `from…to`, eased.
+    private static func ramp(_ value: Double, _ from: Double, _ to: Double) -> Double {
+        let x = min(1, max(0, (value - from) / (to - from)))
+        return x * x * (3 - 2 * x)
+    }
+
+    /// Two to-dos; each gets ticked in turn, its line fading as it is done, then the list starts over.
+    private static func drawTasks(_ context: inout GraphicsContext, t: Double?, ink: GraphicsContext.Shading) {
+        let p = t.map { ($0 / 2.6).truncatingRemainder(dividingBy: 1) }
+        let fade = p.map { 1 - ramp($0, 0.88, 1) } ?? 1
+        for (row, y) in [6.5, 15.5].enumerated() {
+            // At rest the first is done and the second is open, like the symbol.
+            let done = p.map { ramp($0, row == 0 ? 0.08 : 0.38, row == 0 ? 0.28 : 0.58) * fade } ?? (row == 0 ? 1 : 0)
+            let center = CGPoint(x: 5, y: y)
+            let pop = 1 + 0.25 * sin(done * .pi)
+            let radius = 3.2 * pop
+            context.stroke(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
+                           with: ink, style: StrokeStyle(lineWidth: 1.6))
+            var check = Path()
+            check.move(to: CGPoint(x: 3.5, y: y + 0.1))
+            check.addLine(to: CGPoint(x: 4.7, y: y + 1.3))
+            check.addLine(to: CGPoint(x: 6.7, y: y - 1.2))
+            context.stroke(check.trimmedPath(from: 0, to: done), with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            var line = Path()
+            line.move(to: CGPoint(x: 11.5, y: y))
+            line.addLine(to: CGPoint(x: 19.5 - 3 * done, y: y))
+            context.opacity = 1 - 0.5 * done
+            context.stroke(line, with: ink, style: stroke)
+            context.opacity = 1
+        }
+    }
+
+    /// A timer: the hand sweeps round and the time behind it fills, with a click of the crown each turn.
+    private static func drawPomodoro(_ context: inout GraphicsContext, t: Double?, ink: GraphicsContext.Shading) {
+        let center = CGPoint(x: 11, y: 12.5), radius = 7.3
+        let turn = t.map { ($0 / 2.2).truncatingRemainder(dividingBy: 1) } ?? 0.14
+        let press = t.map { 1 - ramp(($0 / 2.2).truncatingRemainder(dividingBy: 1), 0, 0.12) } ?? 0
+        context.stroke(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)), with: ink, style: stroke)
+        var crown = Path()
+        crown.move(to: CGPoint(x: 9, y: 2.2 + press * 1.1))
+        crown.addLine(to: CGPoint(x: 13, y: 2.2 + press * 1.1))
+        context.stroke(crown, with: ink, style: stroke)
+        let angle = Angle.degrees(-90 + 360 * turn)
+        if t != nil {
+            var wedge = Path()
+            wedge.move(to: center)
+            wedge.addArc(center: center, radius: radius - 2.1, startAngle: .degrees(-90), endAngle: angle, clockwise: false)
+            wedge.closeSubpath()
+            context.fill(wedge, with: .color(.white.opacity(0.35)))
+        }
+        var hand = Path()
+        hand.move(to: center)
+        hand.addLine(to: CGPoint(x: center.x + cos(angle.radians) * 4.6, y: center.y + sin(angle.radians) * 4.6))
+        context.stroke(hand, with: ink, style: stroke)
+    }
+
+    /// A gauge: the needle swings up under load and settles back, the arc lighting up to where it points.
+    private static func drawGauge(_ context: inout GraphicsContext, t: Double?, ink: GraphicsContext.Shading) {
+        let center = CGPoint(x: 11, y: 13), radius = 8.0
+        let start = 150.0, sweep = 240.0
+        // 0…1 along the arc: a restless load.
+        var level: Double = 0.62
+        if let t {
+            let slow: Double = 0.34 * sin(t * 2.6)
+            let quick: Double = 0.12 * sin(t * 7.3 + 1)
+            level = 0.5 + slow + quick
+        }
+        var arc = Path()
+        arc.addArc(center: center, radius: radius, startAngle: .degrees(start), endAngle: .degrees(start + sweep), clockwise: false)
+        context.opacity = t == nil ? 1 : 0.4
+        context.stroke(arc, with: ink, style: stroke)
+        context.opacity = 1
+        if t != nil { context.stroke(arc.trimmedPath(from: 0, to: min(1, max(0, level))), with: ink, style: stroke) }
+        let angle = (start + sweep * level) * .pi / 180
+        var needle = Path()
+        needle.move(to: center)
+        needle.addLine(to: CGPoint(x: center.x + cos(angle) * 5.2, y: center.y + sin(angle) * 5.2))
+        context.stroke(needle, with: ink, style: stroke)
+        context.fill(Path(ellipseIn: CGRect(x: center.x - 1.5, y: center.y - 1.5, width: 3, height: 3)), with: ink)
     }
 }
 
@@ -758,8 +928,13 @@ private struct IslandActivityRow: View {
 
     @ViewBuilder private func leading(_ content: IslandContent, tint: Color) -> some View {
         Group {
-            if let image = content.image {
+            if let image = content.image, content.style == .media {
                 IslandArtwork(source: image, size: 32, radius: 8)
+            } else if let image = content.image {
+                // An app's icon (Productive's) sits in the same box as a symbol, not filling it like a cover.
+                IslandArtwork(source: image, size: 22, radius: 6)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.08)))
             } else {
                 Image(systemName: content.icon ?? (app?.icon.isEmpty == false ? app!.icon : "app.dashed"))
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
@@ -771,6 +946,14 @@ private struct IslandActivityRow: View {
             if activity.waits {
                 Circle().fill(Color.orange).frame(width: 8, height: 8)
                     .overlay(Circle().stroke(Color.black, lineWidth: 1.5)).offset(x: 3, y: -3)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // Where it runs (the browser), small, on the corner of the app's icon.
+            if let badge = content.badge {
+                IslandArtwork(source: badge, size: 14, radius: 4)
+                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.black, lineWidth: 1.5))
+                    .offset(x: 4, y: 4)
             }
         }
     }
@@ -872,7 +1055,7 @@ private struct IslandBanner: View {
         HStack(spacing: 12) {
             Group {
                 if let image = content.image {
-                    IslandArtwork(source: image, size: 34, radius: 8)
+                    IslandMark(source: image, cover: content.style == .media, size: 34, radius: 8)
                 } else {
                     Image(systemName: content.icon ?? (app?.icon.isEmpty == false ? app!.icon : "app.dashed"))
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(activity.waits ? .orange : tint)
@@ -1291,7 +1474,7 @@ struct IslandFlightFace: View {
         HStack(spacing: 12) {
             Group {
                 if let image = content.image {
-                    IslandArtwork(source: image, size: 34, radius: 8)
+                    IslandMark(source: image, cover: content.style == .media, size: 34, radius: 8)
                 } else {
                     Image(systemName: symbol)
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(tint)
@@ -1321,7 +1504,7 @@ struct IslandFlightFace: View {
         return HStack(spacing: 0) {
             Group {
                 if let image = content.image {
-                    IslandArtwork(source: image, size: IslandGeometry.compactArtwork, radius: 6)
+                    IslandArtwork(source: image, size: IslandService.compactArtworkSize(content), radius: 5)
                 } else {
                     Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
                 }
@@ -1377,5 +1560,47 @@ struct IslandFlightCard: View {
         .background(Color(white: 0.1))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A soft band of colour that breathes out from under the bare notch while the pointer rests on it and nothing runs.
+/// The black notch covers its middle, so only a rim of light shows around the edge.
+private struct IslandIdleGlow: View {
+    let active: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color(red: 0.93, green: 0.47, blue: 0.36), Color(red: 0.96, green: 0.36, blue: 0.62),
+                             Color(red: 0.55, green: 0.42, blue: 0.98), Color(red: 0.30, green: 0.68, blue: 1.0)],
+                    startPoint: UnitPoint(x: 0.5 + 0.6 * cos(t * 1.4), y: 0), endPoint: UnitPoint(x: 0.5 - 0.6 * cos(t * 1.4), y: 1)))
+                .hueRotation(.degrees(sin(t * 0.9) * 25))
+                .blur(radius: 7)
+                .offset(y: 3)
+                .opacity(active ? 0.55 + 0.2 * sin(t * 2.2) : 0)
+                .scaleEffect(active ? 1 : 0.7, anchor: .top)
+                .animation(.easeOut(duration: 0.35), value: active)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// An activity's picture: a cover (a song's) fills the box; an app's icon (Productive's) sits inside it at a symbol's size.
+private struct IslandMark: View {
+    let source: String
+    let cover: Bool
+    let size: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
+        if cover {
+            IslandArtwork(source: source, size: size, radius: radius)
+        } else {
+            IslandArtwork(source: source, size: (size * 0.66).rounded(), radius: radius * 0.7)
+                .frame(width: size, height: size)
+                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(0.08)))
+        }
     }
 }

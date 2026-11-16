@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IslandIngress.shared.start()
             IntegrationRunner.shared.start(store: .shared)
             DayTracker.shared.start()
+            RivalNotchApps.shared.start()
             SystemHUD.shared.start()
             SystemNotifications.shared.start()
             MenuBarOverflow.shared.start()
@@ -67,7 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `notchapps://oauth/…` after a "Sign in with" in the browser.
     func application(_ application: NSApplication, open urls: [URL]) {
-        Task { @MainActor in for url in urls { OAuthSignIn.shared.handle(url: url) } }
+        Task { @MainActor in
+            for url in urls {
+                // notchapps://settings opens the settings popup (a link from the site or a script).
+                if url.host == "settings" { IslandSettingsPopup.shared.show() } else { OAuthSignIn.shared.handle(url: url) }
+            }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

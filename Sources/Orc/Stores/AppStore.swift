@@ -187,6 +187,13 @@ final class AppStore: ObservableObject {
         if updated != settings { settings = updated }
     }
 
+    /// Chooses what the closed island shows (nil: the island decides).
+    func setIslandNotchPick(_ id: String?) {
+        var updated = settings
+        updated.islandNotchPick = id
+        if updated != settings { settings = updated }
+    }
+
     func setIslandMiniFollowsOpened(_ follows: Bool) {
         var updated = settings
         updated.islandMiniFollowsOpened = follows ? nil : false

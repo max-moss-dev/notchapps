@@ -65,7 +65,8 @@ func connectSocket() -> Int32 {
 Thread.detachNewThread {
     while true {
         let fd = connectSocket()
-        guard fd >= 0 else { sleep(2); continue }
+        // NotchApps is not running (or is just starting): look again soon, so the notch fills right after launch.
+        guard fd >= 0 else { usleep(400_000); continue }
         socketLock.lock(); socketFD = fd; socketLock.unlock()
         let hello = "{\"type\":\"hello\",\"browserPID\":\(getppid())}\n"
         socketLock.lock(); _ = writeAll(fd, Array(hello.utf8)); socketLock.unlock()
@@ -84,7 +85,7 @@ Thread.detachNewThread {
         }
         socketLock.lock(); socketFD = -1; socketLock.unlock()
         close(fd)
-        sleep(1)
+        usleep(300_000)
     }
 }
 

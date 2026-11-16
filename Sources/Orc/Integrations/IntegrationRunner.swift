@@ -20,6 +20,13 @@ final class IntegrationRunner {
 
     func start(store: AppStore) {
         self.store = store
+        // The Productive timer comes with the same browser extension as music and video: whoever has that on gets it
+        // switched on once (it can be switched off again).
+        let flag = "migrated.productive-timer"
+        if !UserDefaults.standard.bool(forKey: flag) {
+            UserDefaults.standard.set(true, forKey: flag)
+            if IntegrationRegistry.shared.isEnabled("browsermusic", in: store) { store.setIntegration("productive-timer", enabled: true) }
+        }
         observer = store.$settings.receive(on: RunLoop.main).sink { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshAll() }
         }

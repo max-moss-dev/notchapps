@@ -54,6 +54,8 @@ enum RuntimeWebAppPermission: String, Codable, Equatable, CaseIterable, Sendable
     case notifications
     /// Generate and edit images with `window.orc.ai.generateImage` (see ImageGenerationService).
     case imageGeneration
+    /// Read the running Productive timer and set time limits (`notch.productive`, see ProductiveTimerIntegration).
+    case productive
 }
 
 /// Where a web mini app can run. Orc on the Mac is always a target; the others
@@ -78,7 +80,7 @@ enum DeliveryTarget: String, Codable, Equatable, CaseIterable, Sendable {
             return .native
         case .tasks, .workers, .activeAppsRead, .storageRead, .containerTools, .reloadApps:
             return .relayed
-        case .activeAppsControl, .openApp, .revealPath, .terminal, .webSurface, .notifications, .imageGeneration:
+        case .activeAppsControl, .openApp, .revealPath, .terminal, .webSurface, .notifications, .imageGeneration, .productive:
             return .unavailable
         }
     }
@@ -715,6 +717,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandKeepPausedMedia: Bool?
     /// Nil or true: the process last opened in the island takes the closed island. False: it keeps what it shows.
     var islandMiniFollowsOpened: Bool?
+    /// The process the user chose to show in the closed island (Notch manager), as `appID/key`; nil lets the island choose.
+    var islandNotchPick: String?
+    /// Whose notch is drawn when several notch apps run (NotchApps, Orc, NotchNook...): the app's lowercased name, nil until
+    /// chosen. NotchApps and Orc send the choice to each other (`RivalNotchApps`); `islandNotchOwnerAt` says which is newer.
+    var islandNotchOwner: String?
+    var islandNotchOwnerAt: Double?
     /// Programs outside Orc that asked to show in the island (`orc-island`, agent hooks), with the user's answer.
     var islandSources: [IslandSource]?
     /// Ids of the integrations (`IntegrationRegistry`) the user switched on.

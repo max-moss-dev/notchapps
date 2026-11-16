@@ -16,6 +16,19 @@ struct BrowserTabMedia: Equatable, Sendable {
     var site: String
     var canNext: Bool
     var canPrevious: Bool
+    /// "media" (music, video) or "timer" (a Productive timer): which integration shows the tab.
+    var kind = "media"
+    /// For a running timer: when it counts from, in ms since 1970 (already minus the time logged on its entry).
+    var startedAt: Double?
+    /// A timer's id, so a new timer on the same task counts as new.
+    var trackID: String?
+    /// Minutes logged today, when the page told.
+    var todayMinutes: Double?
+    /// A Productive timer's task, its estimate and the time worked on it so far (minutes), and when this run began (ms).
+    var taskID: String?
+    var estimateMinutes: Double?
+    var workedMinutes: Double?
+    var runStartedAt: Double?
     /// The tab's window, in Core Graphics screen points (origin top left of the main display).
     var window: CGRect?
     var browserPID: pid_t?
@@ -71,7 +84,12 @@ final class BrowserMediaBridge {
     static var socketURL: URL { IslandIngress.folder.appendingPathComponent("media.sock") }
 
     /// Called on the main actor for each tab change; nil media means the tab stopped having any.
-    var onMedia: ((Int, BrowserTabMedia?) -> Void)?
+    private var observers: [String: (Int, BrowserTabMedia?) -> Void] = [:]
+
+    /// Several integrations listen (music and video, Productive timer); each ignores the kinds that are not its own.
+    func observe(_ owner: String, _ handler: @escaping (Int, BrowserTabMedia?) -> Void) { observers[owner] = handler }
+    func stopObserving(_ owner: String) { observers[owner] = nil }
+    private func notify(_ tab: Int, _ media: BrowserTabMedia?) { for handler in observers.values { handler(tab, media) } }
     /// Whether a browser's host is connected now.
     private(set) var connections: [Int32: pid_t?] = [:]
     var isConnected: Bool { !connections.isEmpty }
@@ -116,22 +134,30 @@ final class BrowserMediaBridge {
                 lastLogged[tab] = media.title
                 let how = media.flight == nil ? "" : media.flight?.picture == nil
                     ? ", started by the user (no picture: \(media.flight?.error ?? "no element"))" : ", started by the user (with picture)"
-                AppLog.info("Browser media: \(media.site) \(media.playing ? "playing" : "paused") \"\(media.title)\"\(how)", source: "integration")
+                AppLog.info("Browser \(media.kind): \(media.site) \(media.playing ? "playing" : "paused") \"\(media.title)\"\(how)", source: "integration")
             } else if media == nil, lastLogged.removeValue(forKey: tab) != nil {
                 AppLog.info("Browser media: tab \(tab) has none", source: "integration")
             }
             if media == nil { tabClient[tab] = nil } else { tabClient[tab] = client }
-            onMedia?(tab, media)
+            notify(tab, media)
+        case "diag":
+            // What a Productive page's traffic looks like, from the extension: shown in the log when it changes.
+            guard let diag = message["diag"] as? [String: Any],
+                  let data = try? JSONSerialization.data(withJSONObject: diag, options: [.sortedKeys]),
+                  let text = String(data: data, encoding: .utf8) else { return }
+            if lastDiag != text { lastDiag = text; AppLog.info("Browser page diagnostics: \(String(text.prefix(2500)))", source: "integration") }
         default:
             break
         }
     }
 
+    private var lastDiag = ""
+
     private func disconnected(_ client: Int32) {
         connections[client] = nil
         for (tab, owner) in tabClient where owner == client {
             tabClient[tab] = nil
-            onMedia?(tab, nil)
+            notify(tab, nil)
         }
     }
 
@@ -219,8 +245,14 @@ final class BrowserMediaBridge {
         return BrowserTabMedia(tab: tab, title: title, artist: text("artist", 120), album: text("album", 120), artwork: artwork,
                                playing: state["playing"] as? Bool ?? false, duration: number("duration"), position: number("position"),
                                site: text("site", 100), canNext: state["canNext"] as? Bool ?? false,
-                               canPrevious: state["canPrevious"] as? Bool ?? false, window: window, browserPID: browserPID,
-                               flight: flight)
+                               canPrevious: state["canPrevious"] as? Bool ?? false,
+                               kind: state["kind"] as? String == "timer" ? "timer" : "media",
+                               startedAt: (state["startedAt"] as? NSNumber)?.doubleValue.nilIfNotFinite,
+                               trackID: (state["timerId"] as? String).map { String($0.prefix(40)) },
+                               todayMinutes: number("todayMinutes"), taskID: (state["taskId"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) },
+                               estimateMinutes: number("estimateMinutes"), workedMinutes: number("workedMinutes"),
+                               runStartedAt: (state["runStartedAt"] as? NSNumber)?.doubleValue.nilIfNotFinite,
+                               window: window, browserPID: browserPID, flight: flight)
     }
 }
 
@@ -305,4 +337,8 @@ final class MediaSocketServer: @unchecked Sendable {
             }
         }
     }
+}
+
+private extension Double {
+    var nilIfNotFinite: Double? { isFinite ? self : nil }
 }

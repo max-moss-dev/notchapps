@@ -5,7 +5,9 @@
   "id" : "notes",
   "kind" : "runtimeWeb",
   "name" : "Tasks",
-  "permissions" : [],
+  "permissions" : [
+    "productive"
+  ],
   "projectPath" : "",
   "schemaVersion" : 1,
   "surfaces" : [

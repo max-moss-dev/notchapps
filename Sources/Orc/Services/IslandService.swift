@@ -142,6 +142,8 @@ struct IslandGeometry: Equatable {
     /// An alarm or question row: up to two lines of title, three of text and a row of labelled buttons.
     static let alarmRow: CGFloat = 116
     static let openWidth: CGFloat = 380
+    /// How much the bare notch grows under the pointer while nothing runs.
+    static let idleHoverGrow = CGSize(width: 18, height: 6)
     /// How far outside the open (or previewing) island the pointer may go before it closes: each side, and below.
     static let keepOpenMargin: CGFloat = 18
     static let keepOpenMarginBelow: CGFloat = 28
@@ -208,6 +210,8 @@ enum IslandMotion {
     /// The hover preview grows one line with a softer, still visible bounce.
     static let preview = Animation.spring(response: 0.4, dampingFraction: 0.68)
     static let close = Animation.spring(response: 0.36, dampingFraction: 1)
+    /// The bare notch swelling under the pointer: small, quick and springy.
+    static let idleHover = Animation.spring(response: 0.32, dampingFraction: 0.52)
     /// Between the closed states (ears, preview, HUD): quick, with only a trace of bounce.
     static let state = Animation.spring(response: 0.34, dampingFraction: 0.8)
     static let swipe = Animation.spring(response: 0.34, dampingFraction: 0.88)
@@ -376,6 +380,8 @@ final class IslandService: ObservableObject {
     /// The running process in the closed island: the opened app's, else the one holding it, else the newest (ambient
     /// ones only when nothing else runs).
     private var miniActivity: Activity? {
+        // The user's choice in the Notch manager holds the closed island while that process runs.
+        if let pick = AppStore.shared.settings.islandNotchPick, let chosen = live.first(where: { $0.id == pick }) { return chosen }
         let follows = AppStore.shared.settings.islandMiniFollowsOpened ?? true
         let held = (follows ? focusAppID.flatMap { activity(for: $0) } : nil)
             ?? live.first { $0.id == miniID } ?? live.first { $0.content.level != .ambient } ?? live.first
@@ -389,6 +395,15 @@ final class IslandService: ObservableObject {
               let playing = live.first(where: { $0.content.playing == true && $0.content.level != .ambient }) else { return held }
         return playing
     }
+
+    /// Whether this process is the one the user chose for the closed island.
+    func isNotchPick(_ activity: Activity) -> Bool { AppStore.shared.settings.islandNotchPick == activity.id }
+
+    /// What the closed island shows now, for the Notch manager's "Auto" state.
+    var notchActivityID: String? { miniActivity?.id }
+
+    /// Every running process the user may choose between for the closed island, in overview order.
+    var notchChoices: [Activity] { overviewActivities.filter { !$0.waits } }
 
     /// What the closed island shows: something waiting for the user first, then the process holding it.
     var compactActivity: Activity? { waiting.first ?? miniActivity }
@@ -715,6 +730,15 @@ final class IslandService: ObservableObject {
         withAnimation(value ? IslandMotion.preview : IslandMotion.close) { previewing = value }
     }
 
+    /// The pointer is on the bare notch while nothing runs: the notch swells a little and glows, to say it is alive
+    /// and can be opened.
+    @Published private(set) var idleHover = false
+
+    func setIdleHover(_ value: Bool) {
+        guard value != idleHover else { return }
+        withAnimation(value ? IslandMotion.idleHover : IslandMotion.close) { idleHover = value }
+    }
+
 
     /// Each side of a system change in the notch row: its symbol and name left of the camera, its bar or value right.
     var hudEar: CGFloat {
@@ -953,7 +977,12 @@ final class IslandService: ObservableObject {
 
     /// The width of an activity's mark beside the camera: its cover, else its icon.
     static func glyphWidth(_ content: IslandContent) -> CGFloat {
-        content.image != nil ? IslandGeometry.compactArtwork : 15
+        content.image != nil ? compactArtworkSize(content) : 15
+    }
+
+    /// A cover (a song's) fills the ear; the icon of an app (Productive's) is only as big as a symbol.
+    static func compactArtworkSize(_ content: IslandContent) -> CGFloat {
+        content.style == .media ? IslandGeometry.compactArtwork : 16
     }
 
     /// The width of an activity's value: the equalizer for media, else the ring and the text (live time or `trailing`).
@@ -999,7 +1028,9 @@ final class IslandService: ObservableObject {
     func size(in store: AppStore) -> CGSize {
         let notch = geometry.notch
         switch phase(in: store) {
-        case .idle: return notch
+        case .idle:
+            guard idleHover, geometry.hasNotch else { return notch }
+            return CGSize(width: notch.width + IslandGeometry.idleHoverGrow.width, height: notch.height + IslandGeometry.idleHoverGrow.height)
         case .compact:
             let ears = compactEars(in: store)
             return CGSize(width: notch.width + ears.left + ears.right, height: notch.height)
@@ -1164,7 +1195,7 @@ final class IslandController {
     /// Starts the island and keeps it in step with the setting and the installed apps.
     func install(store: AppStore) {
         sync(store: store)
-        storeObserver = store.$settings.combineLatest(store.$runtimeWebApps)
+        storeObserver = store.$settings.combineLatest(store.$runtimeWebApps, RivalNotchApps.shared.$running)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.sync(store: store) } }
     }
@@ -1172,7 +1203,8 @@ final class IslandController {
     /// Shows or hides the island to match the setting. Safe to call again whenever settings or apps change.
     func sync(store: AppStore) {
         service.prune(in: store)
-        let enabled = store.settings.islandEnabled ?? true
+        // Off in Settings, or giving way to another notch app that runs: the apps keep running, only the drawing stops.
+        let enabled = (store.settings.islandEnabled ?? true) && !RivalNotchApps.shared.isYielding(in: store)
         if enabled, panel == nil { start(store: store) }
         if !enabled, panel != nil { stop() }
         if enabled, let panel {
@@ -1330,6 +1362,8 @@ final class IslandController {
             // The preview goes the moment the pointer leaves; only the full island waits a moment (Closes).
             service.setPreviewing(inside && hasContent)
         }
+
+        service.setIdleHover(inside && hasContent && !service.isOpen && service.phase(in: store) == .idle)
 
         // Hovering, hover effects and the pointer only work in the key window, so the open island takes key status (the
         // app in front stays in front). Moving away gives the keyboard back.

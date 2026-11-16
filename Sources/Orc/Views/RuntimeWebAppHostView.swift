@@ -268,6 +268,11 @@ private struct RuntimeWebView: NSViewRepresentable {
           },
           get island() { return this.surface('island'); },
           app: { open() { return window.notch.invoke('openSelf'); } },
+          productive: {
+            get() { return window.notch.invoke('productiveGet'); },
+            setLimit(taskId, minutes) { return window.notch.invoke('productiveSetLimit', { taskId, minutes }); },
+            command(action) { return window.notch.invoke('productiveCommand', { action }); }
+          },
           connections: {
             status(id) { return window.notch.invoke('connectorStatus', { id }); },
             request(id, options = {}) {

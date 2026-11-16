@@ -23,10 +23,10 @@ main { padding-top: 6px; }
 .task {
   display: grid;
   grid-template-columns: 20px 1fr auto;
-  align-items: center;
+  align-items: start;
   gap: 10px;
   min-height: 34px;
-  padding: 0 8px;
+  padding: 7px 8px;
   border-radius: 9px;
   transition: background 0.15s, opacity 0.25s;
 }
@@ -46,8 +46,14 @@ main { padding-top: 6px; }
 .task.done .check { background: var(--green); box-shadow: none; color: #000; }
 .task.done .check svg { opacity: 1; }
 
-.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.title-input { height: 26px; padding: 0 8px; margin-left: -8px; border-radius: 7px; }
+.title { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; min-width: 0; }
+.task .check { margin-top: 1px; }
+.task .meta { align-self: start; min-height: 20px; }
+.task .meta button { margin-top: -3px; }
+.title-input, #addInput { font: inherit; color: var(--fg); background: var(--fill); border: 0; outline: none; resize: none; border-radius: 9px; width: 100%; padding: 7px 10px; line-height: 1.35; min-height: 32px; max-height: 132px; overflow-y: auto; scrollbar-width: none; transition: background 0.15s; }
+.title-input { margin: -4px 0 -4px -8px; width: calc(100% + 8px); }
+#addInput::placeholder { color: var(--fg-3); }
+#addInput:focus, .title-input:focus { background: var(--fill-hover); }
 
 .meta { display: flex; align-items: center; gap: 2px; }
 .spent { color: var(--fg-3); font-size: 12px; margin-right: 4px; }
@@ -63,3 +69,33 @@ main { padding-top: 6px; }
 .footer { display: flex; justify-content: space-between; margin-top: 6px; }
 .link { height: 24px; padding: 0 8px; font-size: 12px; color: var(--fg-3); font-weight: 500; }
 .link:hover { color: var(--fg); }
+
+/* The running Productive timer, first in the list. */
+.prod {
+  margin-bottom: 10px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(123, 108, 246, 0.24), rgba(123, 108, 246, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(123, 108, 246, 0.28);
+}
+.prod.warn { background: linear-gradient(135deg, rgba(232, 149, 47, 0.26), rgba(232, 149, 47, 0.08)); box-shadow: inset 0 0 0 1px rgba(232, 149, 47, 0.32); }
+.prod.over { background: linear-gradient(135deg, rgba(227, 77, 67, 0.28), rgba(227, 77, 67, 0.08)); box-shadow: inset 0 0 0 1px rgba(227, 77, 67, 0.34); }
+.prod-main { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; }
+.prod-icon { width: 30px; height: 30px; border-radius: 8px; object-fit: cover; background: var(--fill); }
+.prod-text { min-width: 0; }
+.prod-limit { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; min-height: 26px; }
+.prod-limit-controls { display: flex; align-items: center; gap: 2px; }
+button.small { width: 24px; height: 24px; }
+.prod-bar { height: 3px; border-radius: 2px; background: var(--fill); margin-top: 8px; overflow: hidden; }
+.prod-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #7b6cf6; transition: width 0.6s var(--ease), background 0.3s; }
+.prod.warn .prod-bar i { background: #e8952f; }
+.prod.over .prod-bar i { background: #e34d43; }
+
+/* A stopped Productive timer in the list: Productive's icon in place of the check, its name as a tag. */
+.row-icon { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; background: var(--fill); }
+.task.from-productive .play { opacity: 1; color: #9d92ff; }
+.tag { margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(123, 108, 246, 0.22); color: #b7aeff; font-size: 10.5px; font-weight: 500; }
+
+.task.from-productive .sub { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--fg-3); font-size: 11px; }
+.task.from-productive .tag { margin: 0; }
+.task.from-productive { align-items: center; }

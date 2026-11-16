@@ -60,7 +60,7 @@ final class BrowserMusicIntegration: StatusIntegration {
         guard timer == nil else { return }
         let bridge = BrowserMediaBridge.shared
         bridge.start()
-        bridge.onMedia = { [weak self] tab, media in self?.receive(tab, media) }
+        bridge.observe(id) { [weak self] tab, media in self?.receive(tab, media) }
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
@@ -74,7 +74,7 @@ final class BrowserMusicIntegration: StatusIntegration {
         learned = false
         currentID = nil
         generation += 1
-        BrowserMediaBridge.shared.onMedia = nil
+        BrowserMediaBridge.shared.stopObserving(id)
         tabs = [:]
         flown = [:]
         played = []
@@ -180,6 +180,8 @@ final class BrowserMusicIntegration: StatusIntegration {
     }
 
     private func receive(_ tab: Int, _ media: BrowserTabMedia?) {
+        // A Productive timer is the Productive integration's.
+        if media?.kind == "timer" { return }
         let island = IslandService.shared
         // Script-found media gives way to the extension's.
         if currentID != nil { currentID = nil; island.end(appID: sourceID, key: "media") }
@@ -201,7 +203,7 @@ final class BrowserMusicIntegration: StatusIntegration {
         // follows on its own, or one started with the media keys elsewhere, only updates the row.
         if media.playing, let start = media.flight, !(flown[tab].map { $0.sameTrack(as: media) } ?? false) {
             flown[tab] = media
-            let rect = flightRect(for: media, start: start)
+            let rect = Self.flightRect(for: media, start: start)
             let source = sourceID
             let picture = start.image
             Task { @MainActor in await IslandFlight.fly(from: rect, picture: picture, sourceID: source, landing: (key, content)) }
@@ -215,7 +217,7 @@ final class BrowserMusicIntegration: StatusIntegration {
     nonisolated static func listed(playing: Bool, hasPlayed: Bool) -> Bool { playing || hasPlayed }
     nonisolated static func tab(fromKey key: String) -> Int? { key.hasPrefix("tab-") ? Int(key.dropFirst(4)) : nil }
 
-    private func flightRect(for media: BrowserTabMedia, start: BrowserFlight) -> CGRect {
+    static func flightRect(for media: BrowserTabMedia, start: BrowserFlight) -> CGRect {
         if let window = media.window, let primary = NSScreen.screens.first {
             let cocoaWindow = FlightSource.cocoaRect(window, primaryHeight: primary.frame.height)
             let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: cocoaWindow.midX, y: cocoaWindow.midY)) } ?? primary

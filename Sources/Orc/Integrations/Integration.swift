@@ -147,8 +147,8 @@ enum IntegrationCredentials {
 final class IntegrationRegistry: ObservableObject {
     static let shared = IntegrationRegistry()
 
-    let all: [any Integration] = [RemindersIntegration(), TodoistIntegration(), ProductiveIntegration(), NotionIntegration(),
-                                 SpotifyIntegration(), BrowserMusicIntegration()]
+    let all: [any Integration] = [RemindersIntegration(), TodoistIntegration(), ProductiveIntegration(), ProductiveTimerIntegration(),
+                                 NotionIntegration(), SpotifyIntegration(), BrowserMusicIntegration()]
 
     /// Last error of each integration, shown in Settings.
     @Published private(set) var errors: [String: String] = [:]

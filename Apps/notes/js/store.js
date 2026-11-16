@@ -14,7 +14,7 @@
     if (!raw || !Array.isArray(raw.tasks)) return null;
     const tasks = raw.tasks.filter(t => t && typeof t.id === 'string' && typeof t.title === 'string').map(t => ({
       id: t.id,
-      title: t.title.slice(0, 200),
+      title: t.title.slice(0, 1000),
       done: !!t.done,
       doneAt: Number.isFinite(t.doneAt) ? t.doneAt : null,
       spent: Number.isFinite(t.spent) && t.spent > 0 ? t.spent : 0,
@@ -33,7 +33,7 @@
         for (const block of page.blocks || []) {
           const title = String(block.text || '').trim();
           if (block.type !== 'todo' || block.checked || !title) continue;
-          tasks.push({ id: 'n-' + block.id, title: title.slice(0, 200), done: false, doneAt: null,
+          tasks.push({ id: 'n-' + block.id, title: title.slice(0, 1000), done: false, doneAt: null,
             spent: Number.isFinite(block.spent) ? block.spent : 0, startedAt: null, created: page.updated || now() });
         }
       }
@@ -98,7 +98,7 @@
     running,
     elapsed,
     add(title) {
-      title = String(title || '').trim().slice(0, 200);
+      title = String(title || '').trim().slice(0, 1000);
       if (!title) return null;
       const task = { id: uid(), title, done: false, doneAt: null, spent: 0, startedAt: null, created: now() };
       data.tasks.push(task);
@@ -107,7 +107,7 @@
     },
     rename(id, title) {
       const t = find(id);
-      title = String(title || '').trim().slice(0, 200);
+      title = String(title || '').trim().slice(0, 1000);
       if (!t || !title || t.title === title) return;
       t.title = title;
       change();

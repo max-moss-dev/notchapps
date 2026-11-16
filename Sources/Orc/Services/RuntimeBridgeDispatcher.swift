@@ -50,6 +50,25 @@ enum RuntimeBridgeDispatcher {
             default: return try web.close(app: miniApp, params: params)
             }
         }
+        if ["productiveGet", "productiveSetLimit", "productiveCommand"].contains(method) {
+            guard miniApp.runtimeWebManifest?.permissions.contains(.productive) == true else {
+                throw BridgeError(code: "permission_denied", message: "Declare the productive permission in the manifest")
+            }
+            guard let timer = IntegrationRegistry.shared.integration("productive-timer") as? ProductiveTimerIntegration else {
+                return ["none": true]
+            }
+            switch method {
+            case "productiveSetLimit":
+                guard let task = params["taskId"] as? String, !task.isEmpty else { throw BridgeError(code: "invalid_parameters", message: "Missing taskId") }
+                timer.setLimit(taskID: task, minutes: (params["minutes"] as? NSNumber)?.doubleValue)
+                return ["ok": true]
+            case "productiveCommand":
+                if let action = params["action"] as? String, ["stop", "resume", "open"].contains(action) { timer.command(action) }
+                return ["ok": true]
+            default:
+                return timer.snapshot() ?? ["none": true]
+            }
+        }
         if method == "getSettings" {
             return ["values": store.appSettingValues(miniApp).mapValues(\.json)]
         }

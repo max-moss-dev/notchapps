@@ -54,13 +54,13 @@ struct DayTrackerLog: Codable, Equatable {
         startedAt = nil
     }
 
-    /// Follows the island: a timer that starts switches the tracker on; a change of what runs closes the open segment
-    /// and opens the next one. Returns whether anything changed.
+    /// Follows the island while the tracker is on: a change of what runs closes the open segment and opens the next
+    /// one. A task timer never switches the tracker on by itself: an "Untitled" clock that keeps running in the notch
+    /// after a task is paused has no visible cause. Returns whether anything changed.
     @discardableResult
     mutating func follow(_ running: Running?, now: Date) -> Bool {
         var changed = false
         if running?.source != seen {
-            if startedAt == nil, running != nil { startedAt = now }
             seen = running?.source
             changed = true
         }

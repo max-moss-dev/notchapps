@@ -137,6 +137,8 @@ struct IslandContent: Equatable, Sendable {
     var icon: String?
     /// Artwork for `media` (an https URL or a data:image URL); shown instead of the icon.
     var image: String?
+    /// A small second mark on the corner of the icon (where it runs: the browser's icon), a data:image URL. Set by the app, not the page.
+    var badge: String?
     /// Whether the process runs now. False is paused: the equalizer stops for `media`, and the island leaves paused
     /// processes out unless the user keeps them (Settings in the island → Paused). Nil counts as running.
     var playing: Bool?

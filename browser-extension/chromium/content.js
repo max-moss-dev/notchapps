@@ -1,7 +1,7 @@
 // The bridge between page.js (the page's world) and the extension's service worker.
 (() => {
   // Must match VERSION in page.js: messages from an older page script left in an open tab are ignored.
-  const PAGE_VERSION = 7;
+  const PAGE_VERSION = 13;
   if (window.top !== window || window.__notchappsContent >= PAGE_VERSION) return;
   window.__notchappsContent = PAGE_VERSION;
   window.addEventListener('message', (event) => {
@@ -10,6 +10,7 @@
     const kind = event.data.__notchapps;
     try {
       if (kind === 'state') chrome.runtime.sendMessage({ type: 'state', state: event.data.state, started: event.data.started || null }).catch(() => {});
+      else if (kind === 'diag') chrome.runtime.sendMessage({ type: 'diag', diag: event.data.diag }).catch(() => {});
       else if (kind === 'gesture') chrome.runtime.sendMessage({ type: 'gesture', gesture: event.data.gesture }).catch(() => {});
     } catch { }
   });

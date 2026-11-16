@@ -9,6 +9,26 @@
 </head>
 <body>
 <main id="app">
+  <section class="prod" id="prod" hidden>
+    <div class="prod-main">
+      <img class="prod-icon" id="prodIcon" alt="" hidden>
+      <div class="prod-text">
+        <span class="caption" id="prodCaption">Productive</span>
+        <div class="current-title" id="prodTitle"></div>
+      </div>
+      <div class="current-time num" id="prodTime">0:00</div>
+      <button class="round" id="prodToggle"></button>
+    </div>
+    <div class="prod-limit" id="prodLimit">
+      <span class="caption" id="prodLimitText">Limit</span>
+      <div class="prod-limit-controls">
+        <button class="round ghost small" id="limitMinus" title="15 minutes less"></button>
+        <button class="round ghost small" id="limitPlus" title="15 minutes more"></button>
+        <button class="ghost link" id="limitClear" title="Use the estimate from Productive">Clear</button>
+      </div>
+    </div>
+    <div class="prod-bar" id="prodBar" hidden><i id="prodBarFill"></i></div>
+  </section>
   <section class="current" id="current" hidden>
     <div class="current-text">
       <span class="caption">Working on</span>
@@ -23,7 +43,7 @@
   <ul class="tasks" id="tasks"></ul>
   <p class="empty" id="empty" hidden>Nothing to do. Add a task below.</p>
   <form class="add" id="addForm" autocomplete="off">
-    <input type="text" id="addInput" placeholder="Add a task" maxlength="200">
+    <textarea id="addInput" rows="1" placeholder="Add a task (Shift+Return for a new line)" maxlength="1000"></textarea>
   </form>
   <footer class="footer" id="footer" hidden>
     <button class="ghost link" id="toggleDone"></button>

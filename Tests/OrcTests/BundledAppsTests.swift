@@ -41,3 +41,21 @@ import Testing
         }
     }
 }
+
+@Suite struct RivalNotchAppsTests {
+    @Test func knownNotchAppsAreFoundByBundleOrName() {
+        #expect(RivalNotchApps.isRival(bundleID: "com.henrikruscon.Alcove", name: nil))
+        #expect(RivalNotchApps.isRival(bundleID: nil, name: "NotchNook"))
+        #expect(RivalNotchApps.isRival(bundleID: "ai.orc.pm", name: "Orc"))
+        #expect(!RivalNotchApps.isRival(bundleID: "com.apple.finder", name: "Finder"))
+    }
+
+    @Test func givesWayOnlyToAChosenAppThatRuns() {
+        #expect(RivalNotchApps.yields(owner: "orc", running: ["Orc", "Finder"]))
+        #expect(RivalNotchApps.yields(owner: "alcove", running: ["Alcove", "Orc"]))
+        // Chosen but not running: the default owner (this app) draws, even with Orc running.
+        #expect(!RivalNotchApps.yields(owner: "alcove", running: ["Orc"]))
+        #expect(!RivalNotchApps.yields(owner: nil, running: ["Orc"]))
+        #expect(!RivalNotchApps.yields(owner: "notchapps", running: ["Orc"]))
+    }
+}

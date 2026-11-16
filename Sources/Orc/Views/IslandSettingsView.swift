@@ -6,13 +6,52 @@ import SwiftUI
 struct IslandSettingsView: View {
     @ObservedObject var store: AppStore
     @ObservedObject var service: IslandService
+    /// In its own window (`IslandSettingsPopup`): wider rows, chips wrap onto more lines instead of scrolling sideways.
+    var roomy = false
     @ObservedObject private var tracker = DayTracker.shared
+    @ObservedObject private var rivals = RivalNotchApps.shared
     @State private var claudeConnected = ClaudeCodeHooks.isConnected()
     @State private var axTrusted = AXIsProcessTrusted()
 
     var body: some View {
         let apps = service.islandCapableApps(in: store)
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: roomy ? 16 : 11) {
+            if !rivals.running.isEmpty {
+                row("Which notch") {
+                    chips {
+                        IslandChip(title: RivalNotchApps.selfName, icon: "capsule.tophalf.filled", on: rivals.isOwner(RivalNotchApps.selfKey)) {
+                            withAnimation(OrcMotion.snappy) { rivals.choose(RivalNotchApps.selfKey) }
+                        }
+                        .help("NotchApps draws the notch. Orc is told and keeps working without drawing its own.")
+                        ForEach(rivals.running) { rival in
+                            IslandChip(title: rival.name, icon: "rectangle.topthird.inset.filled", on: rivals.isOwner(rival.key)) {
+                                withAnimation(OrcMotion.snappy) { rivals.choose(rival.key) }
+                            }
+                            .help("Show \(rival.name)'s notch: NotchApps keeps working but draws nothing while it runs.")
+                        }
+                    }
+                }
+            }
+            row("Notch shows") {
+                chips {
+                    let pick = store.settings.islandNotchPick
+                    let choices = service.notchChoices
+                    IslandChip(title: "Auto", icon: "wand.and.stars", on: pick == nil || !choices.contains { $0.id == pick }) {
+                        withAnimation(OrcMotion.snappy) { store.setIslandNotchPick(nil) }
+                    }
+                    .help("The notch picks: the last thing you opened, else the newest")
+                    ForEach(choices, id: \.id) { activity in
+                        IslandChip(title: activity.content.title.isEmpty ? (store.miniApp(with: activity.appID)?.name ?? "Process") : String(activity.content.title.prefix(22)),
+                                   icon: activity.content.icon ?? "circle.fill", on: pick == activity.id) {
+                            withAnimation(OrcMotion.snappy) { store.setIslandNotchPick(activity.id) }
+                        }
+                        .help("Keep this in the closed notch while it runs")
+                    }
+                    if choices.isEmpty {
+                        Text("Nothing running").font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4))
+                    }
+                }
+            }
             row("Apps") {
                 if apps.isEmpty {
                     Text("No app has an island yet").font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
@@ -48,7 +87,7 @@ struct IslandSettingsView: View {
                         withAnimation(OrcMotion.snappy) { tracker.setOn(!tracker.isOn) }
                     }
                     .help(tracker.isOn ? "Tracks your day: task timers in the island, Untitled when none runs. Click to stop"
-                                       : "Click to track your day. Starting a task timer also switches it on")
+                                       : "Click to track your day: time on task timers, and Untitled time between them")
                     IslandChip(title: "Time log", icon: "list.bullet.rectangle", on: false) { tracker.showLog() }
                         .help("Every tracked stretch per day, with how much was Untitled and when")
                 }
@@ -160,52 +199,60 @@ struct IslandSettingsView: View {
                         .help("The closed island keeps the process it shows until that one stops")
                 }
             }
-            HStack {
-                Spacer()
-                Button {
-                    withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
-                    OrcSettings.open(.island)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("All island settings")
-                        Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
+            if !roomy {
+                HStack {
+                    Spacer()
+                    Button {
+                        withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
+                        OrcSettings.open(.island)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("All island settings")
+                            Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .contentShape(Rectangle())
                     }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .focusable(false)
                 }
-                .buttonStyle(.plain)
-                .focusable(false)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.horizontal, roomy ? 22 : 18)
+        .padding(.top, roomy ? 4 : 10)
+        .padding(.bottom, roomy ? 18 : 12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: roomy ? .firstTextBaseline : .center, spacing: roomy ? 14 : 10) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
-                .frame(width: 62, alignment: .leading)
+                .font(.system(size: roomy ? 12.5 : 11, weight: .medium))
+                .foregroundStyle(.white.opacity(roomy ? 0.55 : 0.45))
+                .frame(width: roomy ? 96 : 62, alignment: .leading)
             content()
         }
     }
 
-    /// A row of chips that scrolls sideways when it does not fit, with soft fades at the edges.
-    private func chips<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) { content() }.padding(.horizontal, 2).padding(.vertical, 1)
-        }
-        .mask(
-            HStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 6)
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+    /// A row of chips. In the island it scrolls sideways when it does not fit, with soft fades at the edges; in the
+    /// settings window the chips wrap.
+    @ViewBuilder private func chips<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if roomy {
+            WrapLayout(spacing: 7, lineSpacing: 7) { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) { content() }.padding(.horizontal, 2).padding(.vertical, 1)
             }
-        )
+            .mask(
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 6)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                }
+            )
+        }
     }
 }
 
