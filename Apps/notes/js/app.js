@@ -180,6 +180,10 @@
     play.addEventListener('click', () => safely(notch.productive.command('resume')));
     meta.append(play);
     li.append(icon, text, meta);
+    // Clicking the row goes to Productive (its tab in the browser); the play button resumes the timer.
+    li.style.cursor = 'pointer';
+    li.title = 'Open in Productive';
+    li.addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
     return li;
   }
 
@@ -203,6 +207,8 @@
   $('limitPlus').addEventListener('click', () => setLimit(baseLimit() + STEP));
   $('limitMinus').addEventListener('click', () => setLimit(Math.max(STEP, baseLimit() - STEP)));
   $('limitClear').addEventListener('click', () => setLimit(0));
+  $('prod').querySelector('.prod-main').addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
+  $('prod').querySelector('.prod-main').style.cursor = 'pointer';
   $('prodToggle').addEventListener('click', () => { if (prod) safely(notch.productive.command(prod.running ? 'stop' : 'resume')); });
   if (notch?.productive) {
     notch.surfaces.on((event) => { if (event.type === 'productive') takeProd(event.data); });

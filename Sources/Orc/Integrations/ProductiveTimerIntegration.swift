@@ -209,6 +209,8 @@ final class ProductiveTimerIntegration: StatusIntegration {
 
     func command(_ action: String) {
         guard let media = tabs.values.first(where: { $0.playing }) ?? tabs.values.first else { return }
+        // Open brings the Productive tab and its browser forward.
+        if action == "open" { perform("open", key: Self.key(for: media.tab)); return }
         BrowserMediaBridge.shared.send(action, tab: media.tab)
     }
 

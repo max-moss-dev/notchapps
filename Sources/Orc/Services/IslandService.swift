@@ -428,12 +428,29 @@ final class IslandService: ObservableObject {
         var pages: [Page] = []
         if let home = homePage(in: store) { pages.append(home) }
         if let id = openedAppID, !pages.contains(.app(id)), apps.contains(where: { $0.id == id }) { pages.append(.app(id)) }
+        // Nothing runs: the island reopens on the app that was last used, not on an empty launcher.
+        if pages.isEmpty, let id = lastOpenedAppID, apps.contains(where: { $0.id == id }) { pages.append(.app(id)) }
         return pages
+    }
+
+    /// The app last opened in the island, kept across launches: where the island reopens when nothing runs.
+    private(set) var lastOpenedAppID: UUID? = UserDefaults.standard.string(forKey: "island.lastApp").flatMap(UUID.init(uuidString:))
+
+    private func rememberOpened(_ id: UUID) {
+        guard id != DayTracker.sourceID, id != lastOpenedAppID else { return }
+        lastOpenedAppID = id
+        UserDefaults.standard.set(id.uuidString, forKey: "island.lastApp")
     }
 
     /// The list, or the only running app when exactly one thing is active; nil when nothing is.
     func homePage(in store: AppStore) -> Page? {
         guard !overviewActivities.isEmpty else { return nil }
+        // Only the Productive timer runs: it is a task of the Tasks app, so the island opens there (limits, the list).
+        if !hasAlarm, waiting.isEmpty, let productive = IntegrationRegistry.shared.integration("productive-timer")?.sourceID,
+           overviewActivities.allSatisfy({ $0.appID == productive }),
+           let tasks = store.allMiniApps.first(where: { $0.runtimeID == "notes" }), isShown(tasks.id, in: store) {
+            return .app(tasks.id)
+        }
         // An alarm shows as its own row with its buttons, even when its app is the only thing running.
         if hasAlarm { return .overview }
         let running = islandApps(in: store).filter { activity(for: $0.id) != nil }
@@ -452,6 +469,7 @@ final class IslandService: ObservableObject {
         if appID == DayTracker.sourceID { DayTracker.shared.showLog(); return }
         unhide(appID)
         openedAppID = appID
+        rememberOpened(appID)
         showingLauncher = false
         select(.app(appID), store: store)
     }
@@ -482,7 +500,7 @@ final class IslandService: ObservableObject {
         let pages = pages(in: store)
         guard !pages.isEmpty else { return nil }
         if let id = openedAppID, pages.contains(.app(id)) { return .app(id) }
-        return homePage(in: store) ?? .launcher
+        return homePage(in: store) ?? pages.first ?? .launcher
     }
 
     // MARK: Bridge
@@ -1064,6 +1082,7 @@ final class IslandService: ObservableObject {
         showingLauncher = page == .launcher
         // Going home (or to the launcher) leaves the opened app; another app's page becomes the opened one.
         if page == homePage(in: store) || page == .launcher { openedAppID = nil } else if let id = page.appID { openedAppID = id }
+        if let id = page.appID { rememberOpened(id) }
         if isOpen { IslandMotion.tap() }
         if let id = page.appID {
             selectedAppID = id

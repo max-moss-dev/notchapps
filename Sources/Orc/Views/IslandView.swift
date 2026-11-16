@@ -95,13 +95,8 @@ struct IslandView: View {
         }
         .modifier(IslandStripTaps(behindContent: phase == .open,
                                   single: { withAnimation(IslandMotion.open) { service.setOpen(true, store: store) } }))
-        .contextMenu {
-            if let id = (phase == .open ? page?.appID : service.compactActivity?.appID) {
-                IslandAppContextMenu(appID: id, store: store)
-                Divider()
-            }
-            Button { IslandSettingsPopup.shared.show() } label: { Label("Settings…", systemImage: "gearshape") }
-        }
+        .islandMenu(appID: phase == .open ? page?.appID : service.compactActivity?.appID, store: store,
+                    extra: [.init(title: "Settings…", icon: "gearshape") { IslandSettingsPopup.shared.show() }])
     }
 
     private var openRow: some View {
@@ -256,7 +251,7 @@ struct IslandView: View {
                     .buttonStyle(.plain)
                     .focusable(false)
                     .help(store.miniApp(with: id)?.name ?? "")
-                    .contextMenu { IslandAppContextMenu(appID: id, store: store) }
+                    .islandMenu(appID: id, store: store)
                 }
             }
         }
@@ -544,7 +539,7 @@ private struct NativeIslandCard: View {
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12)
         .contentShape(Rectangle())
         .onTapGesture { IslandService.shared.openApp(app.id, store: store) }
-        .contextMenu { IslandAppContextMenu(appID: app.id, store: store) }
+        .islandMenu(appID: app.id, store: store)
     }
 }
 
@@ -594,7 +589,7 @@ private struct IslandLauncher: View {
                         IslandLauncherTile(app: app, running: false, tracked: tracked) {
                             withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                         }
-                        .contextMenu { IslandAppContextMenu(appID: app.id, store: store) }
+                        .islandMenu(appID: app.id, store: store)
                     }
                 }
             }
@@ -1602,5 +1597,12 @@ private struct IslandMark: View {
                 .frame(width: size, height: size)
                 .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(0.08)))
         }
+    }
+}
+
+extension View {
+    /// Right-click shows the island's own menu (`IslandMenuPanel`) instead of the system one.
+    func islandMenu(appID: UUID?, store: AppStore, extra: [IslandMenuPanel.Entry] = []) -> some View {
+        overlay { IslandRightClick { IslandMenuPanel.show(appID: appID, store: store, extra: extra) } }
     }
 }
