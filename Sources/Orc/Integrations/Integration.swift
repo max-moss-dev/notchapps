@@ -42,6 +42,9 @@ protocol Integration: AnyObject {
     func disconnect()
     /// Saves the token (and `extra`) after the service accepted it.
     func connect(token: String, extra: String?) async throws
+    /// Whether its island rows are task timers (a running task counts time): starting one stops the others
+    /// (`TaskTimerCoordinator`). Tasks services (Productive, Notion, Todoist) say true when they run timers.
+    var tracksTime: Bool { get }
     /// Extra setup shown in Settings while the integration is on.
     var setup: IntegrationSetup? { get }
     func perform(_ actionID: String, key: String)
@@ -58,6 +61,7 @@ struct IntegrationSetup {
 extension Integration {
     var oauthProvider: String? { nil }
     var setup: IntegrationSetup? { nil }
+    var tracksTime: Bool { false }
     /// A button on one of the integration's island rows (not tasks: those go through `TaskIntegration`).
     func perform(_ actionID: String, key: String) {}
     /// The island source this integration's activities belong to.

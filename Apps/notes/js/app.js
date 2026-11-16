@@ -15,11 +15,22 @@
     xmark: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>'
   };
 
+  ICONS.limit = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8.5" r="5"/><path d="M8 5.8V8.6l1.8 1.1M6.5 1.8h3"/></svg>';
+  ICONS.minus = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9"/></svg>';
+  ICONS.plus = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9M8 3.5v9"/></svg>';
+  const STEP = 15;
+  const WARN_MINUTES = 15;
+  const minutesText = (m) => { m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm'; };
+  /// Seconds left and over, from the seconds used and the limit in minutes.
+  const leftOf = (usedSeconds, limit) => limit ? limit * 60 - usedSeconds : null;
+
   $('pause').innerHTML = ICONS.pause;
   $('finish').innerHTML = ICONS.check;
 
   let showDone = false;
   let editing = null;
+  /// The task whose limit editor is open (a task id, or 'productive').
+  let limitOpen = null;
 
   // MARK: Page
 
@@ -27,8 +38,97 @@
     const task = T.running();
     $('current').hidden = !task;
     if (!task) return;
+    const used = T.elapsed(task) / 1000;
+    const left = leftOf(used, task.limit);
     $('currentTitle').textContent = task.title;
-    $('currentTime').textContent = T.clock(T.elapsed(task));
+    // With a limit the big number counts down to it, then up past it with a plus: the overtime, in red.
+    $('currentTime').textContent = left == null ? T.clock(used * 1000) : (left > 0 ? '' : '+') + T.clock(Math.abs(left) * 1000);
+    $('current').classList.toggle('over', left != null && left <= 0);
+    $('current').classList.toggle('warn', left != null && left > 0 && left <= WARN_MINUTES * 60);
+    const readout = $('curLimitText');
+    readout.textContent = left == null ? 'No time limit' : 'Limit ' + minutesText(task.limit) + (left > 0 ? ' · left ' : ' · over by ') + T.clock(Math.abs(left) * 1000);
+    readout.classList.toggle('on', left != null);
+    flashOnChange('current', task.id + '|' + task.limit, readout);
+    $('curEdit').textContent = limitOpen === 'current' ? 'Done' : (task.limit ? 'Change' : 'Set limit');
+    fillEditor($('curEditor'), task.id + '|' + task.limit, limitOpen === 'current', () => limitEditor(task.limit, minutes => T.setLimit(task.id, minutes)));
+    $('curBar').hidden = !task.limit;
+    $('curBarFill').style.width = task.limit ? Math.min(100, Math.max(0, used / (task.limit * 60) * 100)) + '%' : '0';
+  }
+
+  /// "90", "45m", "1h", "1h 30m", "1:30" or "1.5h" as minutes; null when it is not a duration.
+  function parseLimit(text) {
+    const t = String(text || '').trim().toLowerCase().replace(/,/g, '.');
+    let m;
+    if ((m = t.match(/^(\d+):(\d{1,2})$/))) return Number(m[1]) * 60 + Number(m[2]);
+    if ((m = t.match(/^(\d+(?:\.\d+)?)\s*h(?:ours?)?\s*(?:(\d+)\s*m?(?:in)?)?$/))) return Math.round(Number(m[1]) * 60 + Number(m[2] || 0));
+    if ((m = t.match(/^(\d+)\s*m(?:in)?(?:utes?)?$/)) || (m = t.match(/^(\d+)$/))) return Number(m[1]);
+    return null;
+  }
+
+  const PRESETS = [15, 30, 60, 120, 180];
+
+  /// The limit picker: big presets, a box for any other duration ("1h 30m", "90"), and Clear. `set(minutes)` saves (0 clears).
+  function limitEditor(current, set) {
+    const box = document.createElement('div');
+    box.className = 'limit-editor';
+    const preset = (m) => {
+      const b = document.createElement('button');
+      b.className = 'preset' + (m === current ? ' on' : '');
+      b.textContent = minutesText(m);
+      b.addEventListener('click', () => set(m));
+      return b;
+    };
+    PRESETS.forEach(m => box.append(preset(m)));
+    const custom = document.createElement('input');
+    custom.type = 'text';
+    custom.className = 'custom' + (current && !PRESETS.includes(current) ? ' on' : '');
+    custom.placeholder = current && !PRESETS.includes(current) ? minutesText(current) : 'Custom';
+    custom.title = 'Any duration: 45, 1h 30m, 1:30';
+    custom.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.key !== 'Enter') return;
+      const minutes = parseLimit(custom.value);
+      if (minutes && minutes > 0) set(minutes); else { custom.value = ''; custom.placeholder = 'e.g. 1h 30m'; }
+    });
+    box.append(custom);
+    if (current) {
+      const clear = document.createElement('button');
+      clear.className = 'ghost clear';
+      clear.textContent = 'Clear';
+      clear.addEventListener('click', () => set(0));
+      box.append(clear);
+    }
+    return box;
+  }
+
+  /// Lights the readout up for a moment when its limit changed, so the change is seen at once.
+  const shown = {};
+  function flashOnChange(key, value, element) {
+    if (key in shown && shown[key] !== value) {
+      element.classList.remove('readout-flash');
+      void element.offsetWidth;
+      element.classList.add('readout-flash');
+    }
+    shown[key] = value;
+  }
+
+  // The editors inside the cards are rebuilt only when their state changes (not every second: a box being typed in would lose focus).
+  const editorKeys = {};
+  function fillEditor(container, key, open, build) {
+    const want = open ? key : '';
+    if (editorKeys[container.id] === want) return;
+    editorKeys[container.id] = want;
+    container.innerHTML = '';
+    if (open) container.append(build());
+  }
+
+  $('curEdit').addEventListener('click', () => { limitOpen = limitOpen === 'current' ? null : 'current'; renderCurrent(); resize(); });
+
+  function editorRow(editor) {
+    const li = document.createElement('li');
+    li.className = 'limit-row';
+    li.append(editor);
+    return li;
   }
 
   function row(task) {
@@ -37,12 +137,14 @@
     li.dataset.id = task.id;
     li.innerHTML = '<button class="check" title="' + (task.done ? 'Not done' : 'Done') + '">' + ICONS.check + '</button>' +
       '<span class="title"></span><span class="meta"><span class="spent num"></span>' +
-      (task.done ? '' : '<button class="play" title="Start the timer">' + ICONS.play + '</button>') +
+      (task.done ? '' : '<button class="limit' + (task.limit ? ' set' : '') + '" title="Time limit">' + ICONS.limit + (task.limit ? minutesText(task.limit) : '') + '</button>' +
+        '<button class="play" title="Start the timer">' + ICONS.play + '</button>') +
       '<button class="delete" title="Delete">' + ICONS.xmark + '</button></span>';
     li.querySelector('.title').textContent = task.title;
     li.querySelector('.spent').textContent = T.total(T.elapsed(task));
     li.querySelector('.check').addEventListener('click', () => T.toggleDone(task.id));
     li.querySelector('.play')?.addEventListener('click', () => T.start(task.id));
+    li.querySelector('.limit')?.addEventListener('click', () => { limitOpen = limitOpen === task.id ? null : task.id; render(); });
     li.querySelector('.delete').addEventListener('click', () => T.remove(task.id));
     li.querySelector('.title').addEventListener('dblclick', () => edit(li, task));
     return li;
@@ -89,8 +191,15 @@
     const done = T.done();
     const list = $('tasks');
     list.innerHTML = '';
-    if (prod && prod.title && !prod.running) list.appendChild(prodRow());
-    open.forEach(task => list.appendChild(row(task)));
+    if (prod && prod.title && !prod.running) {
+      list.appendChild(prodRow());
+      if (limitOpen === 'productive' && prod.taskId) list.appendChild(editorRow(limitEditor(prod.limitMinutes || 0, setProdLimit)));
+    }
+    const put = task => {
+      list.appendChild(row(task));
+      if (limitOpen === task.id && !task.done) list.appendChild(editorRow(limitEditor(task.limit, minutes => { T.setLimit(task.id, minutes); })));
+    };
+    open.forEach(put);
     if (showDone) done.forEach(task => list.appendChild(row(task)));
     $('empty').hidden = open.length > 0 || !!running || !!(prod && prod.title) || (showDone && done.length > 0);
     $('footer').hidden = done.length === 0;
@@ -115,8 +224,6 @@
 
   let prod = null;
   let prodAt = 0;
-  const STEP = 15;
-  const minutesText = (m) => { m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm'; };
 
   function renderProd() {
     const box = $('prod');
@@ -132,19 +239,21 @@
     const icon = $('prodIcon');
     if (prod.iconURL && icon.dataset.src !== prod.iconURL) { icon.dataset.src = prod.iconURL; icon.src = prod.iconURL; }
     icon.hidden = !prod.iconURL;
-    $('prodTime').textContent = left != null && left > 0 ? T.clock(left * 1000) : T.clock((left != null ? -left : used) * 1000);
+    $('prodTime').textContent = left == null ? T.clock(used * 1000) : (left > 0 ? '' : '+') + T.clock(Math.abs(left) * 1000);
     box.classList.toggle('over', left != null && left <= 0 && prod.running);
-    box.classList.toggle('warn', left != null && left > 0 && left <= 5 * 60 && prod.running);
+    box.classList.toggle('warn', left != null && left > 0 && left <= WARN_MINUTES * 60 && prod.running);
     $('prodToggle').innerHTML = prod.running ? ICONS.stop : ICONS.play;
     $('prodToggle').title = prod.running ? 'Stop the timer' : 'Resume';
     const canLimit = !!prod.taskId;
-    $('prodLimit').hidden = false;
-    $('limitMinus').disabled = !canLimit || !limit;
-    $('limitPlus').disabled = !canLimit;
-    $('limitClear').hidden = !prod.ownLimit;
-    $('prodLimitText').textContent = !canLimit ? 'No task: no limit' : limit
-      ? (left > 0 ? 'Left ' : 'Over by ') + T.clock(Math.abs(left) * 1000) + ' · limit ' + minutesText(limit) + (prod.ownLimit ? '' : ' (estimate)')
-      : 'No limit · add one';
+    const readout = $('prodLimitText');
+    readout.textContent = !canLimit ? 'No task: no limit' : limit
+      ? 'Limit ' + minutesText(limit) + (prod.ownLimit ? '' : ' (estimate)') + (left > 0 ? ' · left ' : ' · over by ') + T.clock(Math.abs(left) * 1000)
+      : 'No time limit';
+    readout.classList.toggle('on', !!limit);
+    flashOnChange('prod', prod.taskId + '|' + limit, readout);
+    $('prodEdit').hidden = !canLimit;
+    $('prodEdit').textContent = limitOpen === 'productive-card' ? 'Done' : (limit ? 'Change' : 'Set limit');
+    fillEditor($('prodEditor'), prod.taskId + '|' + limit, limitOpen === 'productive-card' && canLimit, () => limitEditor(limit, setProdLimit));
     $('prodBar').hidden = !limit;
     $('prodBarFill').style.width = limit ? Math.min(100, Math.max(0, used / (limit * 60) * 100)) + '%' : '0';
   }
@@ -178,6 +287,14 @@
     play.title = 'Resume in Productive';
     play.innerHTML = ICONS.play;
     play.addEventListener('click', () => safely(notch.productive.command('resume')));
+    if (prod.taskId) {
+      const limit = document.createElement('button');
+      limit.className = 'limit' + (prod.limitMinutes ? ' set' : '');
+      limit.title = 'Time limit' + (prod.limitMinutes && !prod.ownLimit ? ' (the estimate from Productive)' : '');
+      limit.innerHTML = ICONS.limit + (prod.limitMinutes ? minutesText(prod.limitMinutes) : '');
+      limit.addEventListener('click', () => { limitOpen = limitOpen === 'productive' ? null : 'productive'; render(); });
+      meta.append(limit);
+    }
     meta.append(play);
     li.append(icon, text, meta);
     // Clicking the row goes to Productive (its tab in the browser); the play button resumes the timer.
@@ -194,19 +311,17 @@
     render();
   }
 
+  function setProdLimit(minutes) { setLimit(minutes); }
+
   function setLimit(minutes) {
     if (!prod || !prod.taskId) return;
     prod.limitMinutes = minutes || prod.estimateMinutes || 0;
     prod.ownLimit = !!minutes;
     renderProd();
+    render();
     safely(notch.productive.setLimit(prod.taskId, minutes || 0).then(() => notch.productive.get()).then(takeProd));
   }
-  const baseLimit = () => prod.limitMinutes || Math.ceil((((prod.usedSeconds || 0) / 60) || 0) / STEP) * STEP;
-  $('limitMinus').innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9"/></svg>';
-  $('limitPlus').innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9M8 3.5v9"/></svg>';
-  $('limitPlus').addEventListener('click', () => setLimit(baseLimit() + STEP));
-  $('limitMinus').addEventListener('click', () => setLimit(Math.max(STEP, baseLimit() - STEP)));
-  $('limitClear').addEventListener('click', () => setLimit(0));
+  $('prodEdit').addEventListener('click', () => { limitOpen = limitOpen === 'productive-card' ? null : 'productive-card'; renderProd(); resize(); });
   $('prod').querySelector('.prod-main').addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
   $('prod').querySelector('.prod-main').style.cursor = 'pointer';
   $('prodToggle').addEventListener('click', () => { if (prod) safely(notch.productive.command(prod.running ? 'stop' : 'resume')); });
@@ -218,25 +333,68 @@
   // MARK: Closed island: the running task counts up (the host draws the time from startedAt)
 
   let last = '';
+  let alertToken = '';
+  let alertShown = false;
+
+  function limitAlert(task, left) {
+    if (!island) return;
+    const token = task && task.limit ? task.id + '|' + task.limit : '';
+    if (!task || !task.limit || left > 0) {
+      if (alertShown) { alertShown = false; safely(island.end('limit')); }
+      if (left > 0) alertToken = '';
+      return;
+    }
+    // Once per task and limit; "+15 min" makes a new limit, which can run out again.
+    if (alertToken === token) return;
+    alertToken = token;
+    alertShown = true;
+    safely(island.update({
+      id: 'limit', level: 'attention', title: 'Time is up: ' + task.title.replace(/\s+/g, ' '),
+      subtitle: 'Over the limit of ' + minutesText(task.limit), icon: 'exclamationmark.circle.fill', tint: '#F0584D',
+      // The overtime keeps counting on the alert: it takes the notch while it waits.
+      startedAt: Date.now() + Math.min(0, left) * 1000,
+      actions: [{ id: 'pause', title: 'Pause', icon: 'pause.fill' }, { id: 'extend', title: '+15 min', icon: 'plus' }]
+    }));
+  }
+
   function publish() {
     if (!island) return;
     const task = T.running();
     if (!task) {
-      if (last) { last = ''; safely(island.end()); }
+      if (last) { last = ''; alertShown = false; alertToken = ''; safely(island.end()); }
       return;
     }
+    const used = T.elapsed(task) / 1000;
+    const left = leftOf(used, task.limit);
     const status = {
       title: task.title.replace(/\s+/g, ' '),
       icon: 'checklist',
       startedAt: task.startedAt - task.spent,
-      tint: '#ED795B',
+      tint: '#5B9DFF',
       actions: [
         { id: 'pause', title: 'Pause', icon: 'pause.fill' },
         { id: 'done', title: 'Done', icon: 'checkmark' }
       ]
     };
-    const json = JSON.stringify(status);
-    if (json !== last) { last = json; safely(island.update(status)); }
+    if (task.limit) {
+      // The notch counts down to the limit (orange near it), then up past it (red); the progress shows how much is used.
+      status.progress = Math.min(1, Math.max(0, used / (task.limit * 60)));
+      if (left > 0) {
+        delete status.startedAt;
+        status.endsAt = Date.now() + left * 1000;
+        status.playing = true;
+        status.subtitle = 'Left ' + minutesText(Math.ceil(left / 60)) + ' · limit ' + minutesText(task.limit);
+        status.tint = left <= WARN_MINUTES * 60 ? '#F5B63D' : '#5B9DFF';
+      } else {
+        status.startedAt = Date.now() + left * 1000;
+        status.subtitle = 'Over the limit of ' + minutesText(task.limit);
+        status.tint = '#F0584D';
+      }
+    }
+    limitAlert(task, left == null ? 1 : left);
+    // The countdown is drawn by the island from endsAt; only what changes between calls is compared.
+    const compare = JSON.stringify(Object.assign({}, status, { endsAt: status.endsAt ? Math.round(status.endsAt / 5000) : undefined, startedAt: status.startedAt && task.limit ? Math.round(status.startedAt / 5000) : status.startedAt }));
+    if (compare !== last) { last = compare; safely(island.update(status)); }
   }
 
   if (island) {
@@ -245,6 +403,7 @@
       if (!task) return;
       if (event.id === 'pause') T.pause(task.id);
       if (event.id === 'done') T.toggleDone(task.id);
+      if (event.id === 'extend') T.setLimit(task.id, Math.max(task.limit || 0, Math.ceil(T.elapsed(task) / 60000)) + STEP);
     });
   }
 
@@ -259,8 +418,9 @@
 
   T.on(() => { render(); publish(); });
   const interval = setInterval(() => { renderCurrent(); renderProd(); }, 1000);
+  const publishing = setInterval(publish, 10000);
   T.load();
   render();
   resize();
-  window.addEventListener('pagehide', () => { clearInterval(interval); if (island) safely(island.end()); });
+  window.addEventListener('pagehide', () => { clearInterval(interval); clearInterval(publishing); if (island) safely(island.end()); });
 })();

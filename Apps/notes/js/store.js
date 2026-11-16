@@ -19,6 +19,8 @@
       doneAt: Number.isFinite(t.doneAt) ? t.doneAt : null,
       spent: Number.isFinite(t.spent) && t.spent > 0 ? t.spent : 0,
       startedAt: Number.isFinite(t.startedAt) ? t.startedAt : null,
+      // A time limit in minutes (the warning and the alert come from it); null: none.
+      limit: Number.isFinite(t.limit) && t.limit > 0 ? Math.min(t.limit, 1440) : null,
       created: Number.isFinite(t.created) ? t.created : now()
     }));
     return { version: 1, tasks, imported: !!raw.imported };
@@ -128,6 +130,13 @@
       const t = id ? find(id) : running();
       if (!t || !t.startedAt) return;
       stopTimer(t);
+      change();
+    },
+    /// Minutes, or null / 0 to remove the limit.
+    setLimit(id, minutes) {
+      const t = find(id);
+      if (!t) return;
+      t.limit = minutes > 0 ? Math.min(Math.round(minutes), 1440) : null;
       change();
     },
     toggleDone(id) {

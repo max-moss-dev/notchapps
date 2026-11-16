@@ -1,15 +1,13 @@
 main { padding-top: 6px; }
 
+.current-main { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; }
 .current {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 12px;
   padding: 10px 10px 10px 14px;
   margin-bottom: 10px;
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(237, 121, 91, 0.22), rgba(237, 121, 91, 0.08));
-  box-shadow: inset 0 0 0 1px rgba(237, 121, 91, 0.25);
+  background: linear-gradient(135deg, rgba(91, 157, 255, 0.22), rgba(91, 157, 255, 0.07));
+  box-shadow: inset 0 0 0 1px rgba(91, 157, 255, 0.26);
+  transition: background 0.4s, box-shadow 0.4s;
 }
 .current-text { min-width: 0; }
 .current-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
@@ -60,7 +58,7 @@ main { padding-top: 6px; }
 .meta button { width: 26px; height: 26px; padding: 0; background: transparent; color: var(--fg-2); opacity: 0; }
 .task:hover .meta button { opacity: 1; }
 .meta button:hover { background: var(--fill-hover); color: var(--fg); }
-.meta .play:hover { color: var(--accent); }
+.meta .play:hover { color: var(--task); }
 
 .empty { color: var(--fg-3); text-align: center; margin: 14px 0 12px; font-size: 12px; }
 
@@ -78,8 +76,6 @@ main { padding-top: 6px; }
   background: linear-gradient(135deg, rgba(123, 108, 246, 0.24), rgba(123, 108, 246, 0.08));
   box-shadow: inset 0 0 0 1px rgba(123, 108, 246, 0.28);
 }
-.prod.warn { background: linear-gradient(135deg, rgba(232, 149, 47, 0.26), rgba(232, 149, 47, 0.08)); box-shadow: inset 0 0 0 1px rgba(232, 149, 47, 0.32); }
-.prod.over { background: linear-gradient(135deg, rgba(227, 77, 67, 0.28), rgba(227, 77, 67, 0.08)); box-shadow: inset 0 0 0 1px rgba(227, 77, 67, 0.34); }
 .prod-main { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; }
 .prod-icon { width: 30px; height: 30px; border-radius: 8px; object-fit: cover; background: var(--fill); }
 .prod-text { min-width: 0; }
@@ -88,8 +84,6 @@ main { padding-top: 6px; }
 button.small { width: 24px; height: 24px; }
 .prod-bar { height: 3px; border-radius: 2px; background: var(--fill); margin-top: 8px; overflow: hidden; }
 .prod-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #7b6cf6; transition: width 0.6s var(--ease), background 0.3s; }
-.prod.warn .prod-bar i { background: #e8952f; }
-.prod.over .prod-bar i { background: #e34d43; }
 
 /* A stopped Productive timer in the list: Productive's icon in place of the check, its name as a tag. */
 .row-icon { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; background: var(--fill); }
@@ -99,3 +93,45 @@ button.small { width: 24px; height: 24px; }
 .task.from-productive .sub { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--fg-3); font-size: 11px; }
 .task.from-productive .tag { margin: 0; }
 .task.from-productive { align-items: center; }
+
+.current.warn { background: linear-gradient(135deg, rgba(245, 182, 61, 0.3), rgba(245, 182, 61, 0.09)); box-shadow: inset 0 0 0 1px rgba(245, 182, 61, 0.42); }
+.current.over { background: linear-gradient(135deg, rgba(240, 88, 77, 0.32), rgba(240, 88, 77, 0.1)); box-shadow: inset 0 0 0 1px rgba(240, 88, 77, 0.42); }
+.current .prod-bar i { background: var(--task); }
+.current.warn .prod-bar i { background: var(--warn); }
+.current.over .prod-bar i { background: var(--over); }
+.current button.primary { background: var(--task); }
+.current.warn button.primary { background: var(--warn); color: #231a05; }
+.current.over button.primary { background: var(--over); }
+.current.warn .current-time { color: #ffd479; }
+.current.over .current-time { color: #ff9b93; }
+.prod.warn { background: linear-gradient(135deg, rgba(245, 182, 61, 0.3), rgba(245, 182, 61, 0.09)); box-shadow: inset 0 0 0 1px rgba(245, 182, 61, 0.42); }
+.prod.over { background: linear-gradient(135deg, rgba(240, 88, 77, 0.32), rgba(240, 88, 77, 0.1)); box-shadow: inset 0 0 0 1px rgba(240, 88, 77, 0.42); }
+.prod.warn .prod-bar i { background: var(--warn); }
+.prod.over .prod-bar i { background: var(--over); }
+.prod.warn .current-time { color: #ffd479; }
+.prod.over .current-time { color: #ff9b93; }
+
+/* The limit of a task in the list: a chip when set, a clock on hover when not, and an editor under the row. */
+.meta .limit { width: auto; padding: 0 6px; gap: 4px; font-size: 11px; color: var(--fg-3); opacity: 0; }
+.meta .limit.set { opacity: 1; color: var(--fg-2); }
+.task:hover .meta .limit { opacity: 1; }
+.meta .limit svg { width: 12px; height: 12px; }
+.limit-editor { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0 2px; }
+.limit-editor .preset { height: 30px; padding: 0 12px; font-size: 12.5px; font-weight: 600; color: var(--fg-2); background: var(--fill); }
+.limit-editor .preset:hover { color: var(--fg); }
+.limit-editor .preset.on { background: var(--task); color: #fff; }
+.limit-editor .custom { width: 96px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; text-align: center; }
+.limit-editor .custom.on { background: var(--task); color: #fff; }
+.limit-editor .custom.on::placeholder { color: rgba(255,255,255,0.7); }
+.limit-editor .clear { height: 30px; padding: 0 10px; font-size: 12px; color: var(--fg-3); }
+.limit-row { list-style: none; margin: 0 0 4px; padding: 2px 8px 8px 38px; }
+.current .limit-editor, .prod .limit-editor { margin-top: 8px; }
+
+/* A limit that just changed: the readout lights up for a moment so the change is seen at once. */
+.readout-flash { animation: readout-flash 0.9s var(--ease); }
+@keyframes readout-flash {
+  0% { color: #fff; background: rgba(91, 157, 255, 0.55); transform: scale(1.04); }
+  100% { background: transparent; transform: none; }
+}
+.limit-readout { display: inline-block; padding: 2px 8px; margin-left: -8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--fg-2); }
+.limit-readout.on { color: var(--fg); }

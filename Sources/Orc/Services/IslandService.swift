@@ -275,6 +275,9 @@ final class IslandService: ObservableObject {
     enum Phase: Equatable { case idle, compact, hud, preview, banner, open }
 
     /// Newest first.
+    /// Every change of the activity list, for things that watch it (the task timer coordinator).
+    var activitiesPublisher: Published<[Activity]>.Publisher { $activities }
+
     @Published private(set) var activities: [Activity] = [] {
         didSet { keepAwake(activities.isEmpty == false) }
     }
@@ -380,8 +383,6 @@ final class IslandService: ObservableObject {
     /// The running process in the closed island: the opened app's, else the one holding it, else the newest (ambient
     /// ones only when nothing else runs).
     private var miniActivity: Activity? {
-        // The user's choice in the Notch manager holds the closed island while that process runs.
-        if let pick = AppStore.shared.settings.islandNotchPick, let chosen = live.first(where: { $0.id == pick }) { return chosen }
         let follows = AppStore.shared.settings.islandMiniFollowsOpened ?? true
         let held = (follows ? focusAppID.flatMap { activity(for: $0) } : nil)
             ?? live.first { $0.id == miniID } ?? live.first { $0.content.level != .ambient } ?? live.first
@@ -395,15 +396,6 @@ final class IslandService: ObservableObject {
               let playing = live.first(where: { $0.content.playing == true && $0.content.level != .ambient }) else { return held }
         return playing
     }
-
-    /// Whether this process is the one the user chose for the closed island.
-    func isNotchPick(_ activity: Activity) -> Bool { AppStore.shared.settings.islandNotchPick == activity.id }
-
-    /// What the closed island shows now, for the Notch manager's "Auto" state.
-    var notchActivityID: String? { miniActivity?.id }
-
-    /// Every running process the user may choose between for the closed island, in overview order.
-    var notchChoices: [Activity] { overviewActivities.filter { !$0.waits } }
 
     /// What the closed island shows: something waiting for the user first, then the process holding it.
     var compactActivity: Activity? { waiting.first ?? miniActivity }

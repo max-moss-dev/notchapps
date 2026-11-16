@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IntegrationRunner.shared.start(store: .shared)
             DayTracker.shared.start()
             RivalNotchApps.shared.start()
+            TaskTimerCoordinator.shared.start()
             SystemHUD.shared.start()
             SystemNotifications.shared.start()
             MenuBarOverflow.shared.start()
@@ -71,7 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             for url in urls {
                 // notchapps://settings opens the settings popup (a link from the site or a script).
-                if url.host == "settings" { IslandSettingsPopup.shared.show() } else { OAuthSignIn.shared.handle(url: url) }
+                // notchapps://settings or notchapps://settings/integrations (apps, about, notch) opens the settings popup.
+                if url.host == "settings" {
+                    IslandSettingsPopup.shared.show(tab: IslandSettingsTab(rawValue: url.lastPathComponent) ?? (url.lastPathComponent == "about" ? .updates : nil))
+                } else { OAuthSignIn.shared.handle(url: url) }
             }
         }
     }

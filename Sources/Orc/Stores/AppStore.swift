@@ -187,10 +187,9 @@ final class AppStore: ObservableObject {
         if updated != settings { settings = updated }
     }
 
-    /// Chooses what the closed island shows (nil: the island decides).
-    func setIslandNotchPick(_ id: String?) {
+    func setIslandSeveralTimers(_ several: Bool) {
         var updated = settings
-        updated.islandNotchPick = id
+        updated.islandSeveralTimers = several ? true : nil
         if updated != settings { settings = updated }
     }
 

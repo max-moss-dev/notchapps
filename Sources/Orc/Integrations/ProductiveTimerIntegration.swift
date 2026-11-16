@@ -22,7 +22,7 @@ enum ProductiveLimits {
     /// Minutes before the limit that the row turns orange.
     static var warnMinutes: Double {
         let value = UserDefaults.standard.object(forKey: warnKey) as? Double
-        return value ?? 5
+        return value ?? 15
     }
 }
 
@@ -42,6 +42,7 @@ final class ProductiveTimerIntegration: StatusIntegration {
     let category = IntegrationCategory.tasks
     let auth = IntegrationAuth.permission
     var isAuthorized: Bool { true }
+    var tracksTime: Bool { true }
 
     /// Tabs that have a timer, and the timer each one flew in with last (only a new timer flies).
     private var tabs: [Int: BrowserTabMedia] = [:]
@@ -149,8 +150,10 @@ final class ProductiveTimerIntegration: StatusIntegration {
         guard !alerted.contains(token) else { return }
         alerted.insert(token)
         var alert = IslandContent(icon: "exclamationmark.circle.fill", title: "Time is up: \(media.title)",
-                                  subtitle: "Over the limit of \(Self.duration(minutes: limit))", tint: "#E34D43")
+                                  subtitle: "Over the limit of \(Self.duration(minutes: limit))", tint: "#F0584D")
         alert.level = .attention
+        // The overtime keeps counting on the alert, since it takes the notch while it waits.
+        alert.startedAt = Date(timeIntervalSinceNow: left)
         alert.actions = [.init(id: "stop", title: "Stop timer", icon: "stop.fill"), .init(id: "extend", title: "+15 min", icon: "plus")]
         island.update(appID: sourceID, key: alertKey, content: alert)
     }
@@ -246,7 +249,7 @@ final class ProductiveTimerIntegration: StatusIntegration {
         limit * 60 - usedSeconds(media, now: now)
     }
 
-    nonisolated static func content(_ media: BrowserTabMedia, limit: Double? = nil, warn: Double = 5, now: Date = Date(),
+    nonisolated static func content(_ media: BrowserTabMedia, limit: Double? = nil, warn: Double = 15, now: Date = Date(),
                                     browserIcon: String? = nil) -> IslandContent {
         var parts = [media.artist.isEmpty ? "Productive" : "Productive \(media.artist)"]
         if let today = media.todayMinutes, today > 0 { parts.append("\(duration(minutes: today)) logged today") }
@@ -268,11 +271,11 @@ final class ProductiveTimerIntegration: StatusIntegration {
                     content.endsAt = now.addingTimeInterval(left)
                     content.playing = true
                     content.subtitle = "Time left \(UIClock.short(left)) · limit \(duration(minutes: limit))"
-                    content.tint = left <= warn * 60 ? "#E8952F" : "#7B6CF6"
+                    content.tint = left <= warn * 60 ? "#F5B63D" : "#7B6CF6"
                 } else {
                     content.startedAt = now.addingTimeInterval(left)
                     content.subtitle = "Over by \(UIClock.short(-left)) · limit \(duration(minutes: limit))"
-                    content.tint = "#E34D43"
+                    content.tint = "#F0584D"
                 }
             }
         } else {

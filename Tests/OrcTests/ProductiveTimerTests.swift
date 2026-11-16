@@ -95,13 +95,13 @@ import Testing
         // 56 min: inside the warning.
         media = timer(worked: 46, runStartedAt: (1_800_000_000 - 600) * 1000)
         content = ProductiveTimerIntegration.content(media, limit: 60, warn: 5, now: now)
-        #expect(content.tint == "#E8952F")
+        #expect(content.tint == "#F5B63D")
         // 65 min: over by 5.
         media = timer(worked: 55, runStartedAt: (1_800_000_000 - 600) * 1000)
         content = ProductiveTimerIntegration.content(media, limit: 60, warn: 5, now: now)
         #expect(content.endsAt == nil)
         #expect(content.subtitle == "Over by 5:00 · limit 1h")
-        #expect(content.tint == "#E34D43")
+        #expect(content.tint == "#F0584D")
         #expect(content.startedAt == now.addingTimeInterval(-300))
     }
 
@@ -131,5 +131,29 @@ import Testing
         #expect(ProductiveTimerIntegration.content(media).image == ProductiveTimerIntegration.productiveIcon)
         media.artwork = "https://assets.productive.io/other.png"
         #expect(ProductiveTimerIntegration.content(media).image == "https://assets.productive.io/other.png")
+    }
+}
+
+@Suite struct TaskTimerCoordinatorTests {
+    private func activity(_ actions: [String], started: Bool = true) -> IslandService.Activity {
+        var content = IslandContent(icon: "x", title: "Task")
+        if started { content.startedAt = Date() }
+        content.actions = actions.map { .init(id: $0, title: $0) }
+        return IslandService.Activity(appID: UUID(), key: "main", content: content, updatedAt: Date())
+    }
+
+    @Test func aTimerIsEndedWithItsStopOrPauseButton() {
+        #expect(TaskTimerCoordinator.stopAction(for: activity(["pause", "done"]))?.id == "pause")
+        #expect(TaskTimerCoordinator.stopAction(for: activity(["stop", "open"]))?.id == "stop")
+        #expect(TaskTimerCoordinator.stopAction(for: activity(["open"])) == nil)
+    }
+
+    @MainActor @Test func productiveIsATaskTimerIntegration() {
+        #expect(IntegrationRegistry.shared.integration("productive-timer")?.tracksTime == true)
+        #expect(IntegrationRegistry.shared.integration("spotify")?.tracksTime == false)
+    }
+
+    @Test func severalAtOnceIsOffByDefault() {
+        #expect(AppSettings.defaults.islandSeveralTimers == nil)
     }
 }

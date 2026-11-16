@@ -29,12 +29,14 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @ObservedObject var store: AppStore
     var section: SettingsSection
+    /// Inside the settings popup: no title (the tab says it), no own background.
+    var embedded = false
     @ObservedObject private var updater = AppUpdater.shared
 
     var body: some View {
-        ScrollView {
+        ScrollView(showsIndicators: !embedded) {
             VStack(alignment: .leading, spacing: 22) {
-                Text(section.title).font(.system(size: 22, weight: .semibold, design: .rounded))
+                if !embedded { Text(section.title).font(.system(size: 22, weight: .semibold, design: .rounded)) }
                 switch section {
                 case .integrations: IntegrationsSettingsView(store: store)
                 case .island: islandSection
@@ -42,11 +44,12 @@ struct SettingsView: View {
                 case .updates: updatesSection
                 }
             }
-            .padding(.horizontal, 28).padding(.vertical, 28)
+            .padding(.horizontal, embedded ? 22 : 28).padding(.vertical, embedded ? 6 : 28)
+            .padding(.bottom, embedded ? 12 : 0)
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(WorkspaceChrome.contentColor)
+        .background(embedded ? Color.clear : WorkspaceChrome.contentColor)
     }
 
     // MARK: Building blocks

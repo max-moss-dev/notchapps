@@ -12,6 +12,9 @@ struct IslandSettingsView: View {
     @ObservedObject private var rivals = RivalNotchApps.shared
     @State private var claudeConnected = ClaudeCodeHooks.isConnected()
     @State private var axTrusted = AXIsProcessTrusted()
+    /// The rarely changed rows (what announces, system overlays, notices, timings) stay folded until asked for.
+    @ObservedObject private var navigation = IslandSettingsNavigation.shared
+    private var showMore: Bool { navigation.showMore }
 
     var body: some View {
         let apps = service.islandCapableApps(in: store)
@@ -32,26 +35,6 @@ struct IslandSettingsView: View {
                     }
                 }
             }
-            row("Notch shows") {
-                chips {
-                    let pick = store.settings.islandNotchPick
-                    let choices = service.notchChoices
-                    IslandChip(title: "Auto", icon: "wand.and.stars", on: pick == nil || !choices.contains { $0.id == pick }) {
-                        withAnimation(OrcMotion.snappy) { store.setIslandNotchPick(nil) }
-                    }
-                    .help("The notch picks: the last thing you opened, else the newest")
-                    ForEach(choices, id: \.id) { activity in
-                        IslandChip(title: activity.content.title.isEmpty ? (store.miniApp(with: activity.appID)?.name ?? "Process") : String(activity.content.title.prefix(22)),
-                                   icon: activity.content.icon ?? "circle.fill", on: pick == activity.id) {
-                            withAnimation(OrcMotion.snappy) { store.setIslandNotchPick(activity.id) }
-                        }
-                        .help("Keep this in the closed notch while it runs")
-                    }
-                    if choices.isEmpty {
-                        Text("Nothing running").font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4))
-                    }
-                }
-            }
             row("Apps") {
                 if apps.isEmpty {
                     Text("No app has an island yet").font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
@@ -67,6 +50,49 @@ struct IslandSettingsView: View {
                     }
                 }
             }
+            row("Opens on") {
+                chips {
+                    ForEach(IslandOpenMode.allCases) { mode in
+                        IslandChip(title: mode.title, on: service.openMode(in: store) == mode) {
+                            withAnimation(OrcMotion.snappy) { store.setIslandOpenMode(mode) }
+                        }
+                        .help(mode.help)
+                    }
+                }
+            }
+            row("Timers") {
+                chips {
+                    let several = store.settings.islandSeveralTimers ?? false
+                    IslandChip(title: "One at a time", icon: "1.circle", on: !several) { withAnimation(OrcMotion.snappy) { store.setIslandSeveralTimers(false) } }
+                        .help("Starting a task timer (Tasks, Productive, ...) stops the one that ran")
+                    IslandChip(title: "Several at once", icon: "square.stack", on: several) { withAnimation(OrcMotion.snappy) { store.setIslandSeveralTimers(true) } }
+                        .help("Task timers run side by side")
+                }
+            }
+            row("Day tracker") {
+                chips {
+                    IslandChip(title: tracker.isOn ? "On" : "Off", icon: tracker.isOn ? "clock.fill" : "clock", on: tracker.isOn, check: true) {
+                        withAnimation(OrcMotion.snappy) { tracker.setOn(!tracker.isOn) }
+                    }
+                    .help(tracker.isOn ? "Tracks your day: task timers in the island, Untitled when none runs. Click to stop"
+                                       : "Click to track your day: time on task timers, and Untitled time between them")
+                    IslandChip(title: "Time log", icon: "list.bullet.rectangle", on: false) { tracker.showLog() }
+                        .help("Every tracked stretch per day, with how much was Untitled and when")
+                }
+            }
+            Button {
+                withAnimation(OrcMotion.snappy) { navigation.showMore.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(showMore ? "Fewer settings" : "More settings")
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showMore ? 180 : 0))
+                }
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            if showMore {
             if !apps.isEmpty {
                 row("Announces") {
                     chips {
@@ -81,15 +107,42 @@ struct IslandSettingsView: View {
                     }
                 }
             }
-            row("Day tracker") {
+            row("Notch") {
                 chips {
-                    IslandChip(title: tracker.isOn ? "On" : "Off", icon: tracker.isOn ? "clock.fill" : "clock", on: tracker.isOn, check: true) {
-                        withAnimation(OrcMotion.snappy) { tracker.setOn(!tracker.isOn) }
+                    let follows = store.settings.islandMiniFollowsOpened ?? true
+                    IslandChip(title: "Last opened", on: follows) { withAnimation(OrcMotion.snappy) { store.setIslandMiniFollowsOpened(true) } }
+                        .help("The process you opened last in the island shows in the closed island")
+                    IslandChip(title: "Keeps first", on: !follows) { withAnimation(OrcMotion.snappy) { store.setIslandMiniFollowsOpened(false) } }
+                        .help("The closed island keeps the process it shows until that one stops")
+                }
+            }
+            row("Paused") {
+                chips {
+                    let keep = store.settings.islandKeepPausedMedia ?? true
+                    IslandChip(title: "Leaves", on: !keep) { withAnimation(OrcMotion.snappy) { store.setIslandKeepPausedMedia(false) } }
+                        .help("A paused process (music, a timer) leaves the island until it runs again")
+                    IslandChip(title: "Stays", on: keep) { withAnimation(OrcMotion.snappy) { store.setIslandKeepPausedMedia(true) } }
+                        .help("Paused processes stay in the island")
+                }
+            }
+            row("Announce") {
+                chips {
+                    ForEach([0.0, 2, 3, 5], id: \.self) { seconds in
+                        IslandChip(title: seconds == 0 ? "Off" : "\(Int(seconds)) s", on: service.announceSeconds(in: store) == seconds) {
+                            withAnimation(OrcMotion.snappy) { store.setIslandAnnounceSeconds(seconds) }
+                        }
+                        .help(seconds == 0 ? "New processes join the list without being shown larger" : "How long a new process is shown larger before it settles")
                     }
-                    .help(tracker.isOn ? "Tracks your day: task timers in the island, Untitled when none runs. Click to stop"
-                                       : "Click to track your day: time on task timers, and Untitled time between them")
-                    IslandChip(title: "Time log", icon: "list.bullet.rectangle", on: false) { tracker.showLog() }
-                        .help("Every tracked stretch per day, with how much was Untitled and when")
+                }
+            }
+            row("Closes") {
+                chips {
+                    ForEach([0.0, 0.4, 0.8, 1.5], id: \.self) { seconds in
+                        IslandChip(title: seconds == 0 ? "At once" : "After \(seconds.formatted()) s", on: IslandService.closeDelay(in: store) == seconds) {
+                            withAnimation(OrcMotion.snappy) { store.setIslandCloseDelay(seconds) }
+                        }
+                        .help("How long the island stays after the pointer leaves it")
+                    }
                 }
             }
             row("System") {
@@ -151,72 +204,6 @@ struct IslandSettingsView: View {
                     }
                 }
             }
-            row("Opens on") {
-                chips {
-                    ForEach(IslandOpenMode.allCases) { mode in
-                        IslandChip(title: mode.title, on: service.openMode(in: store) == mode) {
-                            withAnimation(OrcMotion.snappy) { store.setIslandOpenMode(mode) }
-                        }
-                        .help(mode.help)
-                    }
-                }
-            }
-            row("Announce") {
-                chips {
-                    ForEach([0.0, 2, 3, 5], id: \.self) { seconds in
-                        IslandChip(title: seconds == 0 ? "Off" : "\(Int(seconds)) s", on: service.announceSeconds(in: store) == seconds) {
-                            withAnimation(OrcMotion.snappy) { store.setIslandAnnounceSeconds(seconds) }
-                        }
-                        .help(seconds == 0 ? "New processes join the list without being shown larger" : "How long a new process is shown larger before it settles")
-                    }
-                }
-            }
-            row("Closes") {
-                chips {
-                    ForEach([0.0, 0.4, 0.8, 1.5], id: \.self) { seconds in
-                        IslandChip(title: seconds == 0 ? "At once" : "After \(seconds.formatted()) s", on: IslandService.closeDelay(in: store) == seconds) {
-                            withAnimation(OrcMotion.snappy) { store.setIslandCloseDelay(seconds) }
-                        }
-                        .help("How long the island stays after the pointer leaves it")
-                    }
-                }
-            }
-            row("Paused") {
-                chips {
-                    let keep = store.settings.islandKeepPausedMedia ?? true
-                    IslandChip(title: "Leaves", on: !keep) { withAnimation(OrcMotion.snappy) { store.setIslandKeepPausedMedia(false) } }
-                        .help("A paused process (music, a timer) leaves the island until it runs again")
-                    IslandChip(title: "Stays", on: keep) { withAnimation(OrcMotion.snappy) { store.setIslandKeepPausedMedia(true) } }
-                        .help("Paused processes stay in the island")
-                }
-            }
-            row("Notch") {
-                chips {
-                    let follows = store.settings.islandMiniFollowsOpened ?? true
-                    IslandChip(title: "Last opened", on: follows) { withAnimation(OrcMotion.snappy) { store.setIslandMiniFollowsOpened(true) } }
-                        .help("The process you opened last in the island shows in the closed island")
-                    IslandChip(title: "Keeps first", on: !follows) { withAnimation(OrcMotion.snappy) { store.setIslandMiniFollowsOpened(false) } }
-                        .help("The closed island keeps the process it shows until that one stops")
-                }
-            }
-            if !roomy {
-                HStack {
-                    Spacer()
-                    Button {
-                        withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
-                        OrcSettings.open(.island)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("All island settings")
-                            Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
-                        }
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .focusable(false)
-                }
             }
         }
         .padding(.horizontal, roomy ? 22 : 18)

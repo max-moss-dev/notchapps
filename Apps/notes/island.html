@@ -20,25 +20,30 @@
       <button class="round" id="prodToggle"></button>
     </div>
     <div class="prod-limit" id="prodLimit">
-      <span class="caption" id="prodLimitText">Limit</span>
-      <div class="prod-limit-controls">
-        <button class="round ghost small" id="limitMinus" title="15 minutes less"></button>
-        <button class="round ghost small" id="limitPlus" title="15 minutes more"></button>
-        <button class="ghost link" id="limitClear" title="Use the estimate from Productive">Clear</button>
-      </div>
+      <span class="limit-readout" id="prodLimitText">Limit</span>
+      <button class="ghost link" id="prodEdit">Set limit</button>
     </div>
+    <div id="prodEditor"></div>
     <div class="prod-bar" id="prodBar" hidden><i id="prodBarFill"></i></div>
   </section>
   <section class="current" id="current" hidden>
-    <div class="current-text">
-      <span class="caption">Working on</span>
-      <div class="current-title" id="currentTitle"></div>
+    <div class="current-main">
+      <div class="current-text">
+        <span class="caption">Working on</span>
+        <div class="current-title" id="currentTitle"></div>
+      </div>
+      <div class="current-time num" id="currentTime">0:00</div>
+      <div class="current-actions">
+        <button class="round" id="pause" title="Pause"></button>
+        <button class="round primary" id="finish" title="Done"></button>
+      </div>
     </div>
-    <div class="current-time num" id="currentTime">0:00</div>
-    <div class="current-actions">
-      <button class="round" id="pause" title="Pause"></button>
-      <button class="round primary" id="finish" title="Done"></button>
+    <div class="prod-limit" id="curLimit">
+      <span class="limit-readout" id="curLimitText">No limit</span>
+      <button class="ghost link" id="curEdit">Set limit</button>
     </div>
+    <div id="curEditor"></div>
+    <div class="prod-bar" id="curBar" hidden><i id="curBarFill"></i></div>
   </section>
   <ul class="tasks" id="tasks"></ul>
   <p class="empty" id="empty" hidden>Nothing to do. Add a task below.</p>
