@@ -68,9 +68,25 @@
   const PRESETS = [15, 30, 60, 120, 180];
 
   /// The limit picker: big presets, a box for any other duration ("1h 30m", "90"), and Clear. `set(minutes)` saves (0 clears).
-  function limitEditor(current, set) {
+  function limitEditor(current, set, counting) {
     const box = document.createElement('div');
     box.className = 'limit-editor';
+    // Productive timer: what the clock and the limit count, the time on the whole task or only this run.
+    if (counting) {
+      const row = document.createElement('div');
+      row.className = 'counting';
+      const label = document.createElement('span');
+      label.textContent = 'Count';
+      row.append(label);
+      [[false, 'Total time'], [true, 'This session']].forEach(([value, text]) => {
+        const b = document.createElement('button');
+        b.className = 'preset' + (!!prod.sessionOnly === value ? ' on' : '');
+        b.textContent = text;
+        b.addEventListener('click', () => setSessionOnly(value));
+        row.append(b);
+      });
+      box.append(row);
+    }
     const preset = (m) => {
       const b = document.createElement('button');
       b.className = 'preset' + (m === current ? ' on' : '');
@@ -193,7 +209,7 @@
     list.innerHTML = '';
     if (prod && prod.title && !prod.running) {
       list.appendChild(prodRow());
-      if (limitOpen === 'productive' && prod.taskId) list.appendChild(editorRow(limitEditor(prod.limitMinutes || 0, setProdLimit)));
+      if (limitOpen === 'productive' && prod.taskId) list.appendChild(editorRow(limitEditor(prod.limitMinutes || 0, setProdLimit, true)));
     }
     const put = task => {
       list.appendChild(row(task));
@@ -254,11 +270,11 @@
     flashOnChange('prod', prod.taskId + '|' + limit, readout);
     $('prodBrowser').hidden = !prod.browserIcon;
     if (prod.browserIcon && $('prodBrowserIcon').dataset.src !== prod.browserIcon) { $('prodBrowserIcon').dataset.src = prod.browserIcon; $('prodBrowserIcon').src = prod.browserIcon; }
-    $('prodSession').textContent = prod.sessionOnly ? 'Session only' : 'Total time';
+    $('prodSession').textContent = prod.sessionOnly ? 'Counts: session' : 'Counts: total';
     $('prodSession').classList.toggle('on', !!prod.sessionOnly);
     $('prodEdit').hidden = !canLimit;
     $('prodEdit').textContent = limitOpen === 'productive-card' ? 'Done' : (limit ? 'Change' : 'Set limit');
-    fillEditor($('prodEditor'), prod.taskId + '|' + limit, limitOpen === 'productive-card' && canLimit, () => limitEditor(limit, setProdLimit));
+    fillEditor($('prodEditor'), prod.taskId + '|' + limit + '|' + !!prod.sessionOnly, limitOpen === 'productive-card' && canLimit, () => limitEditor(limit, setProdLimit, true));
     $('prodBar').hidden = !limit;
     $('prodBarFill').style.width = limit ? Math.min(100, Math.max(0, used / (limit * 60) * 100)) + '%' : '0';
   }
@@ -381,12 +397,14 @@
     safely(notch.productive.setLimit(prod.taskId, minutes || 0).then(() => notch.productive.get()).then(takeProd));
   }
   $('prodBrowser').addEventListener('click', () => safely(notch.productive.command('open')));
-  $('prodSession').addEventListener('click', () => {
+  function setSessionOnly(on) {
     if (!prod || !prod.taskId) return;
-    prod.sessionOnly = !prod.sessionOnly;
+    prod.sessionOnly = !!on;
     renderProd();
+    render();
     safely(notch.productive.command('sessionOnly', prod.taskId, prod.sessionOnly).then(() => notch.productive.get()).then(takeProd));
-  });
+  }
+  $('prodSession').addEventListener('click', () => setSessionOnly(!(prod && prod.sessionOnly)));
   $('prodEdit').addEventListener('click', () => { limitOpen = limitOpen === 'productive-card' ? null : 'productive-card'; renderProd(); resize(); });
   $('prod').querySelector('.prod-main').addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
   $('prod').querySelector('.prod-main').style.cursor = 'pointer';
