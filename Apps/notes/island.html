@@ -17,12 +17,16 @@
         <div class="current-title" id="prodTitle"></div>
       </div>
       <div class="current-time num" id="prodTime">0:00</div>
+      <button class="round browser" id="prodBrowser" title="Open the task's tab in the browser"><img id="prodBrowserIcon" alt=""></button>
       <button class="round" id="prodToggle"></button>
       <button class="round primary" id="prodDone" title="Done: stops the timer and removes it from here"></button>
     </div>
     <div class="prod-limit" id="prodLimit">
       <span class="limit-readout" id="prodLimitText">Limit</span>
-      <button class="ghost link" id="prodEdit">Set limit</button>
+      <span class="prod-limit-controls">
+        <button class="ghost link" id="prodSession" title="Count only this run, not the time already logged on the task">Total time</button>
+        <button class="ghost link" id="prodEdit">Set limit</button>
+      </span>
     </div>
     <div id="prodEditor"></div>
     <div class="prod-bar" id="prodBar" hidden><i id="prodBarFill"></i></div>

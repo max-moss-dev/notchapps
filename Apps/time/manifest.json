@@ -1,7 +1,7 @@
 {
   "details" : "Logs your time: the task that runs, or No task when none does. Today's log, day by day.",
   "entry" : "island.html",
-  "icon" : "clock",
+  "icon" : "clock.arrow.circlepath",
   "id" : "time",
   "kind" : "runtimeWeb",
   "name" : "Time",

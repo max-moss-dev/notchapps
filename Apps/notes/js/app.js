@@ -252,6 +252,10 @@
       : 'No time limit';
     readout.classList.toggle('on', !!limit);
     flashOnChange('prod', prod.taskId + '|' + limit, readout);
+    $('prodBrowser').hidden = !prod.browserIcon;
+    if (prod.browserIcon && $('prodBrowserIcon').dataset.src !== prod.browserIcon) { $('prodBrowserIcon').dataset.src = prod.browserIcon; $('prodBrowserIcon').src = prod.browserIcon; }
+    $('prodSession').textContent = prod.sessionOnly ? 'Session only' : 'Total time';
+    $('prodSession').classList.toggle('on', !!prod.sessionOnly);
     $('prodEdit').hidden = !canLimit;
     $('prodEdit').textContent = limitOpen === 'productive-card' ? 'Done' : (limit ? 'Change' : 'Set limit');
     fillEditor($('prodEditor'), prod.taskId + '|' + limit, limitOpen === 'productive-card' && canLimit, () => limitEditor(limit, setProdLimit));
@@ -281,6 +285,17 @@
     spent.className = 'spent num';
     spent.textContent = T.total((prod.usedSeconds || 0) * 1000);
     meta.append(spent);
+    if (prod.browserIcon) {
+      const browser = document.createElement('button');
+      browser.className = 'row-browser';
+      browser.title = "Open the task's tab in the browser";
+      const img = document.createElement('img');
+      img.src = prod.browserIcon;
+      img.alt = '';
+      browser.append(img);
+      browser.addEventListener('click', () => safely(notch.productive.command('open')));
+      meta.append(browser);
+    }
     if (prod.taskId) {
       const limit = document.createElement('button');
       limit.className = 'limit' + (prod.limitMinutes ? ' set' : '');
@@ -365,6 +380,13 @@
     render();
     safely(notch.productive.setLimit(prod.taskId, minutes || 0).then(() => notch.productive.get()).then(takeProd));
   }
+  $('prodBrowser').addEventListener('click', () => safely(notch.productive.command('open')));
+  $('prodSession').addEventListener('click', () => {
+    if (!prod || !prod.taskId) return;
+    prod.sessionOnly = !prod.sessionOnly;
+    renderProd();
+    safely(notch.productive.command('sessionOnly', prod.taskId, prod.sessionOnly).then(() => notch.productive.get()).then(takeProd));
+  });
   $('prodEdit').addEventListener('click', () => { limitOpen = limitOpen === 'productive-card' ? null : 'productive-card'; renderProd(); resize(); });
   $('prod').querySelector('.prod-main').addEventListener('click', event => { if (!event.target.closest('button')) safely(notch.productive.command('open')); });
   $('prod').querySelector('.prod-main').style.cursor = 'pointer';

@@ -282,7 +282,7 @@ private struct RuntimeWebView: NSViewRepresentable {
           productive: {
             get() { return window.notch.invoke('productiveGet'); },
             setLimit(taskId, minutes) { return window.notch.invoke('productiveSetLimit', { taskId, minutes }); },
-            command(action, key) { return window.notch.invoke('productiveCommand', { action, key }); }
+            command(action, key, on) { return window.notch.invoke('productiveCommand', { action, key, on }); }
           },
           connections: {
             status(id) { return window.notch.invoke('connectorStatus', { id }); },

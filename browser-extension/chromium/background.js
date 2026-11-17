@@ -108,7 +108,9 @@ async function onHost(message) {
     if (message.action === 'open') {
       try {
         const tab = await chrome.tabs.update(message.tab, { active: true });
-        await chrome.windows.update(tab.windowId, { focused: true, state: 'normal' });
+        // Bring the window forward as it is: only a minimized one is restored, so a maximized or sized window keeps its size.
+        const win = await chrome.windows.get(tab.windowId);
+        await chrome.windows.update(tab.windowId, win.state === 'minimized' ? { focused: true, state: 'normal' } : { focused: true });
       } catch (e) { }
     } else {
       chrome.tabs.sendMessage(message.tab, { type: 'command', action: message.action }).catch(() => {});

@@ -73,6 +73,7 @@ enum RuntimeBridgeDispatcher {
                 switch params["action"] as? String {
                 case "undone": if let key = params["key"] as? String { timer.undone(key: key) }
                 case "clearDone": timer.clearDone()
+                case "sessionOnly": if let key = params["key"] as? String, !key.isEmpty { timer.setSessionOnly(taskID: key, on: (params["on"] as? Bool) ?? false) }
                 case let action? where ["stop", "resume", "open", "done", "dismiss"].contains(action): timer.command(action)
                 default: break
                 }

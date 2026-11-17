@@ -26,6 +26,21 @@ enum ProductiveLimits {
     }
 }
 
+/// Tasks whose clock counts only the current run, not the time Productive already has on the task (repeatable tasks).
+enum ProductiveSessionOnly {
+    private static let key = "productive.sessionOnly"
+
+    static func contains(_ taskKey: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(taskKey)
+    }
+
+    static func set(_ on: Bool, for taskKey: String) {
+        var all = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        if on { all.insert(taskKey) } else { all.remove(taskKey) }
+        UserDefaults.standard.set(Array(all).sorted(), forKey: key)
+    }
+}
+
 /// Productive tasks the user marked done in NotchApps (kept here, not written to Productive: its statuses are custom).
 /// They sit in the Tasks app's done list, and can be taken back.
 enum ProductiveDone {
@@ -195,7 +210,7 @@ final class ProductiveTimerIntegration: StatusIntegration {
 
     private func content(for media: BrowserTabMedia) -> IslandContent {
         Self.content(media, limit: limitMinutes(for: media), warn: ProductiveLimits.warnMinutes, now: Date(),
-                     browserIcon: media.browserPID.flatMap { AppIconService.dataURL(pid: Int($0), bundleIdentifier: nil, path: nil, size: 32) })
+                     browserIcon: Self.tasksBadge)
     }
 
     /// The "Time is up" alert, once per timer, and gone when the timer stops or the limit is raised past what is used.
@@ -284,11 +299,18 @@ final class ProductiveTimerIntegration: StatusIntegration {
             "estimateMinutes": media.estimateMinutes ?? NSNull(),
             "limitMinutes": limit ?? NSNull(),
             "usedSeconds": Self.usedSeconds(media, now: Date()),
+            "sessionOnly": ProductiveSessionOnly.contains(media.limitKey),
+            "browserIcon": (media.browserPID.flatMap { AppIconService.dataURL(pid: Int($0), bundleIdentifier: nil, path: nil, size: 32) }) as Any? ?? NSNull(),
             "done": done,
         ]
         if let started = media.runStartedAt { out["runStartedAt"] = started }
         if let limit { out["leftSeconds"] = Self.leftSeconds(media, limit: limit, now: Date()) }
         return out
+    }
+
+    func setSessionOnly(taskID: String, on: Bool) {
+        ProductiveSessionOnly.set(on, for: taskID)
+        tick()
     }
 
     func setLimit(taskID: String, minutes: Double?) {
@@ -335,6 +357,11 @@ final class ProductiveTimerIntegration: StatusIntegration {
 
     // MARK: Pure
 
+    /// The corner badge of the timer's row: the Tasks app (where a click on the row goes), not the browser it runs in.
+    static var tasksBadge: String? {
+        AppIconService.symbolDataURL("checklist", background: NSColor(red: 0.48, green: 0.42, blue: 0.96, alpha: 1), size: 40)
+    }
+
     nonisolated static let productiveIcon = "https://assets.productive.io/assets/images/apple-touch-icon.png"
 
     nonisolated static func key(for tab: Int) -> String { "timer-\(tab)" }
@@ -354,7 +381,8 @@ final class ProductiveTimerIntegration: StatusIntegration {
     nonisolated static func usedSeconds(_ media: BrowserTabMedia, now: Date) -> Double {
         let before = max(media.workedMinutes ?? 0, media.entryMinutes ?? 0) * 60
         guard media.playing else { return before }
-        if let run = media.runStartedAt { return before + max(0, now.timeIntervalSince1970 - run / 1000) }
+        // Session only: the clock (and the limit) count this run alone.
+        if let run = media.runStartedAt { return (ProductiveSessionOnly.contains(media.limitKey) ? 0 : before) + max(0, now.timeIntervalSince1970 - run / 1000) }
         if let started = media.startedAt { return max(0, now.timeIntervalSince1970 - started / 1000) }
         return before
     }

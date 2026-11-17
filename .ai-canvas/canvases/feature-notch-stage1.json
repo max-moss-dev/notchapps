@@ -81,7 +81,17 @@
         "id": "ttasksint",
         "title": "Task and productivity integrations",
         "done": false,
-        "note": "Weeks 3-6, first priority after the kit. Things, TickTick, To Do, Notion, Linear, Asana, ClickUp, Jira, Trello, time trackers, Google/Outlook Calendar."
+        "note": "Weeks 3-6, first priority after the kit. Things, TickTick, To Do, Notion, Linear, Asana, ClickUp, Jira, Trello, time trackers, Google/Outlook Calendar.\n\nLater, 2026-11-16 (chat 13cf5dbf): Notion integration. First step: play. Notion tasks have no play / timer in the notch (only a read-only list with Done off). Add a play button to Notion rows first (a timer NotchApps keeps: it joins the one-timer-at-a-time rule, shows time spent and the limit like Productive/Tasks, and logs to the Time app), then the rest of the Notion integration.",
+        "items": [
+          {
+            "text": "Notion: play (timer) on task rows: NotionIntegration.tracksTime, startedAt, stop/pause action, time spent and limit like Productive",
+            "done": false
+          },
+          {
+            "text": "Notion: then the full integration (database picker, complete / status change, flight, today's logged time)",
+            "done": false
+          }
+        ]
       },
       {
         "id": "tsystem",

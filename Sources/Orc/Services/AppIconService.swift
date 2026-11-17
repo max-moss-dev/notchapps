@@ -19,6 +19,26 @@ enum AppIconService {
         return value
     }
 
+    /// An SF Symbol, white on a rounded colour tile, as a PNG data URL (a small badge for an app that has no icon of its own).
+    static func symbolDataURL(_ symbol: String, background: NSColor, size: Int) -> String? {
+        let key = "symbol:\(symbol)@\(size)"
+        if let cached = cache[key] { return cached }
+        let tile = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            background.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: rect.width * 0.24, yRadius: rect.width * 0.24).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: rect.width * 0.55, weight: .bold).applying(.init(paletteColors: [.white]))
+            if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+                let side = glyph.size
+                glyph.draw(in: NSRect(x: rect.midX - side.width / 2, y: rect.midY - side.height / 2, width: side.width, height: side.height))
+            }
+            return true
+        }
+        guard let png = render(tile, size: size) else { return nil }
+        let value = "data:image/png;base64," + png.base64EncodedString()
+        cache[key] = value
+        return value
+    }
+
     private static func source(pid: Int?, bundleIdentifier: String?, path: String?) -> (key: String, image: () -> NSImage?)? {
         if let pid, let running = NSRunningApplication(processIdentifier: pid_t(pid)) {
             if let url = running.bundleURL { return ("file:" + url.path, { NSWorkspace.shared.icon(forFile: url.path) }) }

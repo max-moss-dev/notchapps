@@ -3,7 +3,7 @@
 // content.js through window messages tagged __notchapps.
 (() => {
   // A newer copy (the extension was updated while the tab stayed open) takes over from the older one.
-  const VERSION = 16;
+  const VERSION = 17;
   if (window.top !== window || (window.__notchappsPage && window.__notchappsPage.version >= VERSION)) return;
   if (window.__notchappsPage && window.__notchappsPage.stop) window.__notchappsPage.stop();
   let stopped = false;
@@ -439,6 +439,9 @@
     const metadata = session && session.metadata;
     const element = media();
     if (!element && !metadata) return null;
+    // A short clip with no title of its own is a sound the page plays (a message sent or received in a chat), not
+    // music or a video: it is not shown.
+    if (element && !(metadata && metadata.title) && isFinite(element.duration) && element.duration < 45) return null;
     const playing = element ? !element.paused && !element.ended : session.playbackState === 'playing';
     const duration = element && isFinite(element.duration) && element.duration > 0 ? element.duration : null;
     return {

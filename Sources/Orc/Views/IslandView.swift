@@ -734,17 +734,12 @@ private struct IslandLauncherTile: View {
         let glyph = glyph
         Button(action: perform) {
             VStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(Color.white.opacity(0.09))
-                    // The app's own colours wash in under the pointer.
-                    Circle().fill(LinearGradient(colors: glyph.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .opacity(hovering ? 1 : 0)
-                        .shadow(color: glyph.colors[0].opacity(hovering ? 0.55 : 0), radius: 8, y: 2)
-                    IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering, since: hoverStart)
-                        .frame(width: 22, height: 22)
-                }
-                .frame(width: 38, height: 38)
-                .scaleEffect(hovering ? 1.12 : 1)
+                // No plate behind it: the icon itself carries the app's colours, and plays under the pointer.
+                IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering, since: hoverStart)
+                    .frame(width: 32, height: 32)
+                    .shadow(color: glyph.colors[0].opacity(hovering ? 0.5 : 0), radius: 8, y: 1)
+                    .frame(width: 38, height: 38)
+                    .scaleEffect(hovering ? 1.16 : 1)
                 .overlay(alignment: .bottomTrailing) {
                     if running { Circle().fill(Color.green).frame(width: 8, height: 8).overlay(Circle().stroke(Color.black, lineWidth: 1.5)) }
                 }
@@ -768,13 +763,14 @@ private struct IslandLauncherTile: View {
 /// Which drawn, moving icon an app has on the launcher, and its colours. The bundled apps each have their own;
 /// anything else keeps its SF Symbol, which bounces.
 enum IslandAppGlyph: Equatable {
-    case tasks, pomodoro, gauge, symbol(seed: Int)
+    case tasks, pomodoro, gauge, time, symbol(seed: Int)
 
     init(app: MiniAppDefinition) {
         switch app.runtimeID {
         case "notes": self = .tasks
         case "pomodoro": self = .pomodoro
         case "running-apps": self = .gauge
+        case "time": self = .time
         default: self = .symbol(seed: app.name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 360 })
         }
     }
@@ -784,6 +780,7 @@ enum IslandAppGlyph: Equatable {
         case .tasks: [Color(red: 0.25, green: 0.82, blue: 0.56), Color(red: 0.10, green: 0.62, blue: 0.78)]
         case .pomodoro: [Color(red: 1.0, green: 0.56, blue: 0.33), Color(red: 0.93, green: 0.27, blue: 0.36)]
         case .gauge: [Color(red: 0.45, green: 0.55, blue: 1.0), Color(red: 0.66, green: 0.36, blue: 0.96)]
+        case .time: [Color(red: 0.42, green: 0.92, blue: 0.62), Color(red: 0.20, green: 0.72, blue: 0.95)]
         case .symbol(let seed):
             [Color(hue: Double(seed) / 360, saturation: 0.65, brightness: 0.95),
              Color(hue: (Double(seed) + 40).truncatingRemainder(dividingBy: 360) / 360, saturation: 0.75, brightness: 0.8)]
@@ -800,11 +797,14 @@ struct IslandAnimatedIcon: View {
     let since: Date
 
     var body: some View {
+        // White at rest; the app's colours only while the pointer is on it.
+        let gradient = animating ? AnyShapeStyle(LinearGradient(colors: glyph.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                 : AnyShapeStyle(Color.white.opacity(0.82))
         if case .symbol = glyph {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { timeline in
                 let t = animating ? timeline.date.timeIntervalSince(since) : 0
                 Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(animating ? 1 : 0.9))
+                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(gradient)
                     .rotationEffect(.degrees(animating ? sin(t * 5) * 9 * exp(-t * 0.6) : 0))
                     .offset(y: animating ? -abs(sin(t * 4)) * 2.5 * exp(-t * 0.8) : 0)
             }
@@ -812,18 +812,45 @@ struct IslandAnimatedIcon: View {
             TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animating)) { timeline in
                 let t = animating ? max(0, timeline.date.timeIntervalSince(since)) : nil
                 Canvas { context, size in
-                    // Drawn on a 22 pt grid.
+                    // Drawn on a 22 pt grid, in the app's own two colours.
                     context.scaleBy(x: size.width / 22, y: size.height / 22)
-                    let ink = GraphicsContext.Shading.color(.white.opacity(animating ? 1 : 0.9))
+                    let ink = animating
+                        ? GraphicsContext.Shading.linearGradient(Gradient(colors: glyph.colors), startPoint: CGPoint(x: 2, y: 2), endPoint: CGPoint(x: 20, y: 20))
+                        : GraphicsContext.Shading.color(.white.opacity(0.82))
                     switch glyph {
                     case .tasks: Self.drawTasks(&context, t: t, ink: ink)
-                    case .pomodoro: Self.drawPomodoro(&context, t: t, ink: ink)
+                    case .pomodoro: Self.drawPomodoro(&context, t: t, ink: ink, soft: (animating ? glyph.colors[0] : Color.white).opacity(0.35))
                     case .gauge: Self.drawGauge(&context, t: t, ink: ink)
+                    case .time: Self.drawTime(&context, t: t, ink: ink, soft: (animating ? glyph.colors[1] : Color.white).opacity(0.28))
                     case .symbol: break
                     }
                 }
             }
         }
+    }
+
+    /// The time tracker: a clock whose hands run, inside a ring that fills as time is logged, with a pulsing record dot.
+    private static func drawTime(_ context: inout GraphicsContext, t: Double?, ink: GraphicsContext.Shading, soft: Color) {
+        let center = CGPoint(x: 11, y: 11), radius = 8.4
+        let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        context.stroke(ring, with: .color(soft), style: stroke)
+        // The logged part of the ring: three quarters at rest, sweeping round under the pointer.
+        let filled = t.map { 0.15 + 0.85 * ($0 / 2.8).truncatingRemainder(dividingBy: 1) } ?? 0.75
+        var arc = Path()
+        arc.addArc(center: center, radius: radius, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * filled), clockwise: false)
+        context.stroke(arc, with: ink, style: stroke)
+        // Hands: the long one runs, the short one follows slowly. At rest: ten past ten.
+        let long = t.map { -90 + 360 * ($0 / 1.4).truncatingRemainder(dividingBy: 1) } ?? -30
+        let short = t.map { -150 + 30 * $0 } ?? -150
+        for (angle, length) in [(long, 5.2), (short, 3.4)] {
+            let a = angle * .pi / 180
+            var hand = Path()
+            hand.move(to: center)
+            hand.addLine(to: CGPoint(x: center.x + cos(a) * length, y: center.y + sin(a) * length))
+            context.stroke(hand, with: ink, style: stroke)
+        }
+        let pulse = t.map { 1.3 + 0.5 * sin($0 * 6) } ?? 1.3
+        context.fill(Path(ellipseIn: CGRect(x: center.x - pulse, y: center.y - pulse, width: pulse * 2, height: pulse * 2)), with: ink)
     }
 
     private static let stroke = StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
@@ -861,7 +888,7 @@ struct IslandAnimatedIcon: View {
     }
 
     /// A timer: the hand sweeps round and the time behind it fills, with a click of the crown each turn.
-    private static func drawPomodoro(_ context: inout GraphicsContext, t: Double?, ink: GraphicsContext.Shading) {
+    private static func drawPomodoro(_ context: inout GraphicsContext, t: Double?, ink: GraphicsContext.Shading, soft: Color) {
         let center = CGPoint(x: 11, y: 12.5), radius = 7.3
         let turn = t.map { ($0 / 2.2).truncatingRemainder(dividingBy: 1) } ?? 0.14
         let press = t.map { 1 - ramp(($0 / 2.2).truncatingRemainder(dividingBy: 1), 0, 0.12) } ?? 0
@@ -876,7 +903,7 @@ struct IslandAnimatedIcon: View {
             wedge.move(to: center)
             wedge.addArc(center: center, radius: radius - 2.1, startAngle: .degrees(-90), endAngle: angle, clockwise: false)
             wedge.closeSubpath()
-            context.fill(wedge, with: .color(.white.opacity(0.35)))
+            context.fill(wedge, with: .color(soft))
         }
         var hand = Path()
         hand.move(to: center)
@@ -1028,6 +1055,13 @@ private struct IslandActivityRow: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(hovering ? 0.06 : 0)).padding(.horizontal, -6))
         .contentShape(Rectangle())
         .onTapGesture {
+            // The Productive timer's row opens the Tasks app, where the task's controls are (it has a button for the tab).
+            if activity.appID == IntegrationRegistry.sourceID(for: "productive-timer"),
+               let tasks = store.allMiniApps.first(where: { $0.runtimeID == "notes" }) {
+                service.focus(tasks.id, explicit: true)
+                withAnimation(IslandMotion.swipe) { service.launch(tasks.id, store: store) }
+                return
+            }
             // An integration's row opens where it happens (the browser tab, Spotify, the task) and the island closes.
             if IntegrationRegistry.shared.integration(source: activity.appID) != nil {
                 IntegrationRunner.shared.perform("open", source: activity.appID, key: activity.key)
