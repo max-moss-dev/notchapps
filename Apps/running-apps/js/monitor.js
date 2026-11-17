@@ -141,6 +141,7 @@
     const status = {
       title: 'CPU ' + Math.round(state.cpu) + '%' + (memPercent == null ? '' : ' · Memory ' + memPercent + '%'),
       icon: 'gauge.with.dots.needle.50percent',
+      level: 'ambient',
       trailing: Math.round(state.cpu) + '%',
       tint: state.cpu >= 85 ? '#FF6B5E' : state.cpu >= 60 ? '#F5C451' : '#5FD38D'
     };

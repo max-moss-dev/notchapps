@@ -456,7 +456,8 @@ final class IslandService: ObservableObject {
         guard !overviewActivities.isEmpty else { return nil }
         // Only the Productive timer runs: it is a task of the Tasks app, so the island opens there (limits, the list).
         if !hasAlarm, waiting.isEmpty, let productive = IntegrationRegistry.shared.integration("productive-timer")?.sourceID,
-           overviewActivities.allSatisfy({ $0.appID == productive }),
+           !overviewActivities.filter({ $0.content.level != .ambient }).isEmpty,
+           overviewActivities.filter({ $0.content.level != .ambient }).allSatisfy({ $0.appID == productive }),
            let tasks = store.allMiniApps.first(where: { $0.runtimeID == "notes" }), isShown(tasks.id, in: store) {
             return .app(tasks.id)
         }
@@ -485,7 +486,10 @@ final class IslandService: ObservableObject {
 
     /// The opened app's page is not kept for the next open once the app has nothing running (it ended or was closed).
     private func forgetOpenedIfIdle() {
-        if let id = openedAppID, activity(for: id) == nil { openedAppID = nil }
+        // Only ambient things run (Memory & CPU while its tab is open): they are not a reason to leave the app the user was
+        // on, so the island reopens there, not on the ambient app.
+        let onlyAmbient = overviewActivities.allSatisfy { $0.content.level == .ambient }
+        if let id = openedAppID, activity(for: id) == nil, !(onlyAmbient && id == lastOpenedAppID) { openedAppID = nil }
     }
 
     /// Brings back the app's processes the user closed (it was opened again, from the launcher or in Orc).
