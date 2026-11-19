@@ -33,6 +33,9 @@ final class TaskTimerCoordinator {
         // Activities are newest first: the newest one that just started keeps running.
         guard let keeper = timers.first(where: { !known.contains($0.id) }) else { return }
         for other in timers where other.id != keeper.id {
+            // An integration has one timer: a second activity from the same one is the same timer seen again (a Productive
+            // timer shows in every open Productive tab), and stopping it would stop the real timer.
+            if other.appID == keeper.appID, IntegrationRegistry.shared.integration(source: other.appID) != nil { continue }
             stop(other)
         }
     }
