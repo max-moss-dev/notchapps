@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NotchApps",
-  "version": "0.6.4",
+  "version": "0.7.0",
   "description": "Shows what plays in your browser (YouTube Music, YouTube and any site with media controls) and your running Productive timer in the Mac notch, with play, pause, next and stop.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzxmlC4K8fqjHULMBqBU/VfmMyp9e4RGHMNRC2ylAK92HokO2NkFA19nT77C0tVAaGeTlePCH0n59UZ53j7GWvHuZ3zqAzLrdGPDHtavYwfH9U3ms4F0d26iL7hVvCOpGbVxSWKcMw2lsjs5Mobxmscg4LSUoBl8yvnvCiktnyDTdwvpsM3KJhjjSRONaJG3z4kK4wC6C30vKFL6lgcWITOr6m1CgB0h/fqguMqMzoHaWvGTv+aZR0G4jlZQwIY045wjqBe6mAv910OnQln6e4iPnn7iDXQ3NBanZkc4l68jaP22JOSXmTwOOX1f7OV5QEn/YMMeWqdt6l4Vyk0e8TQIDAQAB",
   "minimum_chrome_version": "111",
@@ -10,7 +10,8 @@
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["page.js"], "run_at": "document_start", "world": "MAIN" },
-    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_start" }
+    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_start" },
+    { "matches": ["https://meet.google.com/*"], "js": ["meet.js"], "run_at": "document_idle" }
   ],
   "icons": { "128": "icon128.png" }
 }

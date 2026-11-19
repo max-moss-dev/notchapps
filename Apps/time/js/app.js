@@ -63,16 +63,22 @@
     $('prev').disabled = !snap.hasEarlier;
     const tracked = day.total - day.untitled + (live && current && !current.untitled ? (now - snapAt) / 1000 : 0);
     const nothing = day.untitled + (live && current && current.untitled ? (now - snapAt) / 1000 : 0);
-    $('totals').textContent = day.parts.length ? hm(tracked) + ' on tasks · ' + hm(nothing) + ' no task' : '';
+    const meets = snap.meetings || { total: 0, parts: [] };
+    const inMeeting = meets.total ? meets.total + (offset === 0 ? (now - snapAt) / 1000 * meets.parts.filter(p => p.end == null).length : 0) : 0;
+    $('totals').textContent = (day.parts.length ? hm(tracked) + ' on tasks · ' + hm(nothing) + ' no task' : '') + (meets.parts.length ? (day.parts.length ? ' · ' : '') + hm(inMeeting) + ' in meetings' : '');
 
     const list = $('log');
-    const key = JSON.stringify([offset, day.parts.length, day.parts[0] && day.parts[0].start, on]);
+    // Tasks and calls in one list, newest first. A call runs beside a task, so it has its own look and no share of the total.
+    const rows = day.parts.map(p => ({ ...p, meeting: false }))
+      .concat(meets.parts.map(p => ({ ...p, meeting: true, app: p.site, untitled: false })))
+      .sort((a, b) => b.start - a.start);
+    const key = JSON.stringify([offset, rows.length, rows[0] && rows[0].start, rows.map(r => r.end == null), on]);
     if (list.dataset.key !== key) {
       list.dataset.key = key;
       list.innerHTML = '';
-      for (const part of day.parts) {
+      for (const part of rows) {
         const li = document.createElement('li');
-        li.className = 'seg' + (part.end == null ? ' live' : '');
+        li.className = 'seg' + (part.end == null ? ' live' : '') + (part.meeting ? ' meeting' : '');
         const range = document.createElement('span');
         range.className = 'range num';
         range.textContent = time(part.start) + ' – ' + (part.end == null ? 'now' : time(part.end));
@@ -80,12 +86,12 @@
         what.className = 'what';
         const name = document.createElement('div');
         name.className = 'name' + (part.untitled ? ' nothing' : '');
-        name.textContent = part.untitled ? 'No task' : part.title;
+        name.textContent = part.meeting ? (part.title || 'Meeting') : part.untitled ? 'No task' : part.title;
         what.append(name);
-        if (!part.untitled && part.app) {
+        if (part.meeting || (!part.untitled && part.app)) {
           const via = document.createElement('div');
           via.className = 'via';
-          via.textContent = part.app;
+          via.textContent = part.meeting ? 'Meeting · ' + part.site : part.app;
           what.append(via);
         }
         const len = document.createElement('span');
@@ -103,7 +109,7 @@
       len.textContent = hm((end - start) / 1000);
     }
     const empty = $('empty');
-    empty.hidden = day.parts.length > 0;
+    empty.hidden = rows.length > 0;
     empty.textContent = on ? 'Nothing logged yet.' : offset === 0 ? 'Start the tracker: it logs the task that runs, or No task.' : 'Nothing was tracked this day.';
   }
 

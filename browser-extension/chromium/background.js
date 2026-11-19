@@ -100,6 +100,7 @@ async function onHost(message) {
     // NotchApps (re)started: every tab tells its state again. Every tab is asked, not only the ones remembered here:
     // this worker may have been asleep and lost its list, and a paused tab would otherwise stay silent.
     for (const { tab, state } of states.values()) sendState(tab, state, null);
+    for (const [tab, meeting] of meetings) post({ type: 'meeting', tab, meeting });
     const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).catch(() => []);
     for (const tab of tabs) {
       if (!tab.discarded) chrome.tabs.sendMessage(tab.id, { type: 'command', action: 'resend' }).catch(() => {});
@@ -123,10 +124,19 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   if (message.type === 'state') sendState(sender.tab, message.state, message.started);
   else if (message.type === 'gesture') onGesture(sender.tab, message.gesture);
   else if (message.type === 'diag' && !sender.tab.incognito) post({ type: 'diag', tab: sender.tab.id, diag: message.diag });
+  else if (message.type === 'meeting' && !sender.tab.incognito) sendMeeting(sender.tab.id, message.meeting);
 });
+
+// Tabs that are in a call (Google Meet), so the app can log meeting time.
+const meetings = new Map();
+function sendMeeting(tabId, meeting) {
+  if (meeting) meetings.set(tabId, meeting); else meetings.delete(tabId);
+  post({ type: 'meeting', tab: tabId, meeting: meeting || null });
+}
 
 chrome.tabs.onRemoved.addListener((id) => {
   snaps.delete(id);
+  if (meetings.has(id)) sendMeeting(id, null);
   if (states.delete(id)) post({ type: 'gone', tab: id });
 });
 
@@ -137,6 +147,7 @@ async function injectIntoOpenTabs() {
     if (tab.discarded) continue;
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['page.js'], world: 'MAIN' }).catch(() => {});
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
+    if (tab.url && tab.url.startsWith('https://meet.google.com/')) chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['meet.js'] }).catch(() => {});
   }
 }
 

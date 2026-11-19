@@ -46,3 +46,6 @@ button.small { width: 24px; height: 24px; }
 .seg.live .len { color: var(--green); }
 
 .empty { color: var(--fg-3); text-align: center; margin: 16px 0 10px; font-size: 12px; }
+
+.seg.meeting .name::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--blue, #5aa9ff); vertical-align: middle; }
+.seg.meeting .via { color: var(--blue, #5aa9ff); }

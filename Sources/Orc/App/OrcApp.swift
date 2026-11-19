@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IslandIngress.shared.start()
             IntegrationRunner.shared.start(store: .shared)
             DayTracker.shared.start()
+            MeetingTracker.shared.start()
             RivalNotchApps.shared.start()
             TaskTimerCoordinator.shared.start()
             SystemHUD.shared.start()

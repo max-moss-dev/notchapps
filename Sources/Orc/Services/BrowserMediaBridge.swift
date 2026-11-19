@@ -129,6 +129,8 @@ final class BrowserMediaBridge {
     /// Asks the tab to play/pause (`toggle`), skip (`next`, `previous`) or come forward (`open`).
     func send(_ action: String, tab: Int) {
         guard let client = tabClient[tab] else { return }
+        // Every command the app sends a tab is logged, so a timer that stops by itself can be traced to its cause.
+        AppLog.info("Browser command \"\(action)\" sent to tab \(tab)", source: "integration")
         server?.send(["type": "command", "tab": tab, "action": action], to: client)
     }
 
@@ -151,6 +153,11 @@ final class BrowserMediaBridge {
             }
             if media == nil { tabClient[tab] = nil } else { tabClient[tab] = client }
             notify(tab, media)
+        case "meeting":
+            if connections[client] == nil { connections[client] = .some(nil) }
+            guard let tab = message["tab"] as? Int else { return }
+            meetingTabs[tab] = message["meeting"] is NSNull || message["meeting"] == nil ? nil : client
+            MeetingTracker.shared.receive(tab: tab, meeting: message["meeting"] as? [String: Any])
         case "diag":
             // What a Productive page's traffic looks like, from the extension. Logged when what matters changes (the timer, an
             // error, the extension's version), not for every request count, and the list of paths only the first time.
@@ -176,8 +183,14 @@ final class BrowserMediaBridge {
     private var lastDiag = ""
     private var loggedPaths = false
 
+    /// Tabs in a call, by the connection that reported them.
+    private var meetingTabs: [Int: Int32] = [:]
+
     private func disconnected(_ client: Int32) {
         connections[client] = nil
+        let gone = meetingTabs.filter { $0.value == client }.map(\.key)
+        for tab in gone { meetingTabs[tab] = nil }
+        if !gone.isEmpty { MeetingTracker.shared.disconnected(tabs: gone) }
         for (tab, owner) in tabClient where owner == client {
             tabClient[tab] = nil
             notify(tab, nil)

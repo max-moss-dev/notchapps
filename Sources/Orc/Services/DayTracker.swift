@@ -244,6 +244,7 @@ final class DayTracker: ObservableObject {
         let date = calendar.date(byAdding: .day, value: dayOffset, to: now) ?? now
         let day = log.day(containing: date, now: now)
         func ms(_ date: Date) -> Double { (date.timeIntervalSince1970 * 1000).rounded() }
+        let meetings = MeetingTracker.shared.log.day(containing: date, now: now)
         var current: Any = NSNull()
         if log.isOn, let segment = log.current {
             current = ["title": segment.title, "app": segment.app ?? NSNull(), "untitled": segment.isUntitled, "start": ms(segment.start)] as [String: Any]
@@ -258,11 +259,18 @@ final class DayTracker: ObservableObject {
                      "app": part.app ?? NSNull(), "untitled": part.isUntitled]
                 },
             ] as [String: Any],
+            // Calls from the browser extension: they run beside tasks, so they are not part of the day's total.
+            "meetings": [
+                "total": meetings.total,
+                "parts": meetings.parts.map { part -> [String: Any] in
+                    ["start": ms(part.start), "end": part.end.map(ms) ?? NSNull(), "title": part.title, "site": part.site]
+                },
+            ] as [String: Any],
         ]
     }
 
     /// Tells the Time app's page that the tracker changed; it asks for what it shows.
-    private func notifyTimeApp() {
+    func notifyTimeApp() {
         guard let app = AppStore.shared.allMiniApps.first(where: { $0.runtimeID == "time" }) else { return }
         SurfacePages.emit(appID: app.id, type: "tracker", data: [:])
     }
