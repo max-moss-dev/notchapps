@@ -333,12 +333,27 @@ final class IslandService: ObservableObject {
     /// The settings view inside the open island (the gear in its corner), instead of the app.
     @Published var showingSettings = false
 
-    /// Apps the launcher offers: island apps with nothing running (kept ones too, so music or a task can be started).
+    /// Apps the launcher offers: every island app. The active ones (something runs, or the user launched them and has not
+    /// closed them) are drawn in colour, the others dimmed.
     func launcherApps(in store: AppStore) -> [MiniAppDefinition] {
-        islandApps(in: store).filter { activity(for: $0.id) == nil }
+        islandApps(in: store)
     }
 
+    /// Apps the user launched from the launcher or a row and has not closed (✕): they stay launched while the island is
+    /// on another page or closed, and a swipe moves between them.
+    @Published private(set) var keptIDs: [UUID] = []
+
+    /// Something runs in the app, or it was launched and kept.
+    func isActive(_ appID: UUID) -> Bool { activity(for: appID) != nil || keptIDs.contains(appID) }
+
     func isTracked(_ appID: UUID, in store: AppStore) -> Bool { (store.settings.islandTrackedApps ?? []).contains(appID.uuidString) }
+
+    /// The page the island shows when the apps menu is not up: the opened app, else home.
+    func pageBehindLauncher(in store: AppStore) -> Page? {
+        let pages = pages(in: store)
+        if let id = openedAppID, pages.contains(.app(id)) { return .app(id) }
+        return homePage(in: store) ?? pages.first
+    }
 
     /// The app shown when the island opens: the one picked, else the newest activity, else the first island app.
     func displayedApp(in store: AppStore) -> MiniAppDefinition? {
@@ -428,6 +443,8 @@ final class IslandService: ObservableObject {
         guard !apps.isEmpty || !IntegrationRegistry.shared.activeSourceIDs(in: store).isEmpty else { return [] }
         var pages: [Page] = []
         if let home = homePage(in: store) { pages.append(home) }
+        // The apps launched and kept, in the order they were launched.
+        for id in keptIDs where !pages.contains(.app(id)) && apps.contains(where: { $0.id == id }) { pages.append(.app(id)) }
         if let id = openedAppID, !pages.contains(.app(id)), apps.contains(where: { $0.id == id }) { pages.append(.app(id)) }
         // Nothing runs: the island reopens on the app that was last used, not on an empty launcher.
         if pages.isEmpty, let id = lastOpenedAppID, apps.contains(where: { $0.id == id }) { pages.append(.app(id)) }
@@ -441,6 +458,7 @@ final class IslandService: ObservableObject {
     /// ✕ on an app's page: the app is closed, not the island. It goes back to the apps list, and the island opens on the
     /// list (or the running things) next time, not on this app.
     func closeApp(store: AppStore) {
+        if let id = displayedPage(in: store)?.appID { keptIDs.removeAll { $0 == id } }
         lastOpenedAppID = nil
         openedAppID = nil
         select(.launcher, store: store)
@@ -474,11 +492,13 @@ final class IslandService: ObservableObject {
 
     /// Opens an app in the island (a row, a launcher tile): its page or card, where it can be used or started. A process
     /// of it that was closed comes back.
-    func launch(_ appID: UUID, store: AppStore) {
+    func launch(_ appID: UUID, store: AppStore, keep: Bool = false) {
         // The day tracker has no page: its row opens the Time log.
         if appID == DayTracker.sourceID { DayTracker.shared.showLog(); return }
         unhide(appID)
         openedAppID = appID
+        // Launched from the launcher: the app stays launched until its ✕ closes it.
+        if keep, !keptIDs.contains(appID) { keptIDs.append(appID) }
         rememberOpened(appID)
         showingLauncher = false
         select(.app(appID), store: store)
@@ -489,7 +509,7 @@ final class IslandService: ObservableObject {
         // Only ambient things run (Memory & CPU while its tab is open): they are not a reason to leave the app the user was
         // on, so the island reopens there, not on the ambient app.
         let onlyAmbient = overviewActivities.allSatisfy { $0.content.level == .ambient }
-        if let id = openedAppID, activity(for: id) == nil, !(onlyAmbient && id == lastOpenedAppID) { openedAppID = nil }
+        if let id = openedAppID, activity(for: id) == nil, !keptIDs.contains(id), !(onlyAmbient && id == lastOpenedAppID) { openedAppID = nil }
     }
 
     /// Brings back the app's processes the user closed (it was opened again, from the launcher or in Orc).
@@ -628,6 +648,12 @@ final class IslandService: ObservableObject {
         }
         // A closed island does not reopen on the page of something that stopped.
         if !isOpen { forgetOpenedIfIdle() }
+        // The last page went away under the open island (a done task): it closes now. Left open with nothing to show it
+        // looks closed but cannot be opened again until the pointer has left it and the close delay has passed.
+        let store = AppStore.shared
+        if isOpen, !showingSettings, displayedPage(in: store) == nil {
+            withAnimation(IslandMotion.close) { setOpen(false, store: store) }
+        }
         let gone = closedIDs.filter { id in id.hasPrefix(appID.uuidString + "/") && (key == nil || id == "\(appID.uuidString)/\(key!)") }
         if !gone.isEmpty { closedIDs.subtract(gone) }
     }
@@ -1189,10 +1215,11 @@ final class IslandService: ObservableObject {
     }
 
     /// Moves the open island to the next (+1) or previous (-1) page. Stops at the first and the last page.
-    /// A sideways swipe only goes back: from an app (or the launcher) to the list, when there is a list.
     func step(_ delta: Int, store: AppStore) {
-        guard delta < 0, homePage(in: store) == .overview, let current = displayedPage(in: store), current != .overview else { return }
-        select(.overview, store: store)
+        let list = pages(in: store)
+        guard let current = displayedPage(in: store), let index = list.firstIndex(of: current),
+              list.indices.contains(index + delta) else { return }
+        select(list[index + delta], store: store)
     }
 
     func select(_ appID: UUID, store: AppStore) { select(.app(appID), store: store) }
@@ -1434,32 +1461,59 @@ final class IslandController {
     private var swipeAxis: SwipeAxis?
     private var lastWheelSwitch = Date.distantPast
 
-    /// A sideways two-finger swipe over the open island switches apps, one app per gesture. Mostly vertical scrolls
-    /// pass through to the island page. Returns true when the event was used.
+    private var swipeDownTravel: CGFloat = 0
+    /// The page under the gesture is scrolled down inside (a list), so a pull down scrolls it back up instead of opening the
+    /// apps menu. Known a moment after the gesture starts.
+    private var swipePageScrolled = false
+
+    /// A sideways two-finger swipe over the open island moves between the launched apps (and the list), one page per
+    /// gesture. A downward swipe anywhere on the island opens the apps menu, and an upward one on the menu goes back to the
+    /// launched apps. A pull down on a page that is scrolled down inside scrolls it, so lists keep working. Returns true
+    /// when the event was used.
     private func handleScroll(_ event: NSEvent, store: AppStore) -> Bool {
         // The settings view scrolls its own rows sideways; swipes there do not switch apps.
-        guard let panel, event.window === panel, service.isOpen, !service.showingSettings, service.homePage(in: store) == .overview,
-              service.displayedPage(in: store) != .overview else { return false }
+        guard let panel, event.window === panel, service.isOpen, !service.showingSettings else { return false }
+        let canSwitch = service.pages(in: store).count > 1
         let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
         guard event.hasPreciseScrollingDeltas else {
             // A mouse wheel turned sideways (or with Shift): one app per notch, with a short pause between switches.
-            guard abs(dx) > abs(dy), abs(dx) > 0, Date().timeIntervalSince(lastWheelSwitch) > 0.35 else { return false }
+            guard canSwitch, abs(dx) > abs(dy), abs(dx) > 0, Date().timeIntervalSince(lastWheelSwitch) > 0.35 else { return false }
             lastWheelSwitch = Date()
             switchApp(dx < 0 ? 1 : -1, store: store)
             return true
         }
         if event.phase == .began || event.phase == .mayBegin {
             swipeTravel = 0
+            swipeDownTravel = 0
             swipeFired = false
             swipeAxis = nil
+            swipePageScrolled = false
+            checkPageScrolled(store: store)
         }
-        // The momentum after a swipe belongs to that swipe: used if it was sideways, left to the page if not.
-        if !event.momentumPhase.isEmpty { return swipeAxis == .horizontal }
+        // The momentum after a swipe belongs to that swipe: used if it was ours, left to the page if not.
+        if !event.momentumPhase.isEmpty { return swipeAxis == .horizontal ? canSwitch : swipeFired }
         if event.phase == .ended || event.phase == .cancelled { settleDrag() }
-        guard event.phase == .began || event.phase == .changed else { return swipeAxis == .horizontal }
+        guard event.phase == .began || event.phase == .changed else { return swipeAxis == .horizontal && canSwitch }
         // The first clear movement decides: a mostly vertical gesture scrolls the page to its end.
         if swipeAxis == nil, max(abs(dx), abs(dy)) > 2 { swipeAxis = abs(dx) > abs(dy) * 1.2 ? .horizontal : .vertical }
-        guard swipeAxis == .horizontal else { return false }
+        if swipeAxis == .vertical {
+            // Finger direction, whatever the natural scrolling setting is: positive is down.
+            swipeDownTravel += event.isDirectionInvertedFromDevice ? dy : -dy
+            if service.displayedPage(in: store) == .launcher {
+                // Up on the apps menu: back to the launched apps, when there are some.
+                if !swipeFired, swipeDownTravel < -36, service.pageBehindLauncher(in: store) != nil {
+                    swipeFired = true
+                    if let page = service.pageBehindLauncher(in: store) { withAnimation(IslandMotion.swipe) { service.select(page, store: store) } }
+                }
+                return swipeFired
+            }
+            if !swipeFired, swipeDownTravel > 48, !swipePageScrolled {
+                swipeFired = true
+                withAnimation(IslandMotion.swipe) { service.select(.launcher, store: store) }
+            }
+            return swipeFired
+        }
+        guard swipeAxis == .horizontal, canSwitch, service.displayedPage(in: store) != .launcher else { return false }
         // Finger direction, whatever the natural scrolling setting is.
         swipeTravel += event.isDirectionInvertedFromDevice ? dx : -dx
         // The pages follow the fingers with resistance until the switch fires.
@@ -1471,6 +1525,16 @@ final class IslandController {
             switchApp(swipeTravel < 0 ? 1 : -1, store: store)
         }
         return true
+    }
+
+    /// Asks the shown app's page whether anything in it is scrolled down (a list), so a pull down scrolls it back.
+    private func checkPageScrolled(store: AppStore) {
+        guard let id = service.displayedPage(in: store)?.appID,
+              let web = SurfacePages.pages(appID: id).first(where: { $0.zone == .island })?.webView else { return }
+        let script = "(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop > 0) return true; return document.scrollingElement ? document.scrollingElement.scrollTop > 0 : false; })()"
+        web.evaluateJavaScript(script) { [weak self] result, _ in
+            MainActor.assumeIsolated { self?.swipePageScrolled = (result as? Bool) ?? false }
+        }
     }
 
     private func settleDrag() {

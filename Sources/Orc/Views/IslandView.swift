@@ -360,8 +360,10 @@ struct IslandView: View {
     /// Pages stay loaded while the island is on, so they can keep the closed island up to date.
     private var carousel: some View {
         // The launcher sits to the right of the pages for the slide, though only + reaches it.
-        let pages = service.pages(in: store) + [.launcher]
-        let shownIndex = pages.firstIndex { $0 == page } ?? 0
+        // The apps menu is not in the row: it comes down from above over the pages, and goes back up.
+        let pages = service.pages(in: store)
+        let onLauncher = page == .launcher
+        let shownIndex = pages.firstIndex { $0 == (onLauncher ? service.pageBehindLauncher(in: store) : page) } ?? 0
         let wide = service.isWide(in: store)
         let width = service.openWidth(in: store)
         let layout = wide ? service.wideLayout(in: store, width: width) : IslandService.WideLayout()
@@ -384,11 +386,14 @@ struct IslandView: View {
             ForEach(slots, id: \.self) { item in
                 let index = pages.firstIndex(of: item)
                 let cell = item.appID.flatMap { layout.frames["app:\($0.uuidString)"] }
-                let visible = wide ? (open && cell != nil) : (open && index == shownIndex)
+                let isLauncher = item == .launcher
+                let visible = wide ? (open && cell != nil) : (open && (isLauncher ? onLauncher : (!onLauncher && index == shownIndex)))
+                // The menu waits above the island; the pages sink a little while it is down.
+                let shift: CGFloat = wide ? 0 : (isLauncher ? (onLauncher ? 0 : -size.height) : (onLauncher ? 28 : 0))
                 slot(for: item, visible: visible, width: wide ? (cell?.width ?? width) : width)
                     .frame(width: wide ? (cell?.width ?? width) : width)
-                    .offset(x: wide ? (cell.map { $0.midX - width / 2 } ?? 0) : CGFloat((index ?? shownIndex) - shownIndex) * width + service.dragOffset,
-                            y: (wide ? (cell.map { $0.minY + 24 } ?? 0) : 0) + (open ? 0 : -IslandMotion.appearOffset))
+                    .offset(x: wide ? (cell.map { $0.midX - width / 2 } ?? 0) : (isLauncher ? 0 : CGFloat((index ?? shownIndex) - shownIndex) * width + service.dragOffset),
+                            y: (wide ? (cell.map { $0.minY + 24 } ?? 0) : 0) + shift + (open ? 0 : -IslandMotion.appearOffset))
                     .scaleEffect(open ? 1 : 0.9, anchor: .top)
                     .blur(radius: open && !wide ? min(abs(service.dragOffset) / 10, 4) : (open ? 0 : 10))
                     .opacity(visible ? 1 : 0)
@@ -399,6 +404,7 @@ struct IslandView: View {
         }
         .frame(width: width, alignment: .top)
         .animation(IslandMotion.swipe, value: shownIndex)
+        .animation(IslandMotion.swipe, value: onLauncher)
         .animation(IslandMotion.swipe, value: wide)
         .frame(width: size.width, height: max(0, size.height - geometry.notch.height), alignment: .top)
         .clipped()
@@ -702,15 +708,15 @@ private struct IslandLauncher: View {
         let apps = service.launcherApps(in: store)
         Group {
             if apps.isEmpty {
-                Text("Every app is running something")
+                Text("No apps in the island")
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.45))
                     .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: IslandGeometry.launcherColumns), spacing: 6) {
                     ForEach(apps, id: \.id) { app in
                         let tracked = service.isTracked(app.id, in: store)
-                        IslandLauncherTile(app: app, running: false, tracked: tracked) {
-                            withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
+                        IslandLauncherTile(app: app, running: service.isActive(app.id), tracked: tracked) {
+                            withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store, keep: true) }
                         }
                     }
                 }
@@ -735,16 +741,20 @@ private struct IslandLauncherTile: View {
         Button(action: perform) {
             VStack(spacing: 6) {
                 // No plate behind it: the icon itself carries the app's colours, and plays under the pointer.
-                IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering, since: hoverStart)
+                IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering, since: hoverStart,
+                                   colored: running)
                     .frame(width: 32, height: 32)
-                    .shadow(color: glyph.colors[0].opacity(hovering ? 0.5 : 0), radius: 8, y: 1)
+                    .shadow(color: glyph.colors[0].opacity(hovering || running ? 0.5 : 0), radius: 8, y: 1)
                     .frame(width: 38, height: 38)
                     .scaleEffect(hovering ? 1.16 : 1)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hovering)
                 .overlay(alignment: .bottomTrailing) {
                     if running { Circle().fill(Color.green).frame(width: 8, height: 8).overlay(Circle().stroke(Color.black, lineWidth: 1.5)) }
                 }
 
+                // The title stays put: only its brightness changes under the pointer, with no spring.
                 Text(app.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(hovering ? 1 : 0.7)).lineLimit(1)
+                    .animation(nil, value: hovering)
             }
             .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
             .contentShape(Rectangle())
@@ -756,7 +766,6 @@ private struct IslandLauncherTile: View {
             if inside { hoverStart = Date() }
             hovering = inside
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hovering)
     }
 }
 
@@ -795,10 +804,13 @@ struct IslandAnimatedIcon: View {
     let symbol: String
     let animating: Bool
     let since: Date
+    /// Drawn in the app's colours even while still (an active app on the launcher).
+    var colored = false
 
     var body: some View {
-        // White at rest; the app's colours only while the pointer is on it.
-        let gradient = animating ? AnyShapeStyle(LinearGradient(colors: glyph.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+        // White at rest; the app's colours while the pointer is on it, or while the app is active.
+        let lit = animating || colored
+        let gradient = lit ? AnyShapeStyle(LinearGradient(colors: glyph.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                                  : AnyShapeStyle(Color.white.opacity(0.82))
         if case .symbol = glyph {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { timeline in
@@ -814,14 +826,14 @@ struct IslandAnimatedIcon: View {
                 Canvas { context, size in
                     // Drawn on a 22 pt grid, in the app's own two colours.
                     context.scaleBy(x: size.width / 22, y: size.height / 22)
-                    let ink = animating
+                    let ink = lit
                         ? GraphicsContext.Shading.linearGradient(Gradient(colors: glyph.colors), startPoint: CGPoint(x: 2, y: 2), endPoint: CGPoint(x: 20, y: 20))
                         : GraphicsContext.Shading.color(.white.opacity(0.82))
                     switch glyph {
                     case .tasks: Self.drawTasks(&context, t: t, ink: ink)
-                    case .pomodoro: Self.drawPomodoro(&context, t: t, ink: ink, soft: (animating ? glyph.colors[0] : Color.white).opacity(0.35))
+                    case .pomodoro: Self.drawPomodoro(&context, t: t, ink: ink, soft: (lit ? glyph.colors[0] : Color.white).opacity(0.35))
                     case .gauge: Self.drawGauge(&context, t: t, ink: ink)
-                    case .time: Self.drawTime(&context, t: t, ink: ink, soft: (animating ? glyph.colors[1] : Color.white).opacity(0.28))
+                    case .time: Self.drawTime(&context, t: t, ink: ink, soft: (lit ? glyph.colors[1] : Color.white).opacity(0.28))
                     case .symbol: break
                     }
                 }

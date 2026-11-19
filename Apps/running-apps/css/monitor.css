@@ -34,7 +34,7 @@
 .app .quit { width: 26px; height: 26px; padding: 0; opacity: 0; background: transparent; color: var(--fg-3); }
 .app:hover .quit { opacity: 1; }
 .app .quit:hover { background: var(--fill-hover); color: var(--fg); }
-.app .quit.confirm { opacity: 1; width: auto; padding: 0 9px; background: var(--red); color: #fff; font-size: 12px; }
+.app .quit.confirm { opacity: 1; width: auto; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--red); color: #fff; font-size: 10.5px; font-weight: 600; line-height: 22px; }
 .app .quit.host { visibility: hidden; }
 
 .error { color: var(--fg-3); font-size: 12px; margin: 8px 0 0; }

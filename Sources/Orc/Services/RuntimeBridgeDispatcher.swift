@@ -119,13 +119,17 @@ enum RuntimeBridgeDispatcher {
                   app.processID != ProcessInfo.processInfo.processIdentifier else {
                 throw BridgeError(code: "permission_denied", message: "Choose an available app with process control permission")
             }
-            let alert = NSAlert()
-            alert.messageText = (params["action"] as? String == "quit" ? "Quit " : "Pause ") + app.name + "?"
-            alert.informativeText = "This affects the app and its helper processes. Unsaved work or running services may be interrupted."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Continue")
-            guard alert.runModal() == .alertSecondButtonReturn else {
-                return ["ok": false, "cancelled": true]
+            // The bundled Memory & CPU app asks inside the notch (its Quit button turns into a red Quit first), where a macOS
+            // alert would open behind the island and could not be seen. Any other app still gets the alert.
+            if miniApp.runtimeID != "running-apps" {
+                let alert = NSAlert()
+                alert.messageText = (params["action"] as? String == "quit" ? "Quit " : "Pause ") + app.name + "?"
+                alert.informativeText = "This affects the app and its helper processes. Unsaved work or running services may be interrupted."
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Continue")
+                guard alert.runModal() == .alertSecondButtonReturn else {
+                    return ["ok": false, "cancelled": true]
+                }
             }
         }
         var result = try store.performRuntimeWebBridgeCall(method: method, params: params, miniApp: miniApp)
