@@ -1,0 +1,12 @@
+{
+  "name": "notchapps-local",
+  "description": "Claude Code integration for the macOS NotchApps launcher.",
+  "owner": { "name": "NotchApps" },
+  "plugins": [
+    {
+      "name": "notchapps",
+      "source": "./claude-plugin",
+      "description": "Create custom NotchApps miniapps from Claude Code."
+    }
+  ]
+}

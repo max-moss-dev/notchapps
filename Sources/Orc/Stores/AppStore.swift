@@ -44,6 +44,7 @@ final class AppStore: ObservableObject {
     private var runtimeMiniAppsWatcherDescriptor: Int32 = -1
     private var runtimeMiniAppsReloadWorkItem: DispatchWorkItem?
     private var runtimeMiniAppsPoll: Timer?
+    private var loadedClaudeFolders: [URL] = []
 
     var runtimeMiniAppsPath: String {
         appsRootURL.path
@@ -321,20 +322,13 @@ final class AppStore: ObservableObject {
         var issues: [RuntimeMiniAppLoadIssue] = []
         var seenIDs = Set<String>()
 
-        let webAppFolders = (try? FileManager.default.contentsOfDirectory(
-            at: appsRootURL,
-            includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ))?
-            .filter {
-                (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
-
-        for folderURL in webAppFolders {
+        loadedClaudeFolders = Self.miniAppFolders(in: claudeAppsRootURL, allowSymlinks: false)
+        let appFolders = Self.miniAppFolders(in: appsRootURL).map { ($0, false) }
+            + loadedClaudeFolders.map { ($0, true) }
+        for (folderURL, fromClaude) in appFolders {
             let manifestURL = folderURL.appendingPathComponent("manifest.json")
             do {
-                guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+                guard fromClaude || FileManager.default.fileExists(atPath: manifestURL.path) else {
                     issues.append(RuntimeMiniAppLoadIssue(
                         folderName: folderURL.lastPathComponent,
                         message: "Missing manifest.json",
@@ -343,8 +337,9 @@ final class AppStore: ObservableObject {
                     continue
                 }
 
-                let data = try Data(contentsOf: manifestURL)
-                let manifest = try runtimeJSONDecoder().decode(RuntimeWebAppManifest.self, from: data)
+                let manifest = try fromClaude
+                    ? ClaudeMiniApps.manifest(in: folderURL)
+                    : runtimeJSONDecoder().decode(RuntimeWebAppManifest.self, from: Data(contentsOf: manifestURL))
                 let runtimeID = manifest.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let entryPath = manifest.entry.trimmingCharacters(in: .whitespacesAndNewlines)
                 let entryURL = folderURL.appendingPathComponent(entryPath.isEmpty ? "index.html" : entryPath)
@@ -367,7 +362,7 @@ final class AppStore: ObservableObject {
                     continue
                 }
 
-                guard !reservedIDs.contains(runtimeID) else {
+                guard !reservedIDs.contains(runtimeID), fromClaude || !ClaudeMiniApps.owns(runtimeID) else {
                     issues.append(RuntimeMiniAppLoadIssue(
                         folderName: folderURL.lastPathComponent,
                         message: "Web runtime app id '\(runtimeID)' conflicts with a built-in app.",
@@ -437,6 +432,17 @@ final class AppStore: ObservableObject {
             messages.append(ChatMessage(role: .system, text: runtimeMiniAppsStatus))
             persist()
         }
+    }
+
+    private nonisolated static func miniAppFolders(in root: URL, allowSymlinks: Bool = true) -> [URL] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+        )) ?? []
+        return contents.filter {
+            guard let values = try? $0.resourceValues(forKeys: keys) else { return false }
+            return values.isDirectory == true && (allowSymlinks || values.isSymbolicLink != true)
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     func performRuntimeWebBridgeCall(
@@ -587,12 +593,15 @@ final class AppStore: ObservableObject {
 
     /// The apps NotchApps ships: `Contents/Resources/Apps/<folder>` in the bundle, read only. Each app is an island page
     /// with its own manifest; the source lives in the repo's `Apps/` folder (see docs/apps.md).
-    /// `NOTCHAPPS_APPS_DIR` points at another folder (the repo's `Apps/` while working on an app); only then are the
-    /// folders watched and reloaded on change.
+    /// `NOTCHAPPS_APPS_DIR` points at another bundled-app source while developing.
     var appsRootURL: URL {
         if let override = Self.appsDirectoryOverride { return override }
         return (Bundle.main.resourceURL ?? URL(fileURLWithPath: Bundle.main.bundlePath))
             .appendingPathComponent("Apps", isDirectory: true)
+    }
+
+    private var claudeAppsRootURL: URL {
+        orcFolderURL.appendingPathComponent(ClaudeMiniApps.directoryName, isDirectory: true)
     }
 
     nonisolated static var appsDirectoryOverride: URL? {
@@ -630,7 +639,8 @@ final class AppStore: ObservableObject {
 
     private func startRuntimeMiniAppsWatcher() {
         stopRuntimeMiniAppsWatcher()
-        // Bundled apps never change while the app runs.
+        startRuntimeFilesPoll()
+        // Only the bundled source needs a filesystem watcher in development.
         guard Self.appsDirectoryOverride != nil else { return }
 
         let descriptor = open(appsRootURL.path, O_EVTONLY)
@@ -658,17 +668,22 @@ final class AppStore: ObservableObject {
 
         runtimeMiniAppsWatcher = source
         source.resume()
-        startRuntimeFilesPoll()
     }
 
-    /// The directory watcher above only sees apps being added or removed, not a file changing inside an app (a pull, an
-    /// external editor, a restore), so the app folders are also compared by their version token every couple of seconds.
+    /// Detect installed Claude apps and changes inside existing app folders.
     private func startRuntimeFilesPoll() {
         runtimeMiniAppsPoll?.invalidate()
+        let claudeRoot = claudeAppsRootURL
+        let developing = Self.appsDirectoryOverride != nil
         runtimeMiniAppsPoll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                let known = self.runtimeWebApps.compactMap { app in app.runtimeFolderPath.map { ($0, app.runtimeVersionToken ?? "") } }
+                if Self.miniAppFolders(in: claudeRoot, allowSymlinks: false) != self.loadedClaudeFolders {
+                    self.reloadRuntimeMiniApps(announceInChat: false)
+                    return
+                }
+                let known = self.runtimeWebApps.filter { developing || ClaudeMiniApps.owns($0.runtimeID) }
+                    .compactMap { app in app.runtimeFolderPath.map { ($0, app.runtimeVersionToken ?? "") } }
                 let changed = await Task.detached(priority: .utility) {
                     known.contains { Self.folderVersionToken(at: URL(fileURLWithPath: $0.0, isDirectory: true)) != $0.1 }
                 }.value

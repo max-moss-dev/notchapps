@@ -125,6 +125,8 @@ assemble_bundle() {
   if [[ -f "$host" ]]; then cp "$host" "$contents/MacOS/NotchAppsMediaHost"; chmod +x "$contents/MacOS/NotchAppsMediaHost"; fi
   # The unpacked extension, so Settings can show it for "Load unpacked".
   [[ -d "$ROOT_DIR/browser-extension/chromium" ]] && ditto "$ROOT_DIR/browser-extension/chromium" "$contents/Resources/BrowserExtension"
+  # The Claude Code plugin also ships with the app for users without a source checkout.
+  ditto "$ROOT_DIR/claude-plugin" "$contents/Resources/ClaudePlugin"
   # The apps NotchApps ships (island pages), read only inside the bundle.
   rm -rf "$contents/Resources/Apps"
   [[ -d "$ROOT_DIR/Apps" ]] && ditto "$ROOT_DIR/Apps" "$contents/Resources/Apps"

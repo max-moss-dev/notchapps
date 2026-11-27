@@ -1,0 +1,6 @@
+{
+  "name": "notchapps",
+  "author": { "name": "NotchApps" },
+  "version": "1.0.0",
+  "description": "Create and install custom miniapps for the Mac notch on request."
+}

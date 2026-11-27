@@ -1,7 +1,7 @@
 # Apps
 
-NotchApps ships its apps inside the app bundle. Each app is one island page: it lives in the notch, with no window,
-no tab and no backend. Apps are not loaded from anywhere else.
+NotchApps ships built-in apps inside the app bundle. Each app is one island page in the notch. Claude Code
+can also write and install custom island pages on request.
 
 | Folder | Name | What it does |
 | --- | --- | --- |
@@ -9,6 +9,33 @@ no tab and no backend. Apps are not loaded from anywhere else.
 | `Apps/running-apps` | Memory & CPU | CPU and memory now and the top apps. Kept in the island (pin), the closed notch shows CPU. |
 | `Apps/artifacts` | Artifacts | The Claude artifacts your Claude Code sessions publish, newest first; a row opens the artifact in the browser. Filled by a Claude Code hook (docs/surfaces.md, Outside programs). |
 | `Apps/notes` | Tasks | To-dos with timers. The running task counts up in the closed island and in the day tracker. |
+
+## Custom apps from Claude Code
+
+On the Mac that runs NotchApps, point Claude Code at the plugin inside the app bundle.
+
+```sh
+claude --plugin-dir "/Applications/NotchApps.app/Contents/Resources/ClaudePlugin"
+```
+
+From a development checkout, use the plugin directory in the source tree.
+
+```sh
+claude --plugin-dir "$PWD/claude-plugin"
+```
+
+Ask Claude to build or update an app for NotchApps in plain language, or invoke `/notchapps:create-app`.
+For ongoing use across sessions, install the plugin from this checkout.
+
+```sh
+claude plugin marketplace add "$PWD"
+claude plugin install notchapps@notchapps-local
+```
+
+The plugin uses Python 3 to install a self-contained HTML page under
+`~/Library/Application Support/NotchApps/ClaudeApps/<id>/`. A compatible NotchApps build picks it up
+in the launcher without a restart. An update keeps the ID and its local data. The app can show native notch
+status and actions, and uses per-app storage. Published browser Artifacts use their existing integration.
 
 The folder names and manifest ids stay those of the Orc apps they replace, so their saved data carries over:
 Pomodoro's local storage, and Notes' `notes.json`, whose open to-dos Tasks imports once.

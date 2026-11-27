@@ -22,6 +22,10 @@ enum RuntimeBridgeDispatcher {
     ]
 
     static func call(method: String, params: [String: Any], miniApp: MiniAppDefinition, store: AppStore) async throws -> Any {
+        if ClaudeMiniApps.owns(miniApp.runtimeID),
+           !surfaceMethods.contains(method), !claudeAppMethods.contains(method) {
+            throw BridgeError(code: "permission_denied", message: "This method is unavailable to Claude miniapps")
+        }
         if let manifest = miniApp.runtimeWebManifest, method.hasSuffix("Backend") || method.hasPrefix("getBackend") || method == "backendRequest" {
             let backends = MiniAppBackendService.shared
             let dataDirectory = store.backendDataDirectory(for: miniApp)
@@ -183,6 +187,9 @@ enum RuntimeBridgeDispatcher {
     }
 
     static let surfaceMethods: Set<String> = ["getSurfaces", "surfaceUpdate", "surfaceEnd", "surfaceResize", "surfacePost", "surfaceTracked", "surfaceView"]
+    private static let claudeAppMethods: Set<String> = [
+        "getCapabilities", "getAppState", "setAppState", "openSelf", "islandPinch"
+    ]
 
     /// `orc.surfaces` and `orc.surface(zone)`: zones of the app on this Mac besides its main page. Using a zone needs
     /// the app to declare it in the manifest's `surfaces`.
