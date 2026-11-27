@@ -32,3 +32,20 @@ The card lifts from the app's frontmost window (else a small card at the top cen
 - Event or timer sources conform to `StatusIntegration` (`start`/`stop`; see `SpotifyIntegration`, `BrowserMusicIntegration`).
 - A `TaskIntegration` sets `flyBundleIDs` and a task new since the last poll flies in (the first poll never does).
 - Browser media comes through the NotchApps extension (`browser-extension/`, `BrowserMediaBridge`); see its README.
+
+## Claude artifacts
+
+An artifact (a page published on claude.ai) can start a timer in the notch: `ArtifactTimerIntegration` ("Claude artifact timer" in
+Settings → Integrations → Tasks, off until switched on) plus `browser-extension/chromium/artifact.js` (extension 0.11+, runs in the top frame of
+claude.ai). The artifact runs in an iframe and talks to the top window:
+
+```js
+top.postMessage({ __notchappsArtifact: 'hello' }, '*')   // is the extension there? answer: { __notchapps: 'artifactState', ready: true, running }
+top.postMessage({ __notchappsArtifact: 'start', id, title, rect: {x, y, w, h}, inner: {w: innerWidth, h: innerHeight} }, '*')
+top.postMessage({ __notchappsArtifact: 'stop' }, '*')
+```
+
+`rect` is the clicked button in the artifact's own viewport; the card flies from it. The page hears `artifactState` again when the
+timer starts or stops, also when Stop is pressed in the notch. One timer per tab, and starting a task timer elsewhere stops it
+(`TaskTimerCoordinator`). Only iframes of the claude.ai page itself are heard. Example page: `browser-extension/artifacts/task-timer.html`.
+

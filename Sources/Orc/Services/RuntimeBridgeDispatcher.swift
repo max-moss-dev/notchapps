@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import Foundation
 
@@ -49,6 +50,13 @@ enum RuntimeBridgeDispatcher {
             case "webStatus": return try web.status(app: miniApp, params: params)
             default: return try web.close(app: miniApp, params: params)
             }
+        }
+        if method == "trackerOpen" {
+            guard miniApp.runtimeWebManifest?.permissions.contains(.tracker) == true else {
+                throw BridgeError(code: "permission_denied", message: "Declare the tracker permission in the manifest")
+            }
+            if let source = params["source"] as? String { DayTracker.shared.open(source: source, store: store) }
+            return ["ok": true]
         }
         if method == "trackerGet" || method == "trackerSetOn" {
             guard miniApp.runtimeWebManifest?.permissions.contains(.tracker) == true else {
@@ -104,6 +112,17 @@ enum RuntimeBridgeDispatcher {
             } catch let error as ConnectorService.ConnectorError {
                 throw BridgeError(code: error.code, message: error.message)
             }
+        }
+        if method == "islandPinch" {
+            // A pinch the page itself saw (WebKit's gesture events): outward opens the big view, inward closes it.
+            let scale = (params["scale"] as? NSNumber)?.doubleValue ?? 1
+            AppLog.info("Pinch seen by the page (scale \(scale))", source: "island")
+            let service = IslandService.shared
+            // Only a pinch on the open island itself (not on an app's own window, nor with the pointer elsewhere).
+            guard miniApp.runtimeWebManifest != nil, service.isOpen, service.phase(in: store) == .open,
+                  service.islandRect(in: store).contains(NSEvent.mouseLocation) else { return ["ok": false] }
+            withAnimation(IslandMotion.zoom) { service.setBig(scale > 1, store: store) }
+            return ["ok": true]
         }
         if method == "openSelf" {
             IslandService.shared.openApp(miniApp.id, store: store)
@@ -163,7 +182,7 @@ enum RuntimeBridgeDispatcher {
         return result
     }
 
-    static let surfaceMethods: Set<String> = ["getSurfaces", "surfaceUpdate", "surfaceEnd", "surfaceResize", "surfacePost", "surfaceTracked"]
+    static let surfaceMethods: Set<String> = ["getSurfaces", "surfaceUpdate", "surfaceEnd", "surfaceResize", "surfacePost", "surfaceTracked", "surfaceView"]
 
     /// `orc.surfaces` and `orc.surface(zone)`: zones of the app on this Mac besides its main page. Using a zone needs
     /// the app to declare it in the manifest's `surfaces`.
@@ -172,6 +191,8 @@ enum RuntimeBridgeDispatcher {
         switch method {
         case "getSurfaces":
             return ["device": DeliveryTarget.mac.rawValue, "surfaces": manifest.surfaceList(on: .mac)]
+        case "surfaceView":
+            return ["big": IslandService.shared.bigView]
         case "surfaceTracked":
             // Added with + in the island: the app should keep its status up all the time.
             return ["tracked": (AppStore.shared.settings.islandTrackedApps ?? []).contains(miniApp.id.uuidString)]

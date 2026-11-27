@@ -110,4 +110,36 @@ import Testing
         #expect(OAuthSignIn.parseCallback(URL(string: "notchapps://other/todoist?handoff=h&state=s")!) == nil)
         #expect(OAuthSignIn.parseCallback(URL(string: "notchapps://oauth/todoist?state=s")!) == nil)
     }
+
+    @Test @MainActor func artifactTimerRowsAndKeys() {
+        #expect(ArtifactTimerIntegration.key(for: 12) == "artifact-12")
+        #expect(ArtifactTimerIntegration.tab(fromKey: "artifact-12") == 12)
+        #expect(ArtifactTimerIntegration.tab(fromKey: "notion-12") == nil)
+        var media = BrowserTabMedia(tab: 12, title: "Fix mobile nav overflow", artist: "", album: "", artwork: nil, playing: true, site: "Claude artifact", canNext: false, canPrevious: false)
+        media.kind = "artifact"
+        media.startedAt = 1_000_000
+        let content = ArtifactTimerIntegration.content(media)
+        #expect(content.title == "Fix mobile nav overflow")
+        #expect(content.subtitle == "Claude artifact")
+        #expect(content.startedAt == Date(timeIntervalSince1970: 1000))
+        #expect(content.actions.map(\.id) == ["stop", "open"])
+    }
+
+    @Test @MainActor func artifactTimerIsRegisteredAndCountsTime() {
+        let integration = IntegrationRegistry.shared.all.first { $0.id == "artifact-timer" }
+        #expect(integration != nil)
+        #expect(integration?.tracksTime == true)
+    }
+
+    @Test func artifactTimerLinks() {
+        func parse(_ text: String) -> ArtifactTimerIntegration.LinkCommand? { ArtifactTimerIntegration.parse(link: URL(string: text)!) }
+        #expect(parse("notchapps://timer/start?title=Fix%20mobile%20%20nav") == .start(title: "Fix mobile nav"))
+        #expect(parse("notchapps://timer/stop") == .stop)
+        #expect(parse("notchapps://timer/start") == nil)
+        #expect(parse("notchapps://timer/start?title=%20") == nil)
+        #expect(parse("notchapps://timer/other") == nil)
+        #expect(parse("notchapps://settings/start?title=x") == nil)
+        #expect(parse("https://timer/start?title=x") == nil)
+        #expect(parse("notchapps://timer/start?title=\(String(repeating: "a", count: 500))") == .start(title: String(repeating: "a", count: 200)))
+    }
 }

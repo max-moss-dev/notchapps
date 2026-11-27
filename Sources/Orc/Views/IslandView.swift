@@ -339,20 +339,20 @@ struct IslandView: View {
         .help("Settings")
     }
 
-    /// Keeps the full view open, wherever the pointer goes, until it is pressed again.
+    /// The big view: the island becomes a large fixed window, wherever the pointer goes, until it is pressed again.
     private var pinButton: some View {
-        Button { withAnimation(OrcMotion.snappy) { service.setPinned(!service.pinned, store: store) } } label: {
-            Image(systemName: service.pinned ? "pin.fill" : "pin")
+        Button { withAnimation(IslandMotion.zoom) { service.setBig(!service.bigView, store: store) } } label: {
+            Image(systemName: service.bigView ? "pin.fill" : "pin")
                 .font(.system(size: 11, weight: .semibold))
-                .rotationEffect(.degrees(service.pinned ? 0 : 45))
-                .foregroundStyle(.white.opacity(service.pinned ? 0.95 : 0.55))
+                .rotationEffect(.degrees(service.bigView ? 0 : 45))
+                .foregroundStyle(.white.opacity(service.bigView ? 0.95 : 0.55))
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(Color.white.opacity(service.pinned ? 0.18 : 0.08)))
+                .background(Circle().fill(Color.white.opacity(service.bigView ? 0.18 : 0.08)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help(service.pinned ? "Unpin: the island closes when the pointer leaves again" : "Pin: keep the island open")
+        .help(service.bigView ? "Back to the island" : "Big view: a large window that stays open (or pinch outward)")
     }
 
     /// Every island app's content (its page, or the native card) sits in one row; a swipe slides the row so the shown app
@@ -389,7 +389,7 @@ struct IslandView: View {
                 let isLauncher = item == .launcher
                 let visible = wide ? (open && cell != nil) : (open && (isLauncher ? onLauncher : (!onLauncher && index == shownIndex)))
                 // The menu waits above the island; the pages sink a little while it is down.
-                let shift: CGFloat = wide ? 0 : (isLauncher ? (onLauncher ? 0 : -size.height) : (onLauncher ? 28 : 0))
+                let shift: CGFloat = wide ? 0 : (isLauncher ? (onLauncher ? 0 : -26) : (onLauncher ? 18 : 0))
                 slot(for: item, visible: visible, width: wide ? (cell?.width ?? width) : width)
                     .frame(width: wide ? (cell?.width ?? width) : width)
                     .offset(x: wide ? (cell.map { $0.midX - width / 2 } ?? 0) : (isLauncher ? 0 : CGFloat((index ?? shownIndex) - shownIndex) * width + service.dragOffset),
@@ -720,8 +720,11 @@ private struct IslandLauncher: View {
                         }
                     }
                 }
+                // The big view is wide: the tiles keep their normal size, centred, not stretched over the whole window.
+                .frame(maxWidth: service.bigView ? IslandGeometry.openWidth - 28 : .infinity)
             }
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
     }
 }
@@ -1726,8 +1729,8 @@ struct IslandFlightCard: View {
     }
 }
 
-/// A soft band of colour that breathes out from under the bare notch while the pointer rests on it and nothing runs.
-/// The black notch covers its middle, so only a rim of light shows around the edge.
+/// A faint, slow light that breathes out from under the bare notch while the pointer rests on it and nothing runs.
+/// The black notch covers its middle, so only a soft rim shows around the edge. Cool and quiet: it must not draw the eye.
 private struct IslandIdleGlow: View {
     let active: Bool
 
@@ -1736,15 +1739,13 @@ private struct IslandIdleGlow: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(LinearGradient(
-                    colors: [Color(red: 0.93, green: 0.47, blue: 0.36), Color(red: 0.96, green: 0.36, blue: 0.62),
-                             Color(red: 0.55, green: 0.42, blue: 0.98), Color(red: 0.30, green: 0.68, blue: 1.0)],
-                    startPoint: UnitPoint(x: 0.5 + 0.6 * cos(t * 1.4), y: 0), endPoint: UnitPoint(x: 0.5 - 0.6 * cos(t * 1.4), y: 1)))
-                .hueRotation(.degrees(sin(t * 0.9) * 25))
-                .blur(radius: 7)
+                    colors: [Color(red: 0.62, green: 0.70, blue: 0.86), Color(red: 0.74, green: 0.68, blue: 0.90)],
+                    startPoint: UnitPoint(x: 0.5 + 0.35 * cos(t * 0.7), y: 0), endPoint: UnitPoint(x: 0.5 - 0.35 * cos(t * 0.7), y: 1)))
+                .blur(radius: 9)
                 .offset(y: 3)
-                .opacity(active ? 0.55 + 0.2 * sin(t * 2.2) : 0)
-                .scaleEffect(active ? 1 : 0.7, anchor: .top)
-                .animation(.easeOut(duration: 0.35), value: active)
+                .opacity(active ? 0.26 + 0.06 * sin(t * 1.3) : 0)
+                .scaleEffect(active ? 1 : 0.85, anchor: .top)
+                .animation(.easeInOut(duration: 0.5), value: active)
         }
         .allowsHitTesting(false)
     }

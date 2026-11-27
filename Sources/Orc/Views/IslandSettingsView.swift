@@ -134,6 +134,18 @@ struct IslandSettingsView: View {
                         .help("Paused processes stay in the island")
                 }
             }
+            row("Wave") {
+                chips {
+                    let on = store.settings.islandWaves ?? true
+                    IslandChip(title: "Off", on: !on) { withAnimation(OrcMotion.snappy) { store.setIslandWaves(false) } }
+                        .help("Questions and notices do not send rings across the screen")
+                    IslandChip(title: "On", on: on) {
+                        withAnimation(OrcMotion.snappy) { store.setIslandWaves(true) }
+                        IslandWave.shared.play(tint: nil, geometry: service.geometry, store: store)
+                    }
+                    .help("Rings spread from the notch across the screen when something asks for attention (a preview plays now)")
+                }
+            }
             row("Announce") {
                 chips {
                     ForEach([0.0, 2, 3, 5], id: \.self) { seconds in

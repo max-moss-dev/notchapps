@@ -26,4 +26,6 @@ origin. The private key is not kept; the Web Store gives its own ID (see the boa
    pick `browser-extension/chromium` (or Settings → Show extension folder).
 3. Reload the tabs that were already open.
 
+`chromium/artifact.js` (claude.ai only) lets a Claude artifact start a timer in the notch; see docs/integrations.md, Claude artifacts. After updating the extension, reload it and the claude.ai tabs.
+
 Safari needs a separate Safari Web Extension inside the app (Xcode); not built yet.

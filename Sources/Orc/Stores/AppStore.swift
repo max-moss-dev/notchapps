@@ -132,9 +132,9 @@ final class AppStore: ObservableObject {
 
     func setIntegration(_ id: String, enabled: Bool) {
         var updated = settings
-        var list = Set(updated.integrationsEnabled ?? [])
-        if enabled { list.insert(id) } else { list.remove(id) }
-        updated.integrationsEnabled = list.isEmpty ? nil : list.sorted()
+        var off = Set(updated.integrationsDisabled ?? [])
+        if enabled { off.remove(id) } else { off.insert(id) }
+        updated.integrationsDisabled = off.isEmpty ? nil : off.sorted()
         if updated != settings { settings = updated }
         if !enabled { IslandService.shared.end(appID: IntegrationRegistry.sourceID(for: id)) }
     }
@@ -184,6 +184,12 @@ final class AppStore: ObservableObject {
     func setIslandKeepPausedMedia(_ keep: Bool) {
         var updated = settings
         updated.islandKeepPausedMedia = keep ? nil : false
+        if updated != settings { settings = updated }
+    }
+
+    func setIslandWaves(_ on: Bool) {
+        var updated = settings
+        updated.islandWaves = on ? nil : false
         if updated != settings { settings = updated }
     }
 
@@ -604,7 +610,7 @@ final class AppStore: ObservableObject {
         orcFolderURL.appendingPathComponent("Data", isDirectory: true)
     }
 
-    private func dataDirectoryURL(forFolder folder: String) -> URL {
+    func dataDirectoryURL(forFolder folder: String) -> URL {
         dataRootURL.appendingPathComponent(folder, isDirectory: true)
     }
 

@@ -29,8 +29,9 @@ struct DayTrackerLog: Codable, Equatable {
 
     static let untitled = "No task"
     static let keepDays: Double = 120
-    /// Switches shorter than this (a task paused and resumed at once) are not kept as their own segment.
-    static let minimumSegment: TimeInterval = 1
+    /// Switches shorter than this (a task paused and resumed at once) are not kept as their own segment, and a segment that
+    /// resumes within this long of its own end carries on instead of starting a new row (the log showed rows of 0:00).
+    static let minimumSegment: TimeInterval = 10
 
     /// When the tracker was switched on; nil while it is off.
     var startedAt: Date?
@@ -81,6 +82,12 @@ struct DayTrackerLog: Codable, Equatable {
     }
 
     private mutating func open(_ running: Running?, now: Date) {
+        // The same task again right after it closed: it never stopped.
+        if let last = segments.indices.last, let end = segments[last].end, now.timeIntervalSince(end) < Self.minimumSegment,
+           segments[last].source == running?.source, segments[last].title == (running?.title ?? Self.untitled) {
+            segments[last].end = nil
+            return
+        }
         segments.append(DayTrackerSegment(start: now, end: nil, source: running?.source,
                                           title: running?.title ?? Self.untitled, app: running?.app))
     }
@@ -256,7 +263,7 @@ final class DayTracker: ObservableObject {
                 "start": ms(day.start), "total": day.total, "untitled": day.untitled,
                 "parts": day.parts.map { part -> [String: Any] in
                     ["start": ms(part.start), "end": part.end.map(ms) ?? NSNull(), "title": part.title,
-                     "app": part.app ?? NSNull(), "untitled": part.isUntitled]
+                     "app": part.app ?? NSNull(), "untitled": part.isUntitled, "source": part.source ?? NSNull()]
                 },
             ] as [String: Any],
             // Calls from the browser extension: they run beside tasks, so they are not part of the day's total.
@@ -273,6 +280,20 @@ final class DayTracker: ObservableObject {
     func notifyTimeApp() {
         guard let app = AppStore.shared.allMiniApps.first(where: { $0.runtimeID == "time" }) else { return }
         SurfacePages.emit(appID: app.id, type: "tracker", data: [:])
+    }
+
+    /// A click on a log row: brings the task forward. A task of an outside source (the Productive timer) goes to its tab
+    /// while that still runs; a task of a mini app (Tasks) opens the app and tells its page which one (`focus`).
+    func open(source: String, store: AppStore) {
+        let parts = source.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let appID = UUID(uuidString: parts[0]) else { return }
+        if IntegrationRegistry.shared.integration(source: appID) != nil {
+            IntegrationRunner.shared.perform("open", source: appID, key: parts[1])
+            return
+        }
+        guard store.miniApp(with: appID) != nil else { return }
+        IslandService.shared.openApp(appID, store: store)
+        SurfacePages.emit(appID: appID, type: "focus", data: ["zone": "island", "key": parts[1]])
     }
 
     /// A button on the tracker's row.

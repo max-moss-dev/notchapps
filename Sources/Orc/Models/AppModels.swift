@@ -717,6 +717,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// Nil or true: a paused process (`playing: false`, music, a video, a timer) stays in the island with its Play
     /// button. False: it leaves until it runs again.
     var islandKeepPausedMedia: Bool?
+    /// Nil or true: rings spread from the notch across the screen when something asks for attention. False: off.
+    var islandWaves: Bool?
     /// Nil or true: the process last opened in the island takes the closed island. False: it keeps what it shows.
     var islandMiniFollowsOpened: Bool?
     /// Whose notch is drawn when several notch apps run (NotchApps, Orc, NotchNook...): the app's lowercased name, nil until
@@ -729,8 +731,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandSeveralTimers: Bool?
     /// Programs outside Orc that asked to show in the island (`orc-island`, agent hooks), with the user's answer.
     var islandSources: [IslandSource]?
-    /// Ids of the integrations (`IntegrationRegistry`) the user switched on.
+    /// Legacy: ids of the integrations the user switched on, from when integrations started off. No longer read; every
+    /// integration is on unless listed in `integrationsDisabled`.
     var integrationsEnabled: [String]?
+    /// Ids of the integrations (`IntegrationRegistry`) the user switched off. Nil means all are on. An integration that
+    /// needs a token or a permission still waits for it while on.
+    var integrationsDisabled: [String]?
     /// `IslandHUD.Kind` raw values the island does not show (volume, brightness, keyboard, battery). Nil shows all.
     var islandHUDOff: [String]?
     /// Ids of island apps the user added with + to show all the time (the app hears it as `tracked`, for example Memory &

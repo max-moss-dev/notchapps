@@ -148,6 +148,8 @@ async function injectIntoOpenTabs() {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['page.js'], world: 'MAIN' }).catch(() => {});
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
     if (tab.url && tab.url.startsWith('https://meet.google.com/')) chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['meet.js'] }).catch(() => {});
+    if (tab.url && tab.url.startsWith('https://claude.ai/')) chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['artifact.js'] }).catch(() => {});
+    if (tab.url && /^https:\/\/([^/]*\.)?notion\.(so|com|site)\//.test(tab.url)) chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['notion.js'] }).catch(() => {});
   }
 }
 

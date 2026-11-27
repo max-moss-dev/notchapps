@@ -15,7 +15,7 @@ import Testing
     }
 
     @Test func shipsTheApps() throws {
-        #expect(Set(try folders().map(\.lastPathComponent)) == ["notes", "pomodoro", "running-apps", "time"])
+        #expect(Set(try folders().map(\.lastPathComponent)) == ["artifacts", "notes", "pomodoro", "running-apps", "time"])
     }
 
     @Test func everyAppIsAnIslandPageWithNoBackend() throws {

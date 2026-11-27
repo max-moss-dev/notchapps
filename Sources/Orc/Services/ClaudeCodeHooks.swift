@@ -4,6 +4,7 @@ import Foundation
 ///
 /// - `UserPromptSubmit`: the session works; a live process with the project, the prompt and a running time.
 /// - `PreToolUse`: the same process says which tool runs.
+/// - `PostToolUse` (Artifact tool only): the published artifact goes to the Artifacts app's list (`ArtifactLog`).
 /// - `PermissionRequest`: a question with Allow and Deny. The answer goes back to Claude Code as the hook's output; with
 ///   no answer within `answerSeconds` the hook prints nothing and Claude Code asks in the terminal as usual.
 /// - `Notification` (`idle_prompt`, `permission_prompt`, `agent_needs_input`): waits for the user in the terminal.
@@ -37,6 +38,11 @@ final class ClaudeCodeHooks {
             let tool = payload["tool_name"] as? String ?? "a tool"
             let detail = Self.describe(tool: tool, input: payload["tool_input"] as? [String: Any])
             island.update(appID: source.id, key: work, content: working(project: project, detail: detail, session: session))
+        case "PostToolUse":
+            // Only the Artifact tool matters here: the Artifacts app lists what the session published.
+            if let entry = ArtifactLog.entry(from: payload) {
+                ArtifactLog.record(entry, in: AppStore.shared.dataDirectoryURL(forFolder: ArtifactLog.folderName))
+            }
         case "PermissionRequest":
             let tool = payload["tool_name"] as? String ?? "a tool"
             var question = IslandContent(icon: "hand.raised.fill", title: "\(project): allow \(tool)?",
@@ -113,10 +119,11 @@ final class ClaudeCodeHooks {
     /// The hook command, with the path quoted for `sh -c`.
     nonisolated static var command: String { "\"$HOME/Library/Application Support/\(AppIdentity.folderName)/bin/orc-island\" hook claude-code" }
 
-    /// Events Orc listens to, with the `timeout` (seconds) each hook gets. Events that take a matcher get "*".
-    nonisolated static let events: [(name: String, matcher: Bool, timeout: Int)] = [
-        ("UserPromptSubmit", false, 10), ("PreToolUse", true, 10), ("PermissionRequest", true, Int(answerSeconds) + 15),
-        ("Notification", true, 10), ("Stop", false, 10), ("SessionEnd", true, 10),
+    /// Events Orc listens to, with the `timeout` (seconds) each hook gets. Events that take a matcher get "*", except
+    /// `PostToolUse`, which only runs for the Artifact tool (the Artifacts app).
+    nonisolated static let events: [(name: String, matcher: String?, timeout: Int)] = [
+        ("UserPromptSubmit", nil, 10), ("PreToolUse", "*", 10), ("PostToolUse", "Artifact", 10),
+        ("PermissionRequest", "*", Int(answerSeconds) + 15), ("Notification", "*", 10), ("Stop", nil, 10), ("SessionEnd", "*", 10),
     ]
 
     /// Whether `~/.claude/settings.json` already runs Orc's hook.
@@ -154,7 +161,7 @@ final class ClaudeCodeHooks {
             }
             if connect {
                 var group: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": event.timeout]]]
-                if event.matcher { group["matcher"] = "*" }
+                if let matcher = event.matcher { group["matcher"] = matcher }
                 groups.append(group)
             }
             hooks[event.name] = groups.isEmpty ? nil : groups

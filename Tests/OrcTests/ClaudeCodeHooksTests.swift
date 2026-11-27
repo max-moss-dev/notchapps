@@ -58,4 +58,64 @@ struct ClaudeCodeHooksTests {
         #expect(specific["hookEventName"] as? String == "PermissionRequest")
         #expect((specific["decision"] as? [String: Any])?["behavior"] as? String == "allow")
     }
+
+    @Test func listensToThePostToolUseOfTheArtifactToolOnly() throws {
+        let url = try tempSettings(nil)
+        try ClaudeCodeHooks.setConnected(true, settingsURL: url)
+        let hooks = try #require(try read(url)["hooks"] as? [String: Any])
+        let post = try #require(hooks["PostToolUse"] as? [[String: Any]])
+        #expect(post.first?["matcher"] as? String == "Artifact")
+    }
+
+    @Test func artifactEntryFromAPublish() throws {
+        let payload: [String: Any] = [
+            "tool_name": "Artifact", "cwd": "/Users/x/Projects/site",
+            "tool_input": ["file_path": "/tmp/pricing-table.html", "title": "Pricing table"],
+            "tool_response": "Published. https://claude.ai/artifact/ab12-CD_3 (private). Watching: yes",
+        ]
+        let entry = try #require(ArtifactLog.entry(from: payload, now: Date(timeIntervalSince1970: 100)))
+        #expect(entry == ArtifactEntry(url: "https://claude.ai/artifact/ab12-CD_3", title: "Pricing table", project: "site", at: 100_000))
+    }
+
+    @Test func artifactEntryReadsJSONResultsAndFallsBackToTheFileName() throws {
+        let payload: [String: Any] = [
+            "tool_name": "Artifact", "tool_input": ["file_path": "/tmp/report.html"],
+            "tool_response": ["url": "https://claude.ai/code/artifact/0f0f-aa"],
+        ]
+        let entry = try #require(ArtifactLog.entry(from: payload))
+        #expect(entry.url == "https://claude.ai/code/artifact/0f0f-aa")
+        #expect(entry.title == "report")
+    }
+
+    @Test func artifactEntryIgnoresEverythingElse() {
+        let link = "https://claude.ai/artifact/abc"
+        #expect(ArtifactLog.entry(from: ["tool_name": "Bash", "tool_response": link]) == nil)
+        #expect(ArtifactLog.entry(from: ["tool_name": "Artifact", "tool_input": ["action": "list"], "tool_response": link]) == nil)
+        #expect(ArtifactLog.entry(from: ["tool_name": "Artifact", "tool_input": ["asset": true], "tool_response": link]) == nil)
+        #expect(ArtifactLog.entry(from: ["tool_name": "Artifact", "tool_input": ["file_path": "/a.html"], "tool_response": "Refused"]) == nil)
+        #expect(ArtifactLog.entry(from: ["tool_name": "Artifact", "tool_input": ["url": "https://evil.example/artifact/abc"], "tool_response": "ok"]) == nil)
+    }
+
+    @Test func artifactListKeepsNewestFirstWithoutDoubles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("orc-artifacts-\(UUID().uuidString)")
+        ArtifactLog.record(ArtifactEntry(url: "https://claude.ai/artifact/a", title: "A", project: "p", at: 1), in: folder)
+        ArtifactLog.record(ArtifactEntry(url: "https://claude.ai/artifact/b", title: "B", project: "p", at: 2), in: folder)
+        // An update without a title keeps the old one and moves to the front.
+        ArtifactLog.record(ArtifactEntry(url: "https://claude.ai/artifact/a", title: "", project: "", at: 3), in: folder)
+        let data = try Data(contentsOf: folder.appendingPathComponent(ArtifactLog.fileName))
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let list = try #require(root["artifacts"] as? [[String: Any]])
+        #expect(list.map { $0["title"] as? String } == ["A", "B"])
+        #expect(list.first?["project"] as? String == "p")
+        #expect(list.first?["at"] as? Double == 3)
+    }
+
+    @Test func artifactListIsCapped() {
+        var list: [ArtifactEntry] = []
+        for i in 0..<(ArtifactLog.limit + 5) {
+            list = ArtifactLog.merged(ArtifactEntry(url: "https://claude.ai/artifact/\(i)", title: "t", project: "", at: Double(i)), into: list)
+        }
+        #expect(list.count == ArtifactLog.limit)
+        #expect(list.first?.at == Double(ArtifactLog.limit + 4))
+    }
 }

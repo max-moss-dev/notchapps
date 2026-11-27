@@ -282,7 +282,7 @@ final class BrowserMediaBridge {
                                playing: state["playing"] as? Bool ?? false, duration: number("duration"), position: number("position"),
                                site: text("site", 100), canNext: state["canNext"] as? Bool ?? false,
                                canPrevious: state["canPrevious"] as? Bool ?? false,
-                               kind: state["kind"] as? String == "timer" ? "timer" : "media",
+                               kind: ["timer", "notion", "artifact"].contains(state["kind"] as? String ?? "") ? state["kind"] as! String : "media",
                                startedAt: (state["startedAt"] as? NSNumber)?.doubleValue.nilIfNotFinite,
                                trackID: (state["timerId"] as? String).map { String($0.prefix(40)) },
                                todayMinutes: number("todayMinutes"), taskID: (state["taskId"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) },

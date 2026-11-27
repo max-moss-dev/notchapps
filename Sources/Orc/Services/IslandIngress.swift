@@ -218,7 +218,7 @@ final class IslandIngress {
     # orc-island: show processes in the Orc island (written by Orc; it is replaced on every start).
     #   orc-island hook <source> < hook-input.json   forward an agent hook event (Claude Code: source claude-code)
     #   orc-island send '<json>'                     send one message, see IslandIngress.swift for the fields
-    SOCK="$HOME/Library/Application Support/\(AppIdentity.folderName)/island.sock"
+    SOCK="$HOME/Library/Application Support/\#(AppIdentity.folderName)/island.sock"
     [ -S "$SOCK" ] || exit 0
     case "$1" in
       hook)

@@ -156,7 +156,7 @@ final class IntegrationRegistry: ObservableObject {
     static let shared = IntegrationRegistry()
 
     let all: [any Integration] = [RemindersIntegration(), TodoistIntegration(), ProductiveIntegration(), ProductiveTimerIntegration(),
-                                 NotionIntegration(), SpotifyIntegration(), BrowserMusicIntegration()]
+                                 NotionIntegration(), NotionTimerIntegration(), ArtifactTimerIntegration(), SpotifyIntegration(), BrowserMusicIntegration()]
 
     /// Last error of each integration, shown in Settings.
     @Published private(set) var errors: [String: String] = [:]
@@ -184,7 +184,8 @@ final class IntegrationRegistry: ObservableObject {
     func integration(source: UUID) -> (any Integration)? { bySource[source] }
     private lazy var bySource: [UUID: any Integration] = Dictionary(uniqueKeysWithValues: all.map { ($0.sourceID, $0) })
 
-    func isEnabled(_ id: String, in store: AppStore) -> Bool { (store.settings.integrationsEnabled ?? []).contains(id) }
+    /// Every integration is on unless the user switched it off.
+    func isEnabled(_ id: String, in store: AppStore) -> Bool { !(store.settings.integrationsDisabled ?? []).contains(id) }
 
     /// Sources of the integrations that are on; the island keeps their rows.
     func activeSourceIDs(in store: AppStore) -> Set<UUID> {

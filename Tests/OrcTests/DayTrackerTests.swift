@@ -49,12 +49,13 @@ import Testing
         #expect(log.segments.map(\.title) == ["Design", "Review"])
     }
 
-    @Test func blipShorterThanASecondIsDropped() {
+    @Test func blipIsDroppedAndTheTaskBeforeItCarriesOn() {
         var log = DayTrackerLog()
         log.start(now: at(0), running: nil)
         log.follow(design, now: at(5))
         log.follow(nil, now: at(5).addingTimeInterval(0.4))
-        #expect(log.segments.map(\.title) == ["No task", "No task"])
+        #expect(log.segments.map(\.title) == ["No task"])
+        #expect(log.segments[0].end == nil)
     }
 
     @Test func segmentsAcrossMidnightAreSplitByDay() {

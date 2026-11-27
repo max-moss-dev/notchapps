@@ -232,6 +232,17 @@ private struct RuntimeWebView: NSViewRepresentable {
     /// `window.notch`: what a bundled app's page may ask NotchApps for. See docs/apps.md.
     private var injectedBridgeScript: String {
         """
+        (function () {
+          // WebKit turns a trackpad pinch over a page into gesture events: the island's big view follows them.
+          let sent = false;
+          const send = e => {
+            if (sent || !window.notch || window.notch.environment.surface !== 'island') return;
+            if (e.scale > 1.1 || e.scale < 0.9) { sent = true; window.notch.invoke('islandPinch', { scale: e.scale }); }
+          };
+          window.addEventListener('gesturestart', e => { sent = false; e.preventDefault(); }, { passive: false });
+          window.addEventListener('gesturechange', e => { e.preventDefault(); send(e); }, { passive: false });
+          window.addEventListener('gestureend', e => { e.preventDefault(); sent = false; }, { passive: false });
+        })();
         window.notch = {
           environment: {
             version: 1,
@@ -266,6 +277,7 @@ private struct RuntimeWebView: NSViewRepresentable {
               update(content) { return notch.invoke('surfaceUpdate', Object.assign({}, content || {}, { zone })); },
               end(id) { return notch.invoke('surfaceEnd', id == null ? { zone } : { zone, id: String(id) }); },
               tracked() { return notch.invoke('surfaceTracked', { zone }).then(r => !!(r && r.tracked)); },
+              view() { return notch.invoke('surfaceView', { zone }).then(r => ({ big: !!(r && r.big) })); },
               resize(size) { return notch.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
               post(data) { return notch.surfaces.post(data, zone); },
               on(type, callback) {
@@ -277,7 +289,8 @@ private struct RuntimeWebView: NSViewRepresentable {
           app: { open() { return window.notch.invoke('openSelf'); } },
           tracker: {
             get(offset = 0) { return window.notch.invoke('trackerGet', { offset }); },
-            setOn(on, offset = 0) { return window.notch.invoke('trackerSetOn', { on, offset }); }
+            setOn(on, offset = 0) { return window.notch.invoke('trackerSetOn', { on, offset }); },
+            open(source) { return window.notch.invoke('trackerOpen', { source }); }
           },
           productive: {
             get() { return window.notch.invoke('productiveGet'); },

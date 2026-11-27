@@ -49,3 +49,14 @@ button.small { width: 24px; height: 24px; }
 
 .seg.meeting .name::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--blue, #5aa9ff); vertical-align: middle; }
 .seg.meeting .via { color: var(--blue, #5aa9ff); }
+
+.seg.link { cursor: pointer; }
+.seg.link .name { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color 0.15s; }
+.seg.link:hover .name { text-decoration-color: var(--fg-3); }
+
+/* Big view: one larger, limited size. The page keeps its own height (the island caps it); the log gets more rows. */
+html.big main { padding: 14px 24px 20px; font-size: 14px; }
+html.big .total { font-size: 40px; }
+html.big .log { max-height: 420px; }
+html.big .seg { grid-template-columns: 160px 1fr auto; min-height: 42px; }
+html.big .seg .range { font-size: 13px; }

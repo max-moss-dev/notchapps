@@ -93,6 +93,11 @@ enum SurfacePages {
         }
     }
 
+    /// Sends one event to every page of every app (the big view switching on or off).
+    static func emitAll(type: String, data: [String: Any] = [:]) {
+        for appID in Set(entries.map(\.appID)) { emit(appID: appID, type: type, data: data) }
+    }
+
     /// Calls `window.notch._surfaceEvent(event)` in the app's pages: all zones or one, skipping the pages of `exceptZone`.
     static func emit(appID: UUID, zone: SurfaceZone? = nil, exceptZone: SurfaceZone? = nil, type: String, data: [String: Any] = [:]) {
         let event: [String: Any] = ["type": type, "data": data]
@@ -169,6 +174,10 @@ struct IslandGeometry: Equatable {
     static let wideFrom: Double = 1.12
     static let windowWidth: CGFloat = 1040
     static let maxBodyHeight: CGFloat = 480
+    /// The big view: the open island as one larger, limited size (pin icon, or a pinch outward). Pages grow to their content up to this tall.
+    static let bigBodyHeight: CGFloat = 660
+    static let bigWidth: CGFloat = 780
+    static let bigMinHeight: CGFloat = 260
     /// The settings view inside the open island.
     static let settingsHeight: CGFloat = 455
     static let defaultPageHeight: CGFloat = 150
@@ -195,7 +204,7 @@ struct IslandGeometry: Equatable {
     }
 
     var windowFrame: NSRect {
-        let height = notch.height + Self.maxBodyHeight + 24
+        let height = notch.height + max(Self.maxBodyHeight, Self.bigBodyHeight) + 24
         return NSRect(x: (screenFrame.midX + offsetX - Self.windowWidth / 2).rounded(), y: screenFrame.maxY - height, width: Self.windowWidth, height: height)
     }
 
@@ -214,7 +223,7 @@ enum IslandMotion {
     static let open = Animation.spring(response: 0.46, dampingFraction: 0.64)
     /// The hover preview grows one line with a softer, still visible bounce.
     static let preview = Animation.spring(response: 0.4, dampingFraction: 0.68)
-    static let close = Animation.spring(response: 0.36, dampingFraction: 1)
+    static let close = Animation.spring(response: 0.44, dampingFraction: 0.84)
     /// The bare notch swelling under the pointer: small, quick and springy.
     static let idleHover = Animation.spring(response: 0.32, dampingFraction: 0.52)
     /// Between the closed states (ears, preview, HUD): quick, with only a trace of bounce.
@@ -222,7 +231,9 @@ enum IslandMotion {
     static let swipe = Animation.spring(response: 0.34, dampingFraction: 0.88)
     /// The content follows the shape: a beat later on open, and gone quickly on close so the shape shrinks clean.
     static let contentIn = Animation.spring(response: 0.4, dampingFraction: 0.86).delay(0.05)
-    static let contentOut = Animation.easeOut(duration: 0.12)
+    static let contentOut = Animation.easeInOut(duration: 0.2)
+    /// In and out of the big view: one smooth curve, no bounce (the page reflows on every frame, an overshoot would show).
+    static let zoom = Animation.timingCurve(0.22, 0.8, 0.24, 1, duration: 0.5)
     static func toggle(_ open: Bool) -> Animation { open ? self.open : close }
     /// How far content sits above its place while the island is closed, so it lowers into view on open.
     static let appearOffset: CGFloat = 12
@@ -458,7 +469,12 @@ final class IslandService: ObservableObject {
     /// ✕ on an app's page: the app is closed, not the island. It goes back to the apps list, and the island opens on the
     /// list (or the running things) next time, not on this app.
     func closeApp(store: AppStore) {
-        if let id = displayedPage(in: store)?.appID { keptIDs.removeAll { $0 == id } }
+        if let id = displayedPage(in: store)?.appID {
+            keptIDs.removeAll { $0 == id }
+            // Closing the app takes its rows out of the island too (a paused timer would otherwise keep it as the home
+            // page, and the app could never be closed). A running timer keeps running, hidden until it ends or warns.
+            for activity in activities where activity.appID == id { dismiss(activity) }
+        }
         lastOpenedAppID = nil
         openedAppID = nil
         select(.launcher, store: store)
@@ -570,6 +586,9 @@ final class IslandService: ObservableObject {
         if !activity.waits { miniID = miniActivity?.id ?? activity.id }
         if let index { activities.remove(at: index) }
         activities.insert(activity, at: 0)
+        if starts, activity.waits || activity.content.alarm, IslandController.shared.isShowing {
+            IslandWave.shared.play(tint: activity.content.tint, geometry: geometry, store: AppStore.shared)
+        }
         if starts, activity.content.alarm { raiseAlarm() }
         else if starts, mayAnnounce(appID, in: AppStore.shared) { announce(activity) }
         settleAlarm()
@@ -922,7 +941,10 @@ final class IslandService: ObservableObject {
     }
 
     func resize(_ app: MiniAppDefinition, height: CGFloat) {
-        pageHeights[app.id] = min(max(height.rounded(), 60), IslandGeometry.maxBodyHeight)
+        let value = min(max(height.rounded(), 60), IslandGeometry.bigBodyHeight)
+        // The page reports its new height just after the big view switched: grow with the shape, not in a second jump.
+        if Date().timeIntervalSince(lastBigChange) < 0.9 { withAnimation(IslandMotion.zoom) { pageHeights[app.id] = value } }
+        else { pageHeights[app.id] = value }
     }
 
     /// Drops activities of apps that were deleted or no longer declare the island.
@@ -994,6 +1016,7 @@ final class IslandService: ObservableObject {
 
     func close(store: AppStore) {
         if pinned { pinned = false }
+        setBigFlag(false)
         withAnimation(IslandMotion.close) { setOpen(false, store: store) }
     }
 
@@ -1097,10 +1120,11 @@ final class IslandService: ObservableObject {
 
     /// Whether the open island shows the wide view: scaled up, on the dashboard (not the launcher), with something to show.
     func isWide(in store: AppStore) -> Bool {
-        scale(in: store) > CGFloat(IslandGeometry.wideFrom) && displayedPage(in: store) != .launcher && !wideItems(in: store).isEmpty
+        !bigView && scale(in: store) > CGFloat(IslandGeometry.wideFrom) && displayedPage(in: store) != .launcher && !wideItems(in: store).isEmpty
     }
 
     func openWidth(in store: AppStore) -> CGFloat {
+        if bigView { return IslandGeometry.bigWidth }
         let base = max(IslandGeometry.openWidth, geometry.notch.width + IslandGeometry.earWidth * 2)
         // The island widens with the scale at once (pinch, ⌘+): the pages stretch; past `wideFrom` it also shows the active
         // apps side by side.
@@ -1114,8 +1138,13 @@ final class IslandService: ObservableObject {
 
     func bodyHeight(for app: MiniAppDefinition?) -> CGFloat {
         guard let app else { return 0 }
-        if usesMainPage(app) { return IslandGeometry.mainPageHeight }
-        if app.runtimeWebManifest?.entry(for: .island) != nil { return pageHeights[app.id] ?? IslandGeometry.defaultPageHeight }
+        if usesMainPage(app) { return bigView ? IslandGeometry.bigBodyHeight : IslandGeometry.mainPageHeight }
+        // An island page sizes itself to its content. The big view is one limited size: the page's own height, at most
+        // `bigBodyHeight`, at least `bigMinHeight`; otherwise it is cut at `maxBodyHeight`.
+        if app.runtimeWebManifest?.entry(for: .island) != nil {
+            let height = pageHeights[app.id] ?? IslandGeometry.defaultPageHeight
+            return bigView ? min(max(height, IslandGeometry.bigMinHeight), IslandGeometry.bigBodyHeight) : min(height, IslandGeometry.maxBodyHeight)
+        }
         let content = activity(for: app.id)?.content
         if content?.style == .media { return IslandGeometry.mediaCardHeight - (content?.progress == nil ? 26 : 0) }
         return 64 + (content?.progress != nil ? 12 : 0) + (content?.actions.isEmpty == false ? 36 : 0)
@@ -1272,13 +1301,50 @@ final class IslandService: ObservableObject {
         if value && displayedPage(in: store) == nil { return }
         if value { stopAnnouncing() }
         pinned = value
-        if !value { pinReleasesOnLeave = false; pinPointerSeen = false }
+        if !value { pinReleasesOnLeave = false; pinPointerSeen = false; setBigFlag(false) }
         if value { setOpen(true, store: store) } else { IslandController.shared.closeIfOutside(store: store) }
+    }
+
+    /// The big view: the pinned island grows into a large fixed window, like a native app. The pin icon and a pinch
+    /// outward switch it on; pressing the pin again, or pinching in, switches it off and unpins.
+    @Published private(set) var bigView = false
+
+    func setBig(_ value: Bool, store: AppStore) {
+        guard value != bigView else { return }
+        if value {
+            setPinned(true, store: store)
+            guard pinned else { return }
+            pinReleasesOnLeave = false
+            setBigFlag(true)
+        } else {
+            setPinned(false, store: store)
+            setBigFlag(false)
+        }
+    }
+
+    private var lastBigChange = Date.distantPast
+
+    private func setBigFlag(_ value: Bool) {
+        guard value != bigView else { return }
+        bigView = value
+        lastBigChange = Date()
+        layoutVersion += 1
+        // Growing: the pages switch to their big layout a beat after the frame starts to grow, so they are not squeezed
+        // into the small frame; shrinking: at once.
+        if value {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 140_000_000)
+                guard self?.bigView == true else { return }
+                SurfacePages.emitAll(type: "view", data: ["zone": "island", "big": true])
+            }
+        } else {
+            SurfacePages.emitAll(type: "view", data: ["zone": "island", "big": false])
+        }
     }
 
     /// The pin ends when there is nothing left to show.
     func dropPinIfEmpty(store: AppStore) {
-        if pinned && displayedPage(in: store) == nil { pinned = false }
+        if pinned && displayedPage(in: store) == nil { pinned = false; setBigFlag(false) }
     }
 
     func setOpen(_ open: Bool, store: AppStore) {
@@ -1301,6 +1367,7 @@ final class IslandService: ObservableObject {
             hud = nil
         } else {
             showingSettings = false
+            setBigFlag(false)
         }
         previewing = false
         // The process last opened in the island takes the closed island on leaving.
@@ -1411,14 +1478,11 @@ final class IslandController {
         if let pinch = NSEvent.addLocalMonitorForEvents(matching: [.magnify, .smartMagnify], handler: { [weak self] event in
             MainActor.assumeIsolated { self?.magnified(event, store: store) == true } ? nil : event
         }) { monitors.append(pinch) }
-        // The same without the trackpad gesture: ⌘ + - 0 on the keyboard, ⌘ + two-finger scroll, over the open island.
-        if let keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel], handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.scaledByKeyOrScroll(event, store: store) == true } ? nil : event
-        }) { monitors.append(keys) }
-        // A pinch that never arrives is hard to tell from one that was ignored: say what the system sent.
-        if let probe = NSEvent.addGlobalMonitorForEvents(matching: [.magnify], handler: { _ in
-            AppLog.info("Pinch seen by another app's window, not delivered to NotchApps (move the pointer onto the open island)", source: "island")
-        }) { monitors.append(probe) }
+        // A pinch the system sends to another app's window (the island is not the key window, the pointer is on it): the
+        // global monitor sees it, so the gesture works there too. It cannot consume the event.
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.magnify, .smartMagnify], handler: { [weak self] event in
+            MainActor.assumeIsolated { _ = self?.magnified(event, store: store) }
+        }) { monitors.append(global) }
         let outside: (NSEvent) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.outsideClick(store: store) } }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: outside) { monitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { event in outside(event); return event }) {
@@ -1609,60 +1673,38 @@ final class IslandController {
         }
     }
 
-    /// ⌘ + / ⌘ - / ⌘ 0 and ⌘ + scroll over the open island. Returns whether the event was used.
-    private func scaledByKeyOrScroll(_ event: NSEvent, store: AppStore) -> Bool {
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
-              service.isOpen, service.phase(in: store) == .open,
-              service.islandRect(in: store).contains(NSEvent.mouseLocation) else { return false }
-        let current = Double(service.scale(in: store))
-        if event.type == .scrollWheel {
-            guard abs(event.scrollingDeltaY) > 0.1 else { return true }
-            let next = min(max(current + Double(event.scrollingDeltaY) * 0.004, IslandGeometry.minScale), IslandGeometry.maxScale)
-            withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.9)) { service.liveScale = CGFloat(next) }
-            // Saved a moment after the last scroll event.
-            scrollScaleSave?.cancel()
-            let work = DispatchWorkItem { [weak self] in
-                MainActor.assumeIsolated {
-                    if let live = self?.service.liveScale { self?.service.liveScale = nil; store.setIslandScale(Double(live)) }
-                }
-            }
-            scrollScaleSave = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
-            return true
-        }
-        let step = 0.2
-        switch event.charactersIgnoringModifiers {
-        case "=", "+": withAnimation(IslandMotion.state) { store.setIslandScale(current + step) }
-        case "-": withAnimation(IslandMotion.state) { store.setIslandScale(current - step) }
-        case "0": withAnimation(IslandMotion.state) { store.setIslandScale(1) }
-        default: return false
-        }
-        return true
-    }
-
-    private var scrollScaleSave: DispatchWorkItem?
-
     /// Handles a pinch over the open island. Returns whether it was used.
     private func magnified(_ event: NSEvent, store: AppStore) -> Bool {
         let inside = service.isOpen && service.phase(in: store) == .open && service.islandRect(in: store).contains(NSEvent.mouseLocation)
-        if event.phase == .began { AppLog.info("Pinch received (open island: \(inside))", source: "island") }
+        // A new pinch starts after a pause (the phase is not always reported).
+        let at = event.timestamp
+        if event.phase == .began || event.phase == .mayBegin || at - lastPinchAt > 0.35 {
+            pinchTotal = 0; pinchDone = false
+            AppLog.info("Pinch received by the host (type \(event.type.rawValue), phase \(event.phase.rawValue), over the open island: \(inside))", source: "island")
+        }
+        lastPinchAt = at
         guard inside else { return false }
+        defer { if event.phase == .ended || event.phase == .cancelled { pinchTotal = 0; pinchDone = false } }
+        // Two-finger double tap toggles the big view; a pinch outward opens it, a pinch inward closes it.
         if event.type == .smartMagnify {
-            let now = service.scale(in: store)
-            withAnimation(IslandMotion.state) { store.setIslandScale(now > IslandGeometry.wideFrom ? 1 : 1.6) }
+            withAnimation(IslandMotion.zoom) { service.setBig(!service.bigView, store: store) }
             return true
         }
-        let current = service.liveScale ?? service.scale(in: store)
-        let next = min(max(current * (1 + event.magnification), CGFloat(IslandGeometry.minScale)), CGFloat(IslandGeometry.maxScale))
-        withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.9)) { service.liveScale = next }
-        if event.phase == .ended || event.phase == .cancelled {
-            // Saved once, when the fingers lift.
-            let value = Double(next)
-            service.liveScale = nil
-            store.setIslandScale(value)
+        guard !pinchDone else { return true }
+        pinchTotal += event.magnification
+        if !service.bigView, pinchTotal > 0.12 {
+            pinchDone = true
+            withAnimation(IslandMotion.zoom) { service.setBig(true, store: store) }
+        } else if service.bigView, pinchTotal < -0.12 {
+            pinchDone = true
+            withAnimation(IslandMotion.zoom) { service.setBig(false, store: store) }
         }
         return true
     }
+
+    private var pinchTotal: CGFloat = 0
+    private var pinchDone = false
+    private var lastPinchAt: TimeInterval = 0
 
     /// Click mode: a click anywhere outside the open island closes it.
     /// A click anywhere outside the open island closes it at once, in every mode (not the keep-open margin: that is

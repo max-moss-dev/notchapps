@@ -9,6 +9,7 @@
 </head>
 <body>
 <main id="app">
+  <section class="panel" id="panel"></section>
   <section class="prod" id="prod" hidden>
     <div class="prod-main">
       <img class="prod-icon" id="prodIcon" alt="" hidden>
@@ -36,6 +37,7 @@
       <div class="current-text">
         <span class="caption">Working on</span>
         <div class="current-title" id="currentTitle"></div>
+        <div class="badges" id="currentBadges" hidden></div>
       </div>
       <div class="current-time num" id="currentTime">0:00</div>
       <div class="current-actions">
@@ -55,10 +57,12 @@
   <form class="add" id="addForm" autocomplete="off">
     <textarea id="addInput" rows="1" placeholder="Add a task (Shift+Return for a new line)" maxlength="1000"></textarea>
   </form>
-  <footer class="footer" id="footer" hidden>
+  <footer class="footer" id="footer">
     <button class="ghost link" id="toggleDone"></button>
+    <button class="ghost link" id="badgesBtn" title="Priority and type badges">Badges</button>
     <button class="ghost link" id="clearDone">Clear</button>
   </footer>
+  <div class="menu" id="menu" hidden></div>
 </main>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>

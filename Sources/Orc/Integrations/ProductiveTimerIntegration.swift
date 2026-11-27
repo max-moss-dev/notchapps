@@ -379,10 +379,12 @@ final class ProductiveTimerIntegration: StatusIntegration {
     /// Time on the task: what Productive had logged before (the task's worked time, or at least this entry's time: a
     /// timer on a budget line has no task), plus this run. An older extension sends only the entry-based start.
     nonisolated static func usedSeconds(_ media: BrowserTabMedia, now: Date) -> Double {
-        let before = max(media.workedMinutes ?? 0, media.entryMinutes ?? 0) * 60
+        // Session only: what Productive's own timer shows (this time entry's time, plus the run), not the task's total.
+        let sessionOnly = ProductiveSessionOnly.contains(media.limitKey)
+        let entry = (media.entryMinutes ?? 0) * 60
+        let before = sessionOnly ? entry : max(media.workedMinutes ?? 0, media.entryMinutes ?? 0) * 60
         guard media.playing else { return before }
-        // Session only: the clock (and the limit) count this run alone.
-        if let run = media.runStartedAt { return (ProductiveSessionOnly.contains(media.limitKey) ? 0 : before) + max(0, now.timeIntervalSince1970 - run / 1000) }
+        if let run = media.runStartedAt { return before + max(0, now.timeIntervalSince1970 - run / 1000) }
         if let started = media.startedAt { return max(0, now.timeIntervalSince1970 - started / 1000) }
         return before
     }

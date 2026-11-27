@@ -13,6 +13,7 @@
   $('prev').innerHTML = ARROW.left;
   $('next').innerHTML = ARROW.right;
 
+  const MIN_ROW_MS = 5000;
   let snap = null;
   let snapAt = Date.now();
   let offset = 0;
@@ -21,6 +22,8 @@
   /// "5:20" (hours:minutes) for totals, "1:05:09" for a running clock.
   const hm = seconds => { const m = Math.floor(Math.max(0, seconds) / 60); return Math.floor(m / 60) + ':' + pad(m % 60); };
   const clock = seconds => { const s = Math.floor(Math.max(0, seconds)); const h = Math.floor(s / 3600); return (h ? h + ':' + pad(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + pad(s % 60); };
+  /// A length for a log row: seconds under a minute ("42s"), else hours:minutes.
+  const span = seconds => seconds < 60 ? Math.max(0, Math.floor(seconds)) + 's' : hm(seconds);
   const time = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const dayName = (ms, off) => {
     if (off === 0) return 'Today';
@@ -71,6 +74,8 @@
     // Tasks and calls in one list, newest first. A call runs beside a task, so it has its own look and no share of the total.
     const rows = day.parts.map(p => ({ ...p, meeting: false }))
       .concat(meets.parts.map(p => ({ ...p, meeting: true, app: p.site, untitled: false })))
+      // A closed stretch of a few seconds (old data: a task paused and resumed) is noise, not a row.
+      .filter(r => r.end == null || r.end - r.start >= MIN_ROW_MS)
       .sort((a, b) => b.start - a.start);
     const key = JSON.stringify([offset, rows.length, rows[0] && rows[0].start, rows.map(r => r.end == null), on]);
     if (list.dataset.key !== key) {
@@ -78,7 +83,12 @@
       list.innerHTML = '';
       for (const part of rows) {
         const li = document.createElement('li');
-        li.className = 'seg' + (part.end == null ? ' live' : '') + (part.meeting ? ' meeting' : '');
+        const linked = !part.meeting && !part.untitled && !!part.source;
+        li.className = 'seg' + (part.end == null ? ' live' : '') + (part.meeting ? ' meeting' : '') + (linked ? ' link' : '');
+        if (linked) {
+          li.title = 'Open the task';
+          li.addEventListener('click', () => safely(notch.tracker.open(part.source)));
+        }
         const range = document.createElement('span');
         range.className = 'range num';
         range.textContent = time(part.start) + ' – ' + (part.end == null ? 'now' : time(part.end));
@@ -106,7 +116,7 @@
     for (const len of list.querySelectorAll('.len')) {
       const start = Number(len.dataset.start);
       const end = len.dataset.end === '' ? now : Number(len.dataset.end);
-      len.textContent = hm((end - start) / 1000);
+      len.textContent = span((end - start) / 1000);
     }
     const empty = $('empty');
     empty.hidden = rows.length > 0;
@@ -120,6 +130,13 @@
   $('prev').addEventListener('click', () => { offset -= 1; load(); });
   $('next').addEventListener('click', () => { if (offset < 0) { offset += 1; load(); } });
 
+  // Big view: the island is a large fixed window; the log then fills it.
+  const setBig = big => { document.documentElement.classList.toggle('big', !!big); lastHeight = 0; setTimeout(resize, 0); };
+  if (notch?.island) {
+    safely(notch.island.view().then(v => setBig(v.big)));
+    notch.island.on('view', v => setBig(v.big));
+  }
+
   if (notch?.surfaces) notch.surfaces.on(event => { if (event.type === 'tracker') load(); });
   const tick = setInterval(render, 1000);
   load();
@@ -128,7 +145,8 @@
 
   let lastHeight = 0;
   function resize() {
-    const height = Math.max(60, Math.min(480, Math.ceil($('app').getBoundingClientRect().height)));
+    const big = document.documentElement.classList.contains('big');
+    const height = Math.max(60, Math.min(big ? 660 : 480, Math.ceil($('app').getBoundingClientRect().height)));
     if (height !== lastHeight && notch?.island) { lastHeight = height; safely(notch.island.resize(height)); }
   }
   new ResizeObserver(resize).observe($('app'));

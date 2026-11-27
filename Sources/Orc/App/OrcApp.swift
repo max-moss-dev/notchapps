@@ -76,6 +76,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // notchapps://settings or notchapps://settings/integrations (apps, about, notch) opens the settings popup.
                 if url.host == "settings" {
                     IslandSettingsPopup.shared.show(tab: IslandSettingsTab(rawValue: url.lastPathComponent) ?? (url.lastPathComponent == "about" ? .updates : nil))
+                } else if url.host == "timer" {
+                    // notchapps://timer/start?title=… from a Claude artifact's timer button (see ArtifactTimerIntegration).
+                    AppLog.info("Artifact timer link: \(url.absoluteString.prefix(120))", source: "island")
+                    let registry = IntegrationRegistry.shared
+                    if registry.isEnabled(ArtifactTimerIntegration.id, in: .shared),
+                       let integration = registry.integration(ArtifactTimerIntegration.id) as? ArtifactTimerIntegration,
+                       let command = ArtifactTimerIntegration.parse(link: url) {
+                        integration.handle(link: command, mouse: NSEvent.mouseLocation)
+                    }
                 } else { OAuthSignIn.shared.handle(url: url) }
             }
         }

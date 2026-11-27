@@ -167,6 +167,9 @@ is not running, so hooks never fail because of it.
 backup in `settings.json.orc-backup`): a prompt starts a live process (project, prompt, then the tool that runs, time
 counting up); a permission request asks Allow / Deny in the island for 45 s, then falls back to the terminal; idle or
 waiting in the terminal shows "needs you"; Stop ends the work and leaves "done" waiting; SessionEnd clears the session.
+The `Artifact` tool's `PostToolUse` (matcher `Artifact`) feeds the Artifacts app: `ArtifactLog` finds the claude.ai link in the result
+and keeps the newest 50 (url, title, project, time) in `Data/artifacts/artifacts.json`, which the page reads with `notch.readDataFile`.
+Already connected? Connect Claude Code once more to add the hook.
 
 ## JavaScript API
 

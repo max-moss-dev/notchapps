@@ -5,6 +5,9 @@
   // A newer copy (the extension was updated while the tab stayed open) takes over from the older one.
   const VERSION = 17;
   if (window.top !== window || (window.__notchappsPage && window.__notchappsPage.version >= VERSION)) return;
+  // Notion has no media of its own to report, and notion.js (the play button) owns the tab's state there: this script
+  // would clear it and take over the click that starts a timer.
+  if (/(^|\.)notion\.(so|com|site)$/.test(location.hostname)) return;
   if (window.__notchappsPage && window.__notchappsPage.stop) window.__notchappsPage.stop();
   let stopped = false;
   const timers = [];

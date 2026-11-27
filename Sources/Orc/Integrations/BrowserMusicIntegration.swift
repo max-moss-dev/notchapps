@@ -181,8 +181,8 @@ final class BrowserMusicIntegration: StatusIntegration {
     }
 
     private func receive(_ tab: Int, _ media: BrowserTabMedia?) {
-        // A Productive timer is the Productive integration's.
-        if media?.kind == "timer" { return }
+        // A Productive or Notion timer belongs to its own integration.
+        if let media, media.kind != "media" { return }
         let island = IslandService.shared
         // Script-found media gives way to the extension's.
         if currentID != nil { currentID = nil; island.end(appID: sourceID, key: "media") }

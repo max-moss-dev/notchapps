@@ -23,6 +23,11 @@
         "label": "Chat: bundled notch apps, cut from Orc",
         "url": "vscode://anthropic.claude-code/open?session=13cf5dbf-48c5-48a7-8241-93fb11a4825b",
         "kind": "chat"
+      },
+      {
+        "label": "Chat: Artifacts app",
+        "url": "vscode://anthropic.claude-code/open?session=97386650-2cbf-49dd-acd4-008f030d73a6",
+        "kind": "chat"
       }
     ],
     "materials": [
@@ -340,6 +345,26 @@
             "done": true
           }
         ]
+      },
+      {
+        "id": "twave",
+        "title": "Screen-wide wave for attention items",
+        "done": true,
+        "review": true,
+        "note": "New Sources/Orc/Services/IslandWave.swift: click-through panel over the screen, three rings spread from the notch in the item's tint. Fired in IslandService.update when an attention or alarm item starts. Setting islandWaves (Settings > Island > Wave, on by default); skipped with Reduce Motion. Also fixed orc-island script path (raw string did not fill in the folder name). Checked with a test ask and screenshots; not checked: other tint colours, external display."
+      },
+      {
+        "id": "tnotionplay",
+        "title": "Notion play button: block runs as a timer in the notch",
+        "done": true,
+        "review": true,
+        "note": "browser-extension/chromium/notion.js adds a play button beside the hovered Notion block; click sends a tab state of kind \"notion\" (+ gesture for the flight picture). New NotionTimerIntegration (Settings > Integrations > Notion timer, needs the extension) shows it as a task timer with Stop/Open and flies it in from the block. page.js skips notion hosts so it does not clear that state. Extension 0.8.0, reload it in chrome://extensions. Tests: NotionTimerTests (4). NOT checked against real Notion: button position beside the + and drag handle, text pick-up, picture of the flight. Not logged anywhere yet beyond the notch row. Round 2: all integrations now on by default (settings.integrationsDisabled replaces integrationsEnabled; ones needing a token or permission still wait for it). Play button anchors to Notion's handles and stays still while the pointer is in the row (was jumping to the checkbox). Running block is highlighted (purple left bar + tint) with a clock pill after its text; click the clock to stop. Extension 0.9.0. Checked on a mock page, not real Notion. Round 3: Notion widget. NotionWidgetServer (127.0.0.1:7421, loopback only, token key in user defaults) serves /notion/widget (task list with play buttons), /notion/tasks (from the Notion integration, cached 15 s), /notion/start, /notion/stop. Settings > Integrations > Notion timer > Copy widget link, paste into a Notion Embed block. With the extension (0.10.0) the widget posts to the Notion tab, which flies the card from the task's exact row; without it the app flies it from the click. Checked: server routes with curl, widget start showed in the notch, widget in an iframe on a mock page sent the right row box. NOT checked: Notion actually accepting an http://127.0.0.1 embed, and real task rows (the Notion tasks integration needs the secret and database ID first). Round 4 (the main path now): Notion status timer. NotionTimerIntegration polls the connected database every 5 s (NotionIntegration.runningTasks); a task whose Status/Select is In progress/Doing/В роботі (or a ticked Timer checkbox) shows as a timer counting from first seen, and plays the wave (IslandWave) when it starts (not for what already ran at launch). Stop in the notch PATCHes the status back to Not started / To do / Paused (picked from the database's own options; the secret needs Update content). Errors back off up to 30 s and show in Settings. Tests: NotionStatusTimerTests (8). NOT checked live: needs the user's Notion secret + database; polling, wave and stop write-back untested against real Notion."
+      },
+      {
+        "id": "tartifacts",
+        "title": "Artifacts app: Claude artifacts published from Claude Code, in the island",
+        "done": true,
+        "note": "Done 2026-11-26 (not committed, branch feature/artifacts-app): Apps/artifacts/ (island page: list of artifacts, row opens the claude.ai link with notch.openURL, polls artifacts.json every 3 s, big view scrolls), Sources/Orc/Services/ArtifactLog.swift (parses the Artifact tool result, keeps the newest 50 in Data/artifacts/artifacts.json: url, title, project, at), ClaudeCodeHooks (new PostToolUse hook with matcher Artifact; events matcher is now a String?), AppStore.dataDirectoryURL made internal.\nTests: 6 new in ClaudeCodeHooksTests, shipsTheApps updated; 15 pass via script/test.sh.\nNOT verified: the real payload of the Artifact tool result (the regex looks for https://claude.ai/(code/)?artifact/<id> in tool_response, text or JSON), and the page in the live island. Users already connected must reconnect (Settings, Outside, Connect Claude Code) to get the new hook. No official claude.ai API lists artifacts, so only artifacts published while connected show up."
       }
     ],
     "sections": [
