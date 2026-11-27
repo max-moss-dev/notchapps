@@ -18,6 +18,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/miniapp.py" install --id "$app_id" --name
 
 Check the returned ID with `list`. The app appears in the NotchApps launcher with a compatible local build. Report the app name, what it does, and whether you verified it in the live launcher.
 
+## Live sync and flights with an Artifact
+
+For an Artifact that flies a card into the notch or shares state with a miniapp, call the NotchApps connector tool `get_notch_artifact_kit` (Claude Desktop extension) and follow it. It covers both sides. Add flights only for the actions the user names.
+
 ## Local bridge
 
 - `window.notch.island.update({ title, subtitle, icon, tint, endsAt, actions })` publishes status from this app. Set `endsAt` to Unix milliseconds for a countdown, or use `startedAt` for elapsed time. Actions take `{ id, title, icon }`. Handle actions with `island.on('action', ({ id }) => …)`. Clear status with `island.end()`.

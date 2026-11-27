@@ -1,0 +1,31 @@
+{
+  "manifest_version": "0.3",
+  "name": "notchapps",
+  "display_name": "NotchApps",
+  "version": "1.3.0",
+  "description": "Create and update NotchApps miniapps from a Claude Desktop chat on your Mac.",
+  "author": {
+    "name": "NotchApps"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"]
+    }
+  },
+  "tools": [
+    { "name": "list_notch_apps", "description": "List custom apps installed in NotchApps." },
+    { "name": "get_notch_app", "description": "Read the HTML of a custom NotchApps app before updating it." },
+    { "name": "save_notch_app", "description": "Install a new miniapp or update an existing one in NotchApps." },
+    { "name": "read_notch_app_sync", "description": "Read a paired miniapp's shared state." },
+    { "name": "write_notch_app_sync", "description": "Store a paired miniapp's shared state." },
+    { "name": "fly_to_notch", "description": "Fly a card from the pointer into the notch." },
+    { "name": "get_notch_artifact_kit", "description": "Get the code an Artifact uses to talk to NotchApps." }
+  ],
+  "compatibility": {
+    "platforms": ["darwin"],
+    "runtimes": { "node": ">=18.14.1" }
+  }
+}

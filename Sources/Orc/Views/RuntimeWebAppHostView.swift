@@ -259,6 +259,16 @@ private struct RuntimeWebView: NSViewRepresentable {
           getAppIcon(params) { return this.invoke('getAppIcon', params); },
           performActiveAppAction(params) { return this.invoke('performActiveAppAction', params); },
           getAppState() { return this.invoke('getAppState'); },
+          artifactSync: {
+            read() { return window.notch.invoke('artifactSyncRead'); },
+            write(state, options = {}) {
+              return window.notch.invoke('artifactSyncWrite', { state, expectedRevision: options.expectedRevision, flight: options.flight });
+            },
+            onChange(callback) {
+              return window.notch.surfaces.on(event => { if (event.type === 'artifactSync') callback(event.data); });
+            }
+          },
+          artifactFlight(options = {}) { return window.notch.invoke('artifactFlight', options); },
           setAppState(params) { return this.invoke('setAppState', params); },
           readDataFile(name) { return this.invoke('readDataFile', { name }).then(r => r && r.text); },
           copyToClipboard(text) { return this.invoke('copyToClipboard', { text }); },

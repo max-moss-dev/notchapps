@@ -108,12 +108,17 @@ PLIST
 
 # assemble_bundle <app_bundle> <built_binary>
 # Lays out Orc.app (Info.plist, icon, binary, Sparkle.framework) and ad-hoc signs it inside-out.
-assemble_bundle() {
+assemble_bundle() (
   local bundle="$1" binary="$2"
   local contents="$bundle/Contents"
   local fw="$contents/Frameworks/Sparkle.framework"
 
   [[ -d "$SPARKLE_FRAMEWORK" ]] || { echo "Sparkle.framework not found at $SPARKLE_FRAMEWORK (run swift build first)" >&2; return 1; }
+
+  local extension_stage
+  extension_stage="$(mktemp -d "${TMPDIR:-/tmp}/notchapps-extension.XXXXXXXX")" || return 1
+  trap 'rm -rf "$extension_stage"' EXIT
+  bash "$ROOT_DIR/script/build_claude_desktop.sh" "$extension_stage/NotchApps.mcpb" || return 1
 
   rm -rf "$bundle"
   mkdir -p "$contents/MacOS" "$contents/Resources" "$contents/Frameworks"
@@ -127,6 +132,7 @@ assemble_bundle() {
   [[ -d "$ROOT_DIR/browser-extension/chromium" ]] && ditto "$ROOT_DIR/browser-extension/chromium" "$contents/Resources/BrowserExtension"
   # The Claude Code plugin also ships with the app for users without a source checkout.
   ditto "$ROOT_DIR/claude-plugin" "$contents/Resources/ClaudePlugin"
+  cp "$extension_stage/NotchApps.mcpb" "$contents/Resources/NotchApps.mcpb"
   # The apps NotchApps ships (island pages), read only inside the bundle.
   rm -rf "$contents/Resources/Apps"
   [[ -d "$ROOT_DIR/Apps" ]] && ditto "$ROOT_DIR/Apps" "$contents/Resources/Apps"
@@ -150,4 +156,4 @@ assemble_bundle() {
   for target in "${targets[@]}"; do
     out="$(codesign --force --sign "$identity" ${flags[@]+"${flags[@]}"} "$target" 2>&1)" || { echo "$out" >&2; return 1; }
   done
-}
+)

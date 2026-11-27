@@ -17,6 +17,7 @@ final class WebSurfaceService: NSObject {
         var errorDescription: String? { message }
     }
 
+    @MainActor
     private final class Surface: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         let key: String
         let appID: UUID

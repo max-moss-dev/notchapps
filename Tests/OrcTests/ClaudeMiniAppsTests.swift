@@ -3,6 +3,51 @@ import Testing
 @testable import Orc
 
 struct ClaudeMiniAppsTests {
+    @Test func artifactStateInteroperatesWithDesktopExtensionJSON() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(try ClaudeMiniApps.readSync(in: folder)["state"] is NSNull)
+
+        let file = folder.appendingPathComponent("artifact-sync.json")
+        let state: [String: Any] = ["phase": "focus", "running": true, "endsAt": 1_800_000_000_000]
+        _ = try ClaudeMiniApps.writeSync(state, in: folder)
+        let written = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        #expect(written?["endsAt"] as? Int == 1_800_000_000_000)
+        try Data(#"{"phase":"focus","running":false,"remaining":4500}"#.utf8).write(to: file, options: .atomic)
+        let paused = try ClaudeMiniApps.readSync(in: folder)["state"] as? [String: Any]
+        #expect(paused?["running"] as? Bool == false)
+        #expect(paused?["remaining"] as? Int == 4500)
+    }
+
+    @Test func newestTimestampWinsAndARepeatedWriteIsNotApplied() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let started: [String: Any] = ["running": true, "ts": 2_000]
+        #expect(try ClaudeMiniApps.writeSync(started, in: folder)["applied"] as? Bool == true)
+        // A retry of the same write changes nothing, so it cannot fly twice.
+        #expect(try ClaudeMiniApps.writeSync(started, in: folder)["applied"] as? Bool == false)
+        let late = try ClaudeMiniApps.writeSync(["running": false, "ts": 1_000], in: folder)
+        #expect(late["applied"] as? Bool == false)
+        #expect((late["state"] as? [String: Any])?["running"] as? Bool == true)
+        #expect(try ClaudeMiniApps.writeSync(["running": false, "ts": 3_000], in: folder)["applied"] as? Bool == true)
+        #expect(throws: (any Error).self) { try ClaudeMiniApps.writeSync(["ts": Double.nan], in: folder) }
+    }
+
+    @Test @MainActor func flightNeedsNoAppAndStartsOutsideTheNotch() {
+        #expect(ClaudeArtifactFlight.content(options: [:], fallbackTitle: "Claude")?.title == "Claude")
+        let content = ClaudeArtifactFlight.content(options: ["title": "Saved", "subtitle": NSNull(), "actions": []], fallbackTitle: "Claude")
+        #expect(content?.title == "Saved")
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let notch = CGRect(x: 620, y: 868, width: 200, height: 32)
+        let size = CGSize(width: 300, height: 64)
+        let middle = ClaudeArtifactFlight.origin(pointer: CGPoint(x: 400, y: 300), screen: screen, notch: notch, size: size)
+        #expect(middle == CGRect(x: 250, y: 268, width: 300, height: 64))
+        let corner = ClaudeArtifactFlight.origin(pointer: CGPoint(x: 1439, y: 1), screen: screen, notch: notch, size: size)
+        #expect(screen.contains(corner))
+        let inside = ClaudeArtifactFlight.origin(pointer: CGPoint(x: 720, y: 890), screen: screen, notch: notch, size: size)
+        #expect(inside.maxY < notch.minY)
+    }
+
     @Test func installedPageIsAnIslandAppWithItsOwnIDAndNoNativePermissions() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let folder = root.appendingPathComponent("claude-fixture")

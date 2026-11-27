@@ -9,6 +9,23 @@ import SwiftUI
 enum IslandFlight {
     private static var panels: [NSPanel] = []
 
+    /// An independent animation: a card flies from `source` into the notch itself. It never changes, grows or announces
+    /// anything in the island, whatever the island shows at that moment.
+    static func intoNotch(from source: CGRect, content: IslandContent, store: AppStore) -> Bool {
+        guard IslandController.shared.isShowing, panels.count < 3,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
+        let geometry = IslandService.shared.geometry
+        let destination = geometry.screenRect(for: geometry.notch)
+        let scale = NSScreen.screens.first(where: { $0.frame.intersects(source) })?.backingScaleFactor ?? 2
+        let renderer = ImageRenderer(content: IslandFlightCard(content: content, size: source.size))
+        renderer.scale = scale
+        guard let image = renderer.nsImage else { return false }
+        let radius = IslandService.radius(for: .compact)
+        animate(image: image, face: nil, from: source, to: destination, top: radius, radius: radius,
+                lifted: false, scale: scale, independent: true, release: {})
+        return true
+    }
+
     /// Flies a card from `screenRect` (screen points, Cocoa coordinates) into the notch, and lets `landing` go to the island
     /// as it arrives. `picture` is the snapshot to fly; without one a card in the island's look is drawn from
     /// `landing.content` (artwork, title, subtitle) at the rect's size. The source's updates are held from the call
@@ -66,7 +83,8 @@ enum IslandFlight {
     }
 
     private static func animate(image: NSImage, face: CGImage?, from source: CGRect, to island: CGRect, top: CGFloat,
-                                radius: CGFloat, lifted: Bool, scale: CGFloat, release: @escaping () -> Void) {
+                                radius: CGFloat, lifted: Bool, scale: CGFloat, independent: Bool = false,
+                                release: @escaping () -> Void) {
         // The card ends as the island's body; its top runs on past the screen's top edge so its upper corners never show.
         let landingRect = CGRect(x: island.minX, y: island.minY, width: island.width, height: island.height + top)
         let margin: CGFloat = 120
@@ -117,7 +135,7 @@ enum IslandFlight {
         status.contentsGravity = .resizeAspect
         status.contentsScale = scale
         clip.addSublayer(picture)
-        clip.addSublayer(status)
+        if !independent { clip.addSublayer(status) }
         card.addSublayer(clip)
         root.layer?.addSublayer(card)
 
@@ -212,7 +230,7 @@ enum IslandFlight {
         // The task's own look gives way to the island's halfway, while it is a pill.
         let showPicture = CAKeyframeAnimation(keyPath: "opacity")
         showPicture.values = [1, 1, 0]
-        showPicture.keyTimes = [0, 0.3, 0.6]
+        showPicture.keyTimes = independent ? [0, 0.7, 1] : [0, 0.3, 0.6]
         showPicture.duration = duration
         picture.add(showPicture, forKey: "fade")
         let showStatus = CAKeyframeAnimation(keyPath: "opacity")

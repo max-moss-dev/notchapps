@@ -20,7 +20,7 @@ enum IslandFlightSound {
     }
 
     static func play() {
-        guard enabled, let buffer else { return }
+        guard enabled, SystemHUD.audioReady, let buffer else { return }
         if engine == nil {
             let engine = AVAudioEngine(), player = AVAudioPlayerNode()
             engine.attach(player)

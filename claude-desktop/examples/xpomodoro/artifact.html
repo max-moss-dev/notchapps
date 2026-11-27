@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>xpomodoro</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#17171a;--mut:#77757d;--card:#fff;--line:#e4e2dc;--acc:#ff4d2e;--ring:#e9e7e1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e10;--fg:#f2f1ee;--mut:#8b8993;--card:#17171a;--line:#26262b;--ring:#26262b}}
+:root[data-theme="dark"]{--bg:#0e0e10;--fg:#f2f1ee;--mut:#8b8993;--card:#17171a;--line:#26262b;--ring:#26262b}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center}
+main{width:min(360px,92vw);background:var(--card);border:1px solid var(--line);border-radius:28px;padding:28px 24px;text-align:center}
+h1{font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);margin:0 0 18px;font-weight:600}
+h1 b{color:var(--acc)}
+.tabs{display:flex;gap:6px;justify-content:center;margin-bottom:22px}
+.tabs button{border:1px solid var(--line);background:none;color:var(--mut);padding:6px 12px;border-radius:99px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.ring{position:relative;width:240px;height:240px;margin:0 auto}
+svg{width:100%;height:100%;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:8}
+.bg{stroke:var(--ring)}
+.fg{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.time{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.row button{font:inherit;font-weight:600;border-radius:99px;padding:12px 18px;cursor:pointer;border:1px solid var(--line);background:none;color:var(--fg)}
+.row .go{background:var(--acc);border-color:var(--acc);color:#fff;min-width:110px}
+.dots{margin-top:20px;display:flex;gap:8px;justify-content:center}
+.dots i{width:10px;height:10px;border-radius:50%;background:var(--ring)}
+.dots i.on{background:var(--acc)}
+.cnt{margin-top:8px;font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+  <h1><b>x</b>pomodoro</h1>
+  <div class="tabs" id="tabs">
+    <button data-m="focus">Фокус</button>
+    <button data-m="short">Пауза</button>
+    <button data-m="long">Довга</button>
+  </div>
+  <div class="ring">
+    <svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle class="fg" id="fg" cx="50" cy="50" r="46"/></svg>
+    <div class="time" id="time">25:00</div>
+  </div>
+  <div class="row">
+    <button class="go" id="go">Старт</button>
+    <button id="skip">Пропуск</button>
+    <button id="reset">Скинути</button>
+  </div>
+  <div class="dots" id="dots"></div>
+  <div class="cnt" id="cnt"></div>
+</main>
+<script>
+/* NotchApps kit: get_notch_artifact_kit. Do not edit. */
+function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStatus = () => {} } = {}) {
+  const HOST = 'host:NotchApps';
+  const now = () => Date.now();
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const valid = value => Boolean(value) && typeof value === 'object' && typeof value.ts === 'number';
+  const storageKey = key ? `notchkit:${key}` : null;
+
+  let state = { ...initial, ts: 0 };
+  try {
+    const saved = storageKey && JSON.parse(localStorage.getItem(storageKey));
+    if (valid(saved)) state = saved;
+  } catch {}
+
+  let channel = null;
+  try { if (storageKey) channel = new BroadcastChannel(storageKey); } catch {}
+
+  let status = 'connecting';
+  const setStatus = next => { if (next !== status) { status = next; onStatus(next); } };
+
+  function keep() {
+    try { if (storageKey) localStorage.setItem(storageKey, JSON.stringify(state)); } catch {}
+  }
+  // A newer snapshot from another view or from the notch. Never writes back.
+  function adopt(next) {
+    if (!valid(next) || next.ts <= state.ts) return;
+    state = next;
+    keep();
+    onState(state);
+  }
+  if (channel) channel.onmessage = event => adopt(event.data);
+
+  const connection = (async () => {
+    const mcp = window.claude && claude.use ? await claude.use('mcp').catch(() => null) : null;
+    if (!mcp) setStatus('unavailable');
+    return mcp;
+  })();
+
+  async function call(tool, input) {
+    const mcp = await connection;
+    if (!mcp) throw { code: 'unavailable' };
+    return (await mcp.callTool(HOST, tool, input, { cache: false })).payload;
+  }
+
+  // Codes where the same call may succeed later by itself.
+  const passing = error => ['rate_limited', 'server_unavailable', 'upstream_error', 'tool_error'].includes(error && error.code);
+  const describe = error => {
+    const code = error && error.code;
+    if (code === 'unavailable' || code === 'not_granted' || code === 'capability_disabled') return 'unavailable';
+    if (code === 'server_not_connected') return 'not_connected';
+    if (['approval_required', 'consent_required', 'not_in_manifest', 'cancelled'].includes(code)) return 'needs_permission';
+    return 'offline';
+  };
+
+  // Writes: only the newest snapshot waits, and it is retried until NotchApps has it.
+  let waiting = null, writing = false;
+  async function pump() {
+    if (writing || !appId) return;
+    writing = true;
+    let failures = 0;
+    while (waiting) {
+      const job = waiting;
+      waiting = null;
+      const input = { id: appId, state: job.state };
+      // A flight belongs to the click: a late retry saves the state without it.
+      if (job.flight && now() - job.at < 4000) input.flight = job.flight;
+      try {
+        const result = await call('write_notch_app_sync', input);
+        adopt(result && result.state);
+        setStatus('ok');
+        failures = 0;
+      } catch (error) {
+        if (!waiting) waiting = job;
+        setStatus(describe(error));
+        if (!passing(error)) break; // tried again on the next action or when the page is shown
+        failures += 1;
+        await sleep(error.retryAfterMs || Math.min(8000, 700 * 2 ** (failures - 1)));
+      }
+    }
+    writing = false;
+  }
+
+  // Reads: one long call that returns as soon as the notch changes something. Paused while the page is hidden.
+  async function listen() {
+    let revision;
+    for (;;) {
+      if (document.hidden) {
+        await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+        revision = undefined;
+        continue;
+      }
+      const started = now();
+      let pause = 2000;
+      try {
+        const result = await call('read_notch_app_sync', revision ? { id: appId, since: revision, wait: 25 } : { id: appId });
+        revision = result && result.revision;
+        const remote = result && result.state;
+        adopt(remote);
+        // Changed here while NotchApps was unreachable (or never saved): send it.
+        if (state.ts > 0 && !writing && !waiting && (!valid(remote) || remote.ts < state.ts)) waiting = { state, at: 0 };
+        if (waiting) pump();
+        setStatus('ok');
+        if (!revision) pause = 8000; // an extension without long reads
+      } catch (error) {
+        revision = undefined;
+        setStatus(describe(error));
+        if (describe(error) === 'unavailable') return;
+        // Gently: failed reads spend the same call limit the next save needs.
+        pause = Math.max(error.retryAfterMs || 0, passing(error) ? 6000 : 15000);
+      }
+      await sleep(Math.max(0, pause - (now() - started)));
+    }
+  }
+  if (appId) listen();
+  else connection.then(mcp => { if (mcp) setStatus('ok'); });
+
+  return {
+    get state() { return state; },
+    get status() { return status; },
+    // Call on a user action with the complete new state. `flight` ({title, subtitle, icon, tint}) also flies a card
+    // from the pointer into the notch.
+    save(next, { flight } = {}) {
+      state = { ...next, ts: Math.max(now(), state.ts + 1) };
+      keep();
+      if (channel) channel.postMessage(state);
+      waiting = { state, flight, at: now() };
+      pump();
+      return state;
+    },
+    // A flight on its own, for any press: no miniapp or shared state needed. Resolves true when a card flew.
+    async fly(flight) {
+      const started = now();
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const result = await call('fly_to_notch', flight);
+          return Boolean(result && result.played);
+        } catch (error) {
+          if (error.code !== 'rate_limited' || (error.retryAfterMs || 0) > 3000 - (now() - started)) {
+            setStatus(describe(error));
+            return false;
+          }
+          await sleep(error.retryAfterMs || 1000);
+        }
+      }
+      return false;
+    }
+  };
+}
+</script>
+<script>
+(function(){
+var D={focus:1500000,short:300000,long:900000};
+var START={v:1,mode:'focus',running:false,endsAt:0,remaining:D.focus,done:0};
+function valid(x){return !!x&&!!D[x.mode]&&typeof x.running==='boolean'&&typeof x.remaining==='number'&&typeof x.endsAt==='number'&&typeof x.done==='number'}
+function copy(x){return{v:1,mode:x.mode,running:x.running,endsAt:x.endsAt,remaining:x.remaining,done:x.done,ts:x.ts||0}}
+function nextPhase(x){
+  if(x.mode==='focus'){x.done++;x.mode=(x.done%4===0)?'long':'short'}else x.mode='focus';
+  x.running=false;x.remaining=D[x.mode];return x;
+}
+/* The state as it is now: a timer whose deadline passed has moved to the next phase. */
+function settle(raw){var x=copy(valid(raw)?raw:START);if(x.running&&x.endsAt<=Date.now())nextPhase(x);return x}
+function left(x){return x.running?Math.max(0,x.endsAt-Date.now()):x.remaining}
+function toggled(x){
+  if(x.running){x.remaining=left(x);x.running=false}else{x.endsAt=Date.now()+x.remaining;x.running=true}
+  return x;
+}
+function fmt(ms){var t=Math.ceil(ms/1000),m=Math.floor(t/60),r=t%60;return (m<10?'0':'')+m+':'+(r<10?'0':'')+r}
+var N={focus:'Фокус',short:'Пауза',long:'Довга пауза'},C=2*Math.PI*46;
+var SYNC={connecting:'Notch: з’єднуюсь…',ok:'Notch ✓',offline:'Notch: немає зв’язку, повторюю',
+  needs_permission:'Notch: потрібен дозвіл',not_connected:'Notch не підключено',unavailable:'Notch: лише в застосунку Claude'};
+var ready=false;
+var notch=notchKit({appId:'claude-xpomodoro',initial:START,onState:function(){draw()},onStatus:function(){draw()}});
+
+/* --- Controls. A card flies into the notch only where `flight` is passed: here, on start and resume. --- */
+function act(change){
+  var next=change(settle(notch.state)),was=settle(notch.state).running;
+  var options={};
+  if(next.running&&!was)options.flight={title:N[next.mode],subtitle:'Таймер іде',icon:'timer',tint:'#FF4D2E',endsAt:next.endsAt};
+  notch.save(next,options);
+  draw();
+}
+
+var $=function(id){return document.getElementById(id)};
+var fg=$('fg');fg.style.strokeDasharray=C;
+function draw(){
+  if(!ready)return;
+  var s=settle(notch.state),l=left(s);
+  $('time').textContent=fmt(l);
+  fg.style.strokeDashoffset=C*(1-l/D[s.mode]);
+  $('go').textContent=s.running?'Пауза':(l<D[s.mode]?'Продовжити':'Старт');
+  document.title=(s.running?fmt(l)+' · ':'')+'xpomodoro';
+  var b=$('tabs').children;for(var i=0;i<b.length;i++)b[i].className=b[i].dataset.m===s.mode?'on':'';
+  var d=$('dots'),n=s.done%4;d.textContent='';
+  for(var j=0;j<4;j++){var e=document.createElement('i');if(j<n)e.className='on';d.appendChild(e)}
+  $('cnt').textContent='Сесій сьогодні: '+s.done+' · '+SYNC[notch.status];
+}
+$('go').onclick=function(){act(toggled)};
+$('skip').onclick=function(){act(nextPhase)};
+$('reset').onclick=function(){act(function(x){x.running=false;x.remaining=D[x.mode];return x})};
+$('tabs').onclick=function(e){var m=e.target.dataset&&e.target.dataset.m;if(m)act(function(x){x.mode=m;x.running=false;x.remaining=D[m];return x})};
+ready=true;
+setInterval(draw,250);
+draw();
+})();
+</script>
+</body>
+</html>

@@ -50,6 +50,8 @@ final class SystemHUD {
     private var lastPower: Bool?
     private var powerSource: CFRunLoopSource?
     private var started = false
+    /// Core Audio has answered once. Until then nothing on the main thread may touch it (see `watchVolume`).
+    private(set) static var audioReady = false
 
     private init() {}
 
@@ -75,7 +77,25 @@ final class SystemHUD {
 
     // MARK: Volume
 
+    /// The first Core Audio call waits for the system's `coreaudiod`. When that daemon is stuck the call does not
+    /// return, so it is made off the main thread: the island starts and works, only without sound and the volume HUD.
     private func watchVolume() {
+        DispatchQueue.global(qos: .utility).async {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                     mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            var device = AudioObjectID(kAudioObjectUnknown)
+            var size = UInt32(MemoryLayout<AudioObjectID>.size)
+            _ = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    Self.audioReady = true
+                    SystemHUD.shared.listenForVolume()
+                }
+            }
+        }
+    }
+
+    private func listenForVolume() {
         var defaultDevice = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                        mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &defaultDevice, .main) { _, _ in

@@ -865,6 +865,8 @@ final class IslandService: ObservableObject {
     private var heldUpdates: [UUID: [(key: String, content: IslandContent)]] = [:]
     private var heldEnds: [UUID: [String?]] = [:]
 
+    func isHoldingFlight(for appID: UUID) -> Bool { flightHolds[appID] != nil }
+
     /// Holds the source's updates until `releaseFlight`, or two seconds at most. Returns the hold's token.
     @discardableResult
     func holdForFlight(_ appID: UUID, landing: (key: String, content: IslandContent)? = nil) -> UUID {

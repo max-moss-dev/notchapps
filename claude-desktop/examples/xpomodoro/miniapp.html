@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:transparent}
+body{font-family:-apple-system,system-ui,sans-serif;color:#f2f1ee;display:flex;align-items:center;justify-content:center;padding:10px 14px;user-select:none}
+.w{display:flex;align-items:center;gap:14px;width:100%}
+.ring{position:relative;width:64px;height:64px;flex:none}
+svg{width:100%;height:100%;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:7}
+.bg{stroke:#2a2a30}
+.fg{stroke:#ff4d2e;stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.t{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.i{flex:1;min-width:0}
+.m{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8993}
+.s{font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b{display:flex;gap:6px;margin-top:8px}
+button{font:inherit;font-size:12px;font-weight:600;border-radius:99px;padding:5px 14px;border:1px solid #33333a;background:none;color:#f2f1ee;cursor:pointer}
+button.go{background:#ff4d2e;border-color:#ff4d2e;color:#fff}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="ring">
+    <svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" id="fg" cx="50" cy="50" r="44"/></svg>
+    <div class="t" id="t">25:00</div>
+  </div>
+  <div class="i">
+    <div class="m" id="m">Фокус</div>
+    <div class="s" id="s">Готово до старту</div>
+    <div class="b">
+      <button class="go" id="go">Старт</button>
+      <button id="nx">Далі</button>
+      <button id="rs">↺</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+var D={focus:1500000,short:300000,long:900000};
+var START={v:1,mode:'focus',running:false,endsAt:0,remaining:D.focus,done:0};
+function valid(x){return !!x&&!!D[x.mode]&&typeof x.running==='boolean'&&typeof x.remaining==='number'&&typeof x.endsAt==='number'&&typeof x.done==='number'}
+function copy(x){return{v:1,mode:x.mode,running:x.running,endsAt:x.endsAt,remaining:x.remaining,done:x.done,ts:x.ts||0}}
+function nextPhase(x){
+  if(x.mode==='focus'){x.done++;x.mode=(x.done%4===0)?'long':'short'}else x.mode='focus';
+  x.running=false;x.remaining=D[x.mode];return x;
+}
+/* The state as it is now: a timer whose deadline passed has moved to the next phase. */
+function settle(raw){var x=copy(valid(raw)?raw:START);if(x.running&&x.endsAt<=Date.now())nextPhase(x);return x}
+function left(x){return x.running?Math.max(0,x.endsAt-Date.now()):x.remaining}
+function toggled(x){
+  if(x.running){x.remaining=left(x);x.running=false}else{x.endsAt=Date.now()+x.remaining;x.running=true}
+  return x;
+}
+function fmt(ms){var t=Math.ceil(ms/1000),m=Math.floor(t/60),r=t%60;return (m<10?'0':'')+m+':'+(r<10?'0':'')+r}
+var N={focus:'Фокус',short:'Пауза',long:'Довга пауза'},KEY='xpomodoro',C=2*Math.PI*44;
+var sync=(window.notch&&window.notch.artifactSync)||null;
+function load(){try{var x=JSON.parse(localStorage.getItem(KEY));return valid(x)?copy(x):null}catch(e){return null}}
+var s=load()||copy(START),syncErr=false;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+
+/* --- State shared with the Artifact. The app keeps it; the newest `ts` wins. --- */
+function adopt(r){
+  var st=r&&r.state;
+  if(valid(st)&&st.ts>s.ts){s=copy(st);persist();draw()}
+}
+function failed(){syncErr=true;draw()}
+function push(){if(sync)sync.write(copy(s)).then(function(r){syncErr=false;adopt(r);draw()},failed)}
+function pull(){
+  if(!sync)return;
+  sync.read().then(function(r){
+    syncErr=false;
+    var st=r&&r.state;
+    adopt(r);
+    /* A press whose save failed is sent again. */
+    if(s.ts>0&&(!valid(st)||st.ts<s.ts))push();
+    draw();
+  },failed);
+}
+if(sync&&sync.onChange)sync.onChange(adopt);
+
+/* --- Controls --- */
+function act(change){
+  var next=change(settle(s));
+  next.ts=Math.max(Date.now(),s.ts+1);
+  s=next;persist();draw();push();
+}
+
+var $=function(id){return document.getElementById(id)},fg=$('fg');fg.style.strokeDasharray=C;
+function draw(){
+  var v=settle(s),l=left(v);
+  $('t').textContent=fmt(l);
+  fg.style.strokeDashoffset=C*(1-l/D[v.mode]);
+  $('m').textContent=N[v.mode]+' · сесій '+v.done;
+  $('s').textContent=(v.running?'Іде таймер':(l<D[v.mode]?'На паузі':'Готово до старту'))+(syncErr?' · без синхр.':'');
+  $('go').textContent=v.running?'Пауза':(l<D[v.mode]?'Далі':'Старт');
+  $('nx').textContent=v.mode==='focus'?'Пропуск':'До фокусу';
+}
+$('go').onclick=function(){act(toggled)};
+$('nx').onclick=function(){act(nextPhase)};
+$('rs').onclick=function(){act(function(x){x.running=false;x.remaining=D[x.mode];return x})};
+document.addEventListener('visibilitychange',pull);
+setInterval(draw,250);
+setInterval(pull,2000);
+draw();pull();
+})();
+</script>
+</body>
+</html>

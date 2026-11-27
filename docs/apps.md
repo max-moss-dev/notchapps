@@ -1,7 +1,7 @@
 # Apps
 
-NotchApps ships built-in apps inside the app bundle. Each app is one island page in the notch. Claude Code
-can also write and install custom island pages on request.
+NotchApps ships built-in apps inside the app bundle. Each app is one island page in the notch. Claude Desktop and
+Claude Code can also write and install custom island pages on request.
 
 | Folder | Name | What it does |
 | --- | --- | --- |
@@ -9,6 +9,46 @@ can also write and install custom island pages on request.
 | `Apps/running-apps` | Memory & CPU | CPU and memory now and the top apps. Kept in the island (pin), the closed notch shows CPU. |
 | `Apps/artifacts` | Artifacts | The Claude artifacts your Claude Code sessions publish, newest first; a row opens the artifact in the browser. Filled by a Claude Code hook (docs/surfaces.md, Outside programs). |
 | `Apps/notes` | Tasks | To-dos with timers. The running task counts up in the closed island and in the day tracker. |
+
+## Custom apps from Claude Desktop
+
+Install `NotchApps.mcpb` in **Claude Desktop → Settings → Desktop app → Extensions → Manage → Advanced settings →
+Install Extension…**. In the older layout, start in **Settings → Extensions**. Open a chat and ask Claude to
+create a miniapp in NotchApps. Enable the NotchApps tools in the chat if prompted. A NotchApps build with the
+custom app loader shows successful installs in its launcher.
+
+The bundled extension is available in **NotchApps → Settings → Integrations → Claude Desktop**.
+Drag the file onto Claude Desktop’s extension drop zone or click **Open in Claude…**.
+
+Build the bundle with `bash script/build_claude_desktop.sh`. It packages the server and its dependencies in
+`dist/NotchApps.mcpb`. The authoring tools read and save custom miniapps in NotchApps' local `ClaudeApps` directory.
+
+### Artifacts and the notch
+
+An Artifact opened in Claude Desktop (its panel or the app installed from it) reaches NotchApps through the
+extension. NotchApps must be running. Claude gets the working browser code from `get_notch_artifact_kit`; ask it to
+fly on the presses you name, or to share state with a miniapp.
+
+| Tool | What it does |
+| --- | --- |
+| `fly_to_notch` | A card flies from the pointer into the notch. Animation only: no miniapp, and the notch does not change. |
+| `read_notch_app_sync` | The miniapp's shared state and its `revision`. With `since` and `wait` (up to 25 s) it answers when the state changes. |
+| `write_notch_app_sync` | Saves the complete state; `flight` flies a card with the same call. |
+| `get_notch_artifact_kit` | The tested JavaScript and rules for the Artifact and the miniapp. |
+
+Rules the code relies on:
+
+- The app is the only writer. A state whose numeric `ts` is not newer than the saved one is not applied.
+- A flight happens only when a page asks for it, and only with a write that was applied. It is never inferred from
+  state, and it does not depend on which app is in front.
+- Claude allows an Artifact about 30 tool calls a minute across all its open views. Pages therefore wait for changes
+  with one long read instead of polling, save only on user actions, and retry a refused save.
+- The shared snapshot is a JSON object of at most 16 KB, stored apart from each app's other data. A miniapp uses
+  `window.notch.artifactSync.read()`, `.write(state)` and `.onChange(callback)`, scoped to itself, and
+  `window.notch.artifactFlight(options)`.
+- Timers share their deadline and each side derives the passing of time while drawing; nothing saves on a timer.
+
+`claude-desktop/examples/xpomodoro` is a complete pair: `artifact.html` and `miniapp.html`.
 
 ## Custom apps from Claude Code
 

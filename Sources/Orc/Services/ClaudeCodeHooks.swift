@@ -132,7 +132,7 @@ final class ClaudeCodeHooks {
         return text.contains("orc-island")
     }
 
-    nonisolated enum ConnectError: LocalizedError {
+    enum ConnectError: LocalizedError {
         case unreadable
         var errorDescription: String? { "~/.claude/settings.json is not valid JSON; fix it or add the hooks by hand." }
     }

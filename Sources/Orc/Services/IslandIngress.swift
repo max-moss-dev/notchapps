@@ -77,6 +77,26 @@ final class IslandIngress {
 
     /// The reply line for one message.
     func handle(_ message: [String: Any]) async -> String {
+        // The Claude Desktop extension (claude-desktop/server). Claude asks the user before an artifact may call it.
+        if message["op"] as? String == "notch-flight" {
+            let options = message["params"] as? [String: Any] ?? [:]
+            let played = ClaudeArtifactFlight.play(options: options, fallbackTitle: "Claude", store: AppStore.shared)
+            return Self.reply(["result": ["played": played]])
+        }
+        if message["op"] as? String == "notch-app" {
+            let store = AppStore.shared
+            guard let id = message["id"] as? String, ClaudeMiniApps.owns(id),
+                  let app = store.runtimeWebApps.first(where: { $0.runtimeID == id }),
+                  let method = message["method"] as? String,
+                  ["artifactSyncRead", "artifactSyncWrite"].contains(method) else {
+                return Self.reply(error: "Unknown Claude miniapp or operation")
+            }
+            do {
+                let result = try await RuntimeBridgeDispatcher.call(method: method, params: message["params"] as? [String: Any] ?? [:],
+                                                                    miniApp: app, store: store)
+                return Self.reply(["result": result])
+            } catch { return Self.reply(error: error.localizedDescription) }
+        }
         guard let key = (message["source"] as? String).flatMap(Self.validKey) else { return Self.reply(error: "source must be 1–40 of a-z, 0-9 and -") }
         let op = message["op"] as? String ?? "update"
         guard let source = admit(key: key, message: message) else {

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings → Integrations: switch each one on, give it the permission or token it needs.
@@ -14,6 +15,9 @@ struct IntegrationsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if let extensionURL = Bundle.main.url(forResource: "NotchApps", withExtension: "mcpb") {
+                ClaudeDesktopExtensionCard(extensionURL: extensionURL)
+            }
             ForEach(IntegrationCategory.allCases, id: \.self) { category in
                 let items = registry.all.filter { $0.category == category }
                 if !items.isEmpty {
@@ -146,6 +150,59 @@ struct IntegrationsSettingsView: View {
             HStack(spacing: 6) {
                 Text(help).font(.system(size: 12)).foregroundStyle(.secondary)
                 if let url { Link("Open", destination: url).font(.system(size: 12)) }
+            }
+        }
+    }
+}
+
+private struct ClaudeDesktopExtensionCard: View {
+    let extensionURL: URL
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            OrcSectionTitle("Claude Desktop").padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 10) {
+                Label(extensionURL.lastPathComponent, systemImage: "doc")
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(Rectangle())
+                    .onDrag { NSItemProvider(object: extensionURL as NSURL) }
+                    .accessibilityHint("Drag to the extension drop zone in Claude Desktop")
+                Text("Drag this file into Claude Desktop’s extension settings.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Open in Claude…", action: openInClaude)
+                        .buttonStyle(SecondaryButtonStyle())
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([extensionURL])
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                if let error {
+                    Text(error)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WorkspaceChrome.destructiveColor)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(OrcCard())
+        }
+    }
+
+    private func openInClaude() {
+        let workspace = NSWorkspace.shared
+        guard let claude = workspace.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") else {
+            error = "Install Claude Desktop to open the extension."
+            return
+        }
+        error = nil
+        workspace.open([extensionURL], withApplicationAt: claude, configuration: .init()) { _, launchError in
+            if launchError != nil {
+                Task { @MainActor in error = "Couldn’t open the extension. Reveal it in Finder and drag it into Claude Desktop." }
             }
         }
     }

@@ -19,9 +19,33 @@ enum RuntimeBridgeDispatcher {
         "getActiveApps", "getAppIcon", "getLargeContainerUsage", "getContainerUsage", "getContainerDiskUsage",
         "performContainerAction", "getAppState", "setAppState", "createTask", "listTasks", "getTask",
         "appendTask", "reloadApps", "getBackendStatus", "getBackendLogs", "restartBackend",
+        "artifactSyncRead", "artifactSyncWrite", "artifactFlight",
     ]
 
     static func call(method: String, params: [String: Any], miniApp: MiniAppDefinition, store: AppStore) async throws -> Any {
+        if method == "artifactSyncRead" || method == "artifactSyncWrite" || method == "artifactFlight" {
+            guard ClaudeMiniApps.owns(miniApp.runtimeID) else {
+                throw BridgeError(code: "permission_denied", message: "Shared artifact state is only available to Claude miniapps")
+            }
+            let folder = store.backendDataDirectory(for: miniApp)
+            if method == "artifactSyncRead" { return try ClaudeMiniApps.readSync(in: folder) }
+            if method == "artifactFlight" {
+                return ["played": ClaudeArtifactFlight.play(options: params, fallbackTitle: miniApp.name, store: store)]
+            }
+            guard let state = params["state"] as? [String: Any] else {
+                throw BridgeError(code: "invalid_parameters", message: "Send a JSON object")
+            }
+            var result = try ClaudeMiniApps.writeSync(state, in: folder, expectedRevision: params["expectedRevision"] as? String)
+            if result["applied"] as? Bool == true {
+                SurfacePages.emit(appID: miniApp.id, type: "artifactSync", data: result)
+                // Only a flight the page asked for, and only with the write that changed something: a repeated write
+                // (a retry after a lost reply) does not fly twice.
+                if let options = params["flight"] as? [String: Any] {
+                    result["played"] = ClaudeArtifactFlight.play(options: options, fallbackTitle: miniApp.name, store: store)
+                }
+            }
+            return result
+        }
         if ClaudeMiniApps.owns(miniApp.runtimeID),
            !surfaceMethods.contains(method), !claudeAppMethods.contains(method) {
             throw BridgeError(code: "permission_denied", message: "This method is unavailable to Claude miniapps")

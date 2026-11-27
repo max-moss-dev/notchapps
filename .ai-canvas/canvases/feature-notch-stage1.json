@@ -365,6 +365,14 @@
         "title": "Artifacts app: Claude artifacts published from Claude Code, in the island",
         "done": true,
         "note": "Done 2026-11-26 (not committed, branch feature/artifacts-app): Apps/artifacts/ (island page: list of artifacts, row opens the claude.ai link with notch.openURL, polls artifacts.json every 3 s, big view scrolls), Sources/Orc/Services/ArtifactLog.swift (parses the Artifact tool result, keeps the newest 50 in Data/artifacts/artifacts.json: url, title, project, at), ClaudeCodeHooks (new PostToolUse hook with matcher Artifact; events matcher is now a String?), AppStore.dataDirectoryURL made internal.\nTests: 6 new in ClaudeCodeHooksTests, shipsTheApps updated; 15 pass via script/test.sh.\nNOT verified: the real payload of the Artifact tool result (the regex looks for https://claude.ai/(code/)?artifact/<id> in tool_response, text or JSON), and the page in the live island. Users already connected must reconnect (Settings, Outside, Connect Claude Code) to get the new hook. No official claude.ai API lists artifacts, so only artifacts published while connected show up."
+      },
+      {
+        "id": "tclaudesync",
+        "title": "Claude Artifact ↔ notch sync",
+        "done": true,
+        "review": true,
+        "note": "Синхронізація Claude Artifact ↔ нотч (2026-11-27).\n\nПричини нестабільності: Claude дає артефакту ~30 викликів конектора за хвилину на всі вікна (встановлена апка теж), а сторінки опитували кожні 2,5 с, тому записи відхилялись без повтору. Політ із встановленої апки гасився перевіркою \"спереду вікно Claude\".\n\nЗроблено: апка — єдиний власник стану (розширення 1.3.0 ходить через island.sock), long-poll читання, повтор записів у notchKit (claude-desktop/server/kit.js, віддається інструментом get_notch_artifact_kit), політ тільки на явний запит (fly_to_notch або flight у записі), летить у сам нотч і не змінює його. SystemHUD більше не блокує головний потік, коли завис coreaudiod. Приклад: claude-desktop/examples/xpomodoro.\n\nПеревірити руками: встановити dist/NotchApps-1.3.0.mcpb у Claude Desktop, натиснути Старт/Паузу в артефакті, встановленій апці та нотчі.",
+        "chatId": "4ed9a72f-c199-4d13-b445-1da508f1e7fa"
       }
     ],
     "sections": [

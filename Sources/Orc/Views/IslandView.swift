@@ -1127,14 +1127,14 @@ private struct IslandActivityRow: View {
 
 /// Catches right-clicks only: every other click passes through to the views under it.
 private struct IslandRightClick: NSViewRepresentable {
-    let action: () -> Void
+    let action: @MainActor () -> Void
 
     func makeNSView(context: Context) -> CatcherView { CatcherView(action: action) }
     func updateNSView(_ view: CatcherView, context: Context) { view.action = action }
 
     final class CatcherView: NSView {
-        var action: () -> Void
-        init(action: @escaping () -> Void) {
+        var action: @MainActor () -> Void
+        init(action: @escaping @MainActor () -> Void) {
             self.action = action
             super.init(frame: .zero)
         }
@@ -1607,6 +1607,7 @@ extension Color {
 /// What the card flying into the notch turns into on the way (`IslandFlight`): the status it lands as, drawn once into
 /// an image, laid out like `IslandBanner` or the closed island's row. `top` is the card's part above the island (past
 /// the screen's top edge), plain black.
+@MainActor
 struct IslandFlightFace: View {
     let activity: IslandService.Activity
     let banner: Bool

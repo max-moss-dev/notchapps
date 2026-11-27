@@ -578,7 +578,7 @@ final class DeliveryServer: ObservableObject {
         case "ping":
             send(["type": "pong"], to: socket)
         case "opened":
-            let app = (message["appId"] as? String).flatMap { app($0, for: device) }
+            let app = (message["appId"] as? String).flatMap { self.app($0, for: device) }
             socket.openedApp = app?.id
             onlineDevices[deviceID] = .some(app?.id)
             if let app { versions[app.id] = store.deliveryVersion(for: app) }
