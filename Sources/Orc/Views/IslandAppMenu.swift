@@ -19,15 +19,11 @@ enum IslandAppMenu {
         }
     }
 
-    /// Groups of items, separated in the menu: the island, closing, settings. Opening and bringing to the notch are not
+    /// Groups of items, separated in the menu: closing, hiding, deleting, settings. Opening and bringing to the notch are not
     /// here: a click on the row or the app already does them.
     static func groups(for appID: UUID, store: AppStore = .shared) -> [[Item]] {
         let service = IslandService.shared
         let running = service.activity(for: appID)
-        let tracked = service.isTracked(appID, in: store)
-        let island = [Item(title: tracked ? "Remove from the island" : "Keep in the island", icon: tracked ? "pin.slash" : "pin") {
-            withAnimation(OrcMotion.snappy) { store.setIslandTracked(appID, tracked: !tracked) }
-        }]
         var close: [Item] = []
         if let running {
             close.append(Item(title: running.waits ? "Dismiss" : "Close", icon: "xmark.circle") {
@@ -55,7 +51,7 @@ enum IslandAppMenu {
                 withAnimation(OrcMotion.snappy) { store.setHiddenFromLauncher(app, hidden: !hidden) }
             })
         }
-        return [island, close, hide, delete, [settingsItem(store: store)]].filter { !$0.isEmpty }
+        return [close, hide, delete, [settingsItem(store: store)]].filter { !$0.isEmpty }
     }
 
     /// The same menu for an AppKit view (the island's web pages), with the app's name and icon on top.
@@ -101,14 +97,14 @@ struct IslandAppContextMenu: View {
 
     var body: some View {
         if let app = store.miniApp(with: appID) {
-            Label(app.name, systemImage: app.icon.isEmpty ? "app.dashed" : app.icon).disabled(true)
+            Label(app.name, systemImage: app.icon.isEmpty ? "app.dashed" : app.icon).labelStyle(.titleAndIcon).disabled(true)
             Divider()
         }
         let groups = IslandAppMenu.groups(for: appID, store: store)
         ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }
             ForEach(Array(group.enumerated()), id: \.offset) { _, item in
-                Button(action: item.run) { Label(item.title, systemImage: item.icon) }.disabled(!item.enabled)
+                Button(action: item.run) { Label(item.title, systemImage: item.icon).labelStyle(.titleAndIcon) }.disabled(!item.enabled)
             }
         }
     }

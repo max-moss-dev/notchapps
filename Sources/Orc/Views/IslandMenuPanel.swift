@@ -18,7 +18,7 @@ final class IslandMenuPanel {
         var run: () -> Void
     }
 
-    /// The app's menu (keep in the island, close..., settings); without an app, the settings alone.
+    /// The app's menu (close, hide, delete, settings); without an app, the settings alone.
     static func show(appID: UUID?, store: AppStore = .shared) {
         let items = appID.map { IslandAppMenu.groups(for: $0, store: store) } ?? [[IslandAppMenu.settingsItem(store: store)]]
         let groups = items.map { $0.map { Entry(title: $0.title, icon: $0.icon, enabled: $0.enabled, run: $0.run) } }
@@ -133,6 +133,10 @@ private struct IslandMenuRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
+                Image(systemName: entry.icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.6))
+                    .frame(width: 16)
                 Text(entry.title).font(.system(size: 13)).foregroundStyle(.white.opacity(hovering ? 1 : 0.88))
                 Spacer(minLength: 0)
             }

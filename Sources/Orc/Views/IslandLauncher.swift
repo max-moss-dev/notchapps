@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The launcher behind + in the open island: every island app as a tile. A tile opens the app's island page (or card)
 /// right here, to start something. Apps already running something are not offered.
-/// A bundled app can be hidden from here and brought back from the "Hidden" tile; an app made by Claude can be deleted.
-/// Right-click a tile: Keep in the island / Remove from the island (the app hears `orc.island.tracked()` / `track`).
+/// Right-click a tile (`IslandAppMenu`): a bundled app can be hidden and brought back from the "Hidden" tile; an app made
+/// by Claude can be deleted, confirmed on its own tile (`IslandDeleteTile`).
 struct IslandLauncher: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
@@ -38,18 +38,12 @@ struct IslandLauncher: View {
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: IslandGeometry.launcherColumns), spacing: 6) {
                     ForEach(apps, id: \.id) { app in
-                        let tracked = service.isTracked(app.id, in: store)
                         if service.deleteCandidate == app.id {
                             IslandDeleteTile(name: app.name, problem: problem,
                                              confirm: { delete(app) },
                                              cancel: { withAnimation(OrcMotion.snappy) { service.deleteCandidate = nil } })
                         } else {
-                            IslandLauncherTile(app: app, running: running.contains(app.id), tracked: tracked,
-                                               delete: store.isDeletable(app) ? {
-                                                   problem = nil
-                                                   withAnimation(OrcMotion.snappy) { service.deleteCandidate = app.id }
-                                               } : nil,
-                                               hide: store.canHideFromLauncher(app) ? { hide(app, true) } : nil) {
+                            IslandLauncherTile(app: app, running: running.contains(app.id)) {
                                 withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                             }
                             .islandMenu(appID: app.id, store: store)
@@ -68,6 +62,8 @@ struct IslandLauncher: View {
                 }
                 // The tiles keep their size, centred, however wide the island is.
                 .frame(maxWidth: 440)
+                // Delete is asked from the right-click menu: an earlier failure is not this request's.
+                .onChangeCompat(of: service.deleteCandidate) { _ in problem = nil }
             }
         }
         .frame(maxWidth: .infinity)
@@ -137,11 +133,6 @@ struct IslandRestoreTile: View {
 struct IslandLauncherTile: View {
     let app: MiniAppDefinition
     let running: Bool
-    var tracked = false
-    /// Set for apps that can be deleted: a small cross shows on the tile under the pointer.
-    var delete: (() -> Void)?
-    /// Set for bundled apps: a crossed eye shows there instead, to take the tile off the launcher.
-    var hide: (() -> Void)?
     let perform: () -> Void
     @State private var hovering = false
     @State private var hoverStart = Date()
@@ -185,35 +176,6 @@ struct IslandLauncherTile: View {
         .focusable(false)
         .help(running ? "\(app.name) is running" : "Open \(app.name)")
         .accessibilityValue(running ? "Running" : "")
-        .overlay(alignment: .topTrailing) {
-            if let delete, hovering {
-                Button(action: delete) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 8.5, weight: .heavy)).foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(Color(red: 0.93, green: 0.30, blue: 0.30)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
-                .padding(.trailing, 8)
-                .help("Delete \(app.name)")
-                .transition(.scale(scale: 0.5).combined(with: .opacity))
-            } else if let hide, hovering {
-                Button(action: hide) {
-                    Image(systemName: "eye.slash.fill")
-                        .font(.system(size: 8, weight: .bold)).foregroundStyle(IslandLamp.cream.opacity(0.85))
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(Color(white: 0.24)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
-                .padding(.trailing, 8)
-                .help("Hide \(app.name) from the apps")
-                .transition(.scale(scale: 0.5).combined(with: .opacity))
-            }
-        }
         .onHover { inside in
             if inside { hoverStart = Date() }
             hovering = inside

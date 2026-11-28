@@ -76,13 +76,15 @@ on every Space and over full-screen apps. Settings → Apps turns it off.
   gear; on the list and the launcher the gear.
 - **Close** (✕, the row's red ✕ after a right-click, the menu): the process leaves the island completely, its page too,
   until it starts again or the app is opened again (from the launcher, or its tab in Orc), which brings it back.
-- **Keep in the island** (right-click menu): the app hears `await orc.island.tracked()` and
-  `orc.island.on('track', ({ tracked }) => …)` and keeps its status up (Memory & CPU does); Remove from the island the
-  same way (`islandTrackedApps`).
+- **Tracked apps** (`islandTrackedApps`, `AppStore.setIslandTracked`): a tracked app hears `await orc.island.tracked()`
+  and `orc.island.on('track', ({ tracked }) => …)` and keeps its status up even when idle (Memory & CPU does); closing
+  it untracks it. The right-click menu no longer offers Keep in / Remove from the island; the feature stays for now.
 - **Right-click** (an overview row, a header icon, a launcher tile, an app's island page or card, the notch row): one
-  menu for that app with icons (`IslandAppMenu`): its name, Open in Orc, Reload (web pages), Show in the notch, Keep in /
-  Remove from the island, Close (hides its process until it starts again; Dismiss for something waiting). A page that
-  handles `contextmenu` with `preventDefault` shows its own menu instead.
+  menu for that app with icons (`IslandAppMenu`, drawn by `IslandMenuPanel`): its name, Reload (web pages), Close
+  (hides its process until it starts again; Dismiss for something waiting), Hide from / Show in Apps (bundled apps),
+  Delete app… (apps made by Claude, confirmed on the app's launcher tile), Settings…. Launcher tiles have no buttons
+  of their own under the pointer: hiding and deleting are in this menu only. A page that handles `contextmenu` with
+  `preventDefault` shows its own menu instead.
 - **Click outside**: closes the open island at once, in every open mode (the pin keeps it open).
 - **Closing**: the island (and the hover preview) stays a moment after the pointer leaves it and its margin, 0.4 s by
   default (Settings in the island → Closes: At once / 0.4 / 0.8 / 1.5 s, `islandCloseDelay`).
