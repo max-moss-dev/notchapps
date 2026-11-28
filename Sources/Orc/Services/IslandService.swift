@@ -2133,7 +2133,7 @@ final class IslandController {
             pendingToggle?.cancel()
             pendingToggle = nil
             if service.expandedID == nil { returnFocus() }
-        } else if !inside && service.isOpen && !menuOpen && !IslandMenuPanel.shared.isShown {
+        } else if !inside && service.isOpen && !menuOpen && !IslandMenuPanel.shared.isShown && !ClipboardImagePreview.shared.isShown {
             // Closes a moment after the pointer leaves (unless it comes back).
             schedule(open: false, after: IslandService.closeDelay(in: store), store: store)
         } else {
@@ -2178,6 +2178,7 @@ final class IslandController {
     private func outsideClick(store: AppStore) {
         guard let panel, service.isOpen, !menuOpen, service.closesOnOutsideClick, !service.resizing else { return }
         guard !IslandMenuPanel.shared.contains(NSEvent.mouseLocation) else { return }
+        guard !ClipboardImagePreview.shared.contains(NSEvent.mouseLocation) else { return }
         guard !service.islandRect(in: store).insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) else { return }
         pendingToggle?.cancel()
         pendingToggle = nil

@@ -7,6 +7,8 @@ import SwiftUI
 struct IslandLauncher: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
+    /// For the count of what was copied since the Clipboard page was last open.
+    @ObservedObject private var clipboard = ClipboardHistory.shared
 
     @State private var problem: String?
 
@@ -43,7 +45,8 @@ struct IslandLauncher: View {
                                              confirm: { delete(app) },
                                              cancel: { withAnimation(OrcMotion.snappy) { service.deleteCandidate = nil } })
                         } else {
-                            IslandLauncherTile(app: app, running: running.contains(app.id)) {
+                            IslandLauncherTile(app: app, running: running.contains(app.id),
+                                               badge: app.nativeApp == .clipboard ? clipboard.unseenCount : 0) {
                                 withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                             }
                             .islandMenu(appID: app.id, store: store)
@@ -133,6 +136,8 @@ struct IslandRestoreTile: View {
 struct IslandLauncherTile: View {
     let app: MiniAppDefinition
     let running: Bool
+    /// A count on the icon's corner: what is new in the app (copied while nobody looked).
+    var badge = 0
     let perform: () -> Void
     @State private var hovering = false
     @State private var hoverStart = Date()
@@ -154,6 +159,21 @@ struct IslandLauncherTile: View {
                 .overlay(alignment: .bottomTrailing) {
                     if running { Circle().fill(Color.green).frame(width: 8, height: 8).overlay(Circle().stroke(Color.black, lineWidth: 1.5)) }
                 }
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text(badge > 99 ? "99+" : "\(badge)")
+                            .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 4.5)
+                            .frame(minWidth: 17, minHeight: 17)
+                            .background(Capsule().fill(glyph.colors[0]))
+                            .overlay(Capsule().stroke(Color.black, lineWidth: 1.5))
+                            .offset(x: 7, y: -5)
+                            .transition(.scale.combined(with: .opacity))
+                            .accessibilityLabel("\(badge) new")
+                    }
+                }
+                .animation(OrcMotion.snappy, value: badge)
 
                 // The title stays put: only its brightness changes under the pointer, with no spring.
                 Text(app.name).font(.system(size: 10.5, weight: running ? .semibold : .medium))
@@ -174,7 +194,7 @@ struct IslandLauncherTile: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help(running ? "\(app.name) is running" : "Open \(app.name)")
+        .help(badge > 0 ? "\(badge) new in \(app.name)" : running ? "\(app.name) is running" : "Open \(app.name)")
         .accessibilityValue(running ? "Running" : "")
         .onHover { inside in
             if inside { hoverStart = Date() }

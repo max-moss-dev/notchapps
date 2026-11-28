@@ -10,6 +10,11 @@ struct ClipItem: Identifiable, Codable, Equatable {
     var paths: [String] = []
     var source: String?
     var copiedAt = Date()
+    /// Copied while nobody was looking: true until the Clipboard page has been open. Optional so histories saved
+    /// before it was added still load (nil counts as seen).
+    var unseen: Bool?
+
+    var isUnseen: Bool { unseen == true }
 
     func sameContent(as other: ClipItem) -> Bool {
         kind == other.kind && text == other.text && paths == other.paths && (kind != .image || imageFile == other.imageFile)
@@ -40,6 +45,11 @@ final class ClipboardHistory: ObservableObject {
     private let defaults: UserDefaults
     private var seen = 0
     private var timer: Timer?
+    /// Shows a fresh copy in the notch; tests put a no-op here.
+    var announce: @MainActor (ClipItem) -> Void = { ClipboardHistory.announceInIsland($0) }
+
+    /// How many items were copied since the Clipboard page was last open.
+    var unseenCount: Int { items.lazy.filter(\.isUnseen).count }
 
     init(folder: URL = AppIdentity.supportFolder.appendingPathComponent("NativeApps/Clipboard", isDirectory: true),
          pasteboard: NSPasteboard = .general, defaults: UserDefaults = .standard) {
@@ -63,8 +73,16 @@ final class ClipboardHistory: ObservableObject {
     func check() {
         guard pasteboard.changeCount != seen else { return }
         seen = pasteboard.changeCount
-        guard !paused, let item = read() else { return }
+        guard !paused, var item = read() else { return }
+        item.unseen = true
         keep(item)
+        announce(item)
+    }
+
+    /// The Clipboard page has been seen: nothing is new any more.
+    func markAllSeen() {
+        guard items.contains(where: \.isUnseen) else { return }
+        replace(with: items.map { var item = $0; item.unseen = nil; return item })
     }
 
     private func read() -> ClipItem? {
@@ -102,6 +120,9 @@ final class ClipboardHistory: ObservableObject {
 
     func image(_ item: ClipItem) -> NSImage? { item.imageFile.flatMap { NSImage(contentsOf: folder.appendingPathComponent($0)) } }
 
+    /// Where a copied picture is kept on disk.
+    func imageURL(_ item: ClipItem) -> URL? { item.imageFile.map { folder.appendingPathComponent($0) } }
+
     /// Puts the item back on the clipboard and moves it to the top.
     @discardableResult
     func copy(_ item: ClipItem) -> Bool {
@@ -125,6 +146,7 @@ final class ClipboardHistory: ObservableObject {
         if done {
             var again = item
             again.copiedAt = Date()
+            again.unseen = nil
             keep(again)
         }
         return done
@@ -143,15 +165,110 @@ final class ClipboardHistory: ObservableObject {
     }
 }
 
+
+// MARK: News in the notch
+
+extension ClipboardHistory {
+    static let activityKey = "clipboard-new"
+    static let tintHex = "#8CE6F2"
+    private static var lastAnnounced: UUID?
+
+    /// A fresh copy gets a wave and a short card in the notch with what was copied, unless the Clipboard page is open
+    /// already (the new row shows there).
+    static func announceInIsland(_ item: ClipItem) {
+        let service = IslandService.shared
+        let store = AppStore.shared
+        guard let app = service.app(.clipboard, in: store) else { return }
+        if service.isOpen, service.displayedPage(in: store) == .app(app.id) { return }
+        // Each copy is its own arrival: the previous card goes, so the next one waves again.
+        service.end(appID: app.id, key: activityKey, announceStop: false)
+        var content = IslandContent(icon: item.symbol, title: item.headline,
+                                    subtitle: ["Copied", item.kind == .image ? item.text : nil, item.source].compactMap { $0 }.joined(separator: " · "),
+                                    tint: tintHex)
+        if item.kind == .image, let picture = shared.image(item) { content.image = thumbnailDataURL(picture) }
+        content.actions = [.init(id: "open", title: "Show", icon: "doc.on.clipboard", opens: true)]
+        service.update(app, key: activityKey, content: content)
+        lastAnnounced = item.id
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            if lastAnnounced == item.id { service.end(appID: app.id, key: activityKey, announceStop: false) }
+        }
+    }
+
+    /// A small PNG of the picture for the notch card (data URLs there are capped in size).
+    static func thumbnailDataURL(_ picture: NSImage, side: CGFloat = 96) -> String? {
+        let size = picture.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1, side / max(size.width, size.height))
+        let target = NSSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded()))
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(target.width), pixelsHigh: Int(target.height),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        picture.draw(in: NSRect(origin: .zero, size: target), from: .zero, operation: .copy, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
+        let url = "data:image/png;base64," + png.base64EncodedString()
+        return url.count <= IslandContent.maxImageLength ? url : nil
+    }
+}
+
+extension ClipItem {
+    var symbol: String {
+        switch kind {
+        case .link: "link"
+        case .files: "doc.fill"
+        case .image: "photo"
+        case .text: "text.alignleft"
+        }
+    }
+
+    /// One line of what was copied, for the notch card.
+    var headline: String {
+        switch kind {
+        case .image: return "Picture copied"
+        case .files: return text
+        case .text, .link:
+            let line = text.split(whereSeparator: \.isNewline).lazy
+                .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? text
+            return line.count > 70 ? String(line.prefix(69)) + "…" : line
+        }
+    }
+}
+
+/// "just now", "12m ago", "3h ago", "yesterday 23:14", "Mon 09:02", "12 Nov 14:02".
+enum ClipTime {
+    static func label(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let seconds = now.timeIntervalSince(date)
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if seconds < 60 { return "just now" }
+        if seconds < 3600 { return "\(Int(seconds / 60))m ago" }
+        if calendar.isDate(date, inSameDayAs: now) { return "\(Int(seconds / 3600))h ago" }
+        if calendar.isDateInYesterday(date) || calendar.isDate(date, inSameDayAs: calendar.date(byAdding: .day, value: -1, to: now) ?? now) {
+            return "yesterday \(time)"
+        }
+        if seconds < 6 * 86_400 { return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)" }
+        return "\(date.formatted(.dateTime.day().month(.abbreviated))) \(time)"
+    }
+}
+
+// MARK: The page
+
 struct IslandClipboardApp: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
     @ObservedObject private var history = ClipboardHistory.shared
     @State private var copied: UUID?
+    /// What was new when the page opened (or arrived while it is open): highlighted for this look, already seen in
+    /// the history, so the launcher badge clears as soon as the page is up.
+    @State private var fresh: Set<UUID> = []
 
-    private static let colors = [Color(red: 0.55, green: 0.90, blue: 0.95), Color(red: 0.20, green: 0.64, blue: 0.80)]
+    static let colors = [Color(red: 0.55, green: 0.90, blue: 0.95), Color(red: 0.20, green: 0.64, blue: 0.80)]
 
     var body: some View {
+        let newItems = history.items.filter { fresh.contains($0.id) }
+        let earlier = history.items.filter { !fresh.contains($0.id) }
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 4) {
                 NativeAppHeader(title: history.paused ? "Paused" : "Copied lately",
@@ -162,7 +279,7 @@ struct IslandClipboardApp: View {
                     }
                     if !history.items.isEmpty {
                         NativeAppButton(title: "Clear", help: "Forget everything copied") {
-                            withAnimation(OrcMotion.snappy) { history.clear() }
+                            withAnimation(OrcMotion.snappy) { history.clear(); fresh = [] }
                         }
                     }
                 }
@@ -170,14 +287,19 @@ struct IslandClipboardApp: View {
                     NativeAppNotice(icon: "doc.on.clipboard.fill", colors: Self.colors, title: "Nothing copied yet",
                                     detail: "Text, links, pictures and files you copy show here. Passwords marked secret are never kept.")
                 } else {
-                    ForEach(history.items) { item in
-                        IslandClipRow(item: item, history: history, copied: copied == item.id) {
-                            guard history.copy(item) else { return }
-                            copied = item.id
-                            Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: 1_200_000_000)
-                                if copied == item.id { copied = nil }
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        VStack(spacing: 4) {
+                            if !newItems.isEmpty {
+                                sectionLabel("New", count: newItems.count) {
+                                    NativeAppButton(icon: "checkmark", title: "Mark seen", tint: Self.colors[0],
+                                                    help: "Stop highlighting what is new") {
+                                        withAnimation(OrcMotion.snappy) { fresh = [] }
+                                    }
+                                }
+                                rows(newItems, now: context.date, isNew: true)
+                                if !earlier.isEmpty { sectionLabel("Earlier", count: nil) { EmptyView() } }
                             }
+                            rows(earlier, now: context.date, isNew: false)
                         }
                     }
                 }
@@ -187,6 +309,41 @@ struct IslandClipboardApp: View {
                 if let app = service.app(.clipboard, in: store) { service.resize(app, height: height) }
             })
         }
+        .onAppear(perform: takeNews)
+        .onChangeCompat(of: history.unseenCount) { _ in takeNews() }
+    }
+
+    private func takeNews() {
+        let ids = history.items.filter(\.isUnseen).map(\.id)
+        guard !ids.isEmpty else { return }
+        fresh.formUnion(ids)
+        history.markAllSeen()
+    }
+
+    @ViewBuilder private func rows(_ list: [ClipItem], now: Date, isNew: Bool) -> some View {
+        ForEach(list) { item in
+            IslandClipRow(item: item, history: history, copied: copied == item.id, isNew: isNew, now: now) {
+                guard history.copy(item) else { return }
+                fresh.remove(item.id)
+                copied = item.id
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    if copied == item.id { copied = nil }
+                }
+            }
+        }
+    }
+
+    private func sectionLabel<Trailing: View>(_ title: String, count: Int?, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 6) {
+            if count != nil { Circle().fill(Self.colors[0]).frame(width: 6, height: 6) }
+            Text(count.map { "\(title) · \($0)" } ?? title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(count != nil ? Self.colors[0] : IslandLamp.cream.opacity(0.4))
+            Spacer(minLength: 6)
+            trailing()
+        }
+        .padding(.horizontal, 4).padding(.top, 4)
     }
 }
 
@@ -194,18 +351,24 @@ struct IslandClipboardApp: View {
     let item: ClipItem
     let history: ClipboardHistory
     let copied: Bool
+    let isNew: Bool
+    let now: Date
     let copy: () -> Void
     @State private var hovering = false
+
+    private static let accent = IslandClipboardApp.colors[0]
 
     var body: some View {
         HStack(spacing: 10) {
             mark
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.kind == .image ? "Picture" : item.text.trimmingCharacters(in: .whitespacesAndNewlines))
-                    .font(.system(size: 12)).foregroundStyle(IslandLamp.cream.opacity(0.92)).lineLimit(2)
-                Text([item.kind == .image ? item.text : nil, item.source,
-                      item.copiedAt.formatted(date: .omitted, time: .shortened)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 12, weight: isNew ? .medium : .regular))
+                    .foregroundStyle(IslandLamp.cream.opacity(isNew ? 1 : 0.92)).lineLimit(2)
+                Text([item.kind == .image ? item.text : nil, item.source, ClipTime.label(item.copiedAt, now: now)]
+                    .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 9.5)).foregroundStyle(IslandLamp.cream.opacity(0.38)).lineLimit(1)
+                    .help(item.copiedAt.formatted(date: .abbreviated, time: .shortened))
             }
             Spacer(minLength: 6)
             if hovering {
@@ -218,7 +381,21 @@ struct IslandClipboardApp: View {
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
         .frame(minHeight: 38)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(IslandLamp.warm.opacity(hovering ? 0.1 : 0.045)))
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+            .fill(isNew ? Self.accent.opacity(hovering ? 0.16 : 0.1) : IslandLamp.warm.opacity(hovering ? 0.1 : 0.045)))
+        .overlay {
+            if isNew {
+                RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Self.accent.opacity(0.28), lineWidth: 0.8)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if isNew {
+                Circle().fill(Self.accent).frame(width: 7, height: 7)
+                    .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 1))
+                    .offset(x: 3, y: 3)
+                    .accessibilityLabel("New")
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: copy)
         .onHover { hovering = $0 }
@@ -230,12 +407,28 @@ struct IslandClipboardApp: View {
 
     @ViewBuilder private var mark: some View {
         if item.kind == .image, let picture = history.image(item) {
-            Image(nsImage: picture).resizable().scaledToFill().frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            Button {
+                ClipboardImagePreview.shared.show(item, history: history)
+            } label: {
+                Image(nsImage: picture).resizable().scaledToFill().frame(width: 46, height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(hovering ? 0.3 : 0.1), lineWidth: 0.8))
+                    .overlay(alignment: .bottomTrailing) {
+                        if hovering {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 8, weight: .heavy)).foregroundStyle(.white)
+                                .padding(3).background(Circle().fill(Color.black.opacity(0.6))).padding(3)
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .help("Show the picture large")
         } else {
-            Image(systemName: item.kind == .link ? "link" : item.kind == .files ? "doc.fill" : item.kind == .image ? "photo" : "text.alignleft")
+            Image(systemName: item.symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color(red: 0.55, green: 0.90, blue: 0.95))
+                .foregroundStyle(Self.accent)
                 .frame(width: 28, height: 28)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(red: 0.20, green: 0.64, blue: 0.80).opacity(0.18)))
         }

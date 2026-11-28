@@ -117,7 +117,41 @@ private func temporaryFolder() -> URL {
 @Suite struct ClipboardTests {
     private func history(_ folder: URL, _ board: NSPasteboard) -> ClipboardHistory {
         let defaults = UserDefaults(suiteName: "clipboard-test-\(UUID().uuidString)")!
-        return ClipboardHistory(folder: folder, pasteboard: board, defaults: defaults)
+        let history = ClipboardHistory(folder: folder, pasteboard: board, defaults: defaults)
+        history.announce = { _ in }
+        return history
+    }
+
+    @Test func newCopiesStayUnseenUntilLookedAt() {
+        let folder = temporaryFolder()
+        let board = NSPasteboard.withUniqueName()
+        defer { try? FileManager.default.removeItem(at: folder); board.releaseGlobally() }
+        let kept = history(folder, board)
+        var announced: [String] = []
+        kept.announce = { announced.append($0.text) }
+        for text in ["one", "two"] {
+            board.clearContents()
+            board.setString(text, forType: .string)
+            kept.check()
+        }
+        #expect(announced == ["one", "two"])
+        #expect(kept.unseenCount == 2)
+        // Unseen survives a restart.
+        #expect(history(folder, board).unseenCount == 2)
+        // Copying again from the history is not news.
+        #expect(kept.copy(kept.items[1]))
+        #expect(kept.unseenCount == 1 && kept.items[0].text == "one" && !kept.items[0].isUnseen)
+        kept.markAllSeen()
+        #expect(kept.unseenCount == 0 && history(folder, board).unseenCount == 0)
+    }
+
+    @Test func copyTimesReadAsRelative() {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 14, minute: 0))!
+        #expect(ClipTime.label(now.addingTimeInterval(-20), now: now, calendar: calendar) == "just now")
+        #expect(ClipTime.label(now.addingTimeInterval(-12 * 60), now: now, calendar: calendar) == "12m ago")
+        #expect(ClipTime.label(now.addingTimeInterval(-3 * 3600), now: now, calendar: calendar) == "3h ago")
+        #expect(ClipTime.label(now.addingTimeInterval(-15 * 3600), now: now, calendar: calendar).hasPrefix("yesterday "))
     }
 
     @Test func copiedThingsAreKeptSecretsAreNot() {
