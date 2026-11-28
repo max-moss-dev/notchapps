@@ -263,6 +263,7 @@ enum IslandAppGlyph: Equatable {
             case .calendar: Self.pair((1.0, 0.55, 0.50), (0.90, 0.28, 0.30))
             case .clipboard: Self.pair((0.55, 0.90, 0.95), (0.20, 0.64, 0.80))
             case .recorder: Self.pair((1.0, 0.46, 0.46), (0.86, 0.18, 0.42))
+            case .screenshot: Self.pair((0.62, 0.92, 0.80), (0.20, 0.62, 0.70))
             case .mirror: Self.pair((0.70, 0.76, 1.0), (0.44, 0.44, 0.92))
             case .claude, .media, .files: Self.pair((1, 1, 1), (0.8, 0.8, 0.8))
             }

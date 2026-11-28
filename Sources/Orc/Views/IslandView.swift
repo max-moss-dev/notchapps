@@ -455,6 +455,7 @@ struct IslandView: View {
                     case .calendar: IslandCalendarApp(service: service, store: store)
                     case .clipboard: IslandClipboardApp(service: service, store: store)
                     case .recorder: IslandRecorderApp(service: service, store: store)
+                    case .screenshot: IslandScreenshotApp(service: service, store: store)
                     case .mirror: IslandMirrorApp(service: service, store: store)
                     }
                 }

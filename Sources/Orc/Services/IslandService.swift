@@ -1143,6 +1143,7 @@ final class IslandService: ObservableObject {
             return
         case .tasks: return TasksStore.shared.perform(action.id)
         case .recorder: return ScreenRecorder.shared.perform(action.id)
+        case .screenshot: return ScreenshotTaker.shared.perform(action.id)
         case .calendar: return CalendarFeed.shared.perform(action.id)
         case .claude, .files, .notes, .clipboard, .mirror, nil: break
         }

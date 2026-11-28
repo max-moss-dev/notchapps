@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Prompts go to CLIs over a pipe; a CLI that quits before reading it must fail that write, not end Orc.
         signal(SIGPIPE, SIG_IGN)
         AppLog.install()
+        ScreenCapturePermission.logAtLaunch()
+        ScreenCapturePermission.requestOnceAtLaunch()
         CursorWatch.install()
         // The notch is the app: no Dock icon, no main window. Settings switch to .regular while open.
         NSApp.setActivationPolicy(.accessory)
