@@ -45,5 +45,16 @@ enum ScreenCapturePermission {
         AppLog.info("Screen Recording at launch: \(state)", source: "permissions")
     }
 
+    /// Asks macOS once (per `requestGeneration`) at launch while access is missing, so after a reset of a stale grant
+    /// the system's own box shows by itself and the user only flips the switch it leads to.
+    static func requestOnceAtLaunch() {
+        let key = "screenCaptureRequestGeneration"
+        let requestGeneration = 2
+        guard !CGPreflightScreenCaptureAccess(), UserDefaults.standard.integer(forKey: key) < requestGeneration else { return }
+        UserDefaults.standard.set(requestGeneration, forKey: key)
+        let granted = CGRequestScreenCaptureAccess()
+        AppLog.info("Screen Recording requested at launch: \(granted ? "granted" : "waiting for the switch")", source: "permissions")
+    }
+
     static let deniedMessage = "Allow NotchApps under Screen Recording in System Settings, then try again."
 }
