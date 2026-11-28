@@ -1,4 +1,5 @@
 import AVFoundation
+import ScreenCaptureKit
 import SwiftUI
 
 struct ScreenRecording: Identifiable, Equatable {
@@ -18,10 +19,15 @@ final class RecordingLibrary: ObservableObject {
     @Published private(set) var thumbnails: [String: NSImage] = [:]
     @Published private(set) var lengths: [String: TimeInterval] = [:]
     let folder: URL
+    private var watcher: FolderWatcher?
 
     init(folder: URL = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(AppIdentity.folderName, isDirectory: true)) {
         self.folder = folder
+        // Videos moved to the Trash or deleted in Finder used to stay listed until the page was opened again.
+        watcher = FolderWatcher(folder: folder) { [weak self] in
+            MainActor.assumeIsolated { self?.reload() }
+        }
     }
 
     /// A new file's address, named after the moment.
@@ -84,6 +90,12 @@ final class ScreenRecorder: NSObject, ObservableObject {
     @Published var microphone = UserDefaults.standard.bool(forKey: "recorderMicrophone") {
         didSet { UserDefaults.standard.set(microphone, forKey: "recorderMicrophone") }
     }
+    @Published var target = RecordTarget(rawValue: UserDefaults.standard.string(forKey: "recorderTarget") ?? "") ?? .screen {
+        didSet { UserDefaults.standard.set(target.rawValue, forKey: "recorderTarget") }
+    }
+    /// What the running recording shows, for the notch: "Screen", "Area" or the window's name.
+    private var subject = "Screen"
+    private var windowCapture: WindowCapture?
 
     private var session: AVCaptureSession?
     private var output: AVCaptureMovieFileOutput?
@@ -93,28 +105,72 @@ final class ScreenRecorder: NSObject, ObservableObject {
 
     var recording: Bool { since != nil }
 
-    func start() {
+    /// Starts what `target` names; a window recording passes the window picked in the island.
+    func start(window: RecordableWindow? = nil) {
         guard !recording else { return }
         problem = nil
         // The quick answer is cached per process; when it says no, ask the live source before giving up.
         guard CGPreflightScreenCaptureAccess() else {
             Task { @MainActor in
-                if await ScreenCapturePermission.ensure() { begin() } else { problem = ScreenCapturePermission.deniedMessage }
+                if await ScreenCapturePermission.ensure() { begin(window: window) } else { problem = ScreenCapturePermission.deniedMessage }
             }
             return
         }
-        begin()
+        begin(window: window)
     }
 
-    private func begin() {
+    private func begin(window: RecordableWindow?) {
         guard !recording else { return }
         if microphone, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in Task { @MainActor in self?.begin() } }
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in Task { @MainActor in self?.begin(window: window) } }
             return
         }
         let pointer = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
-        let display = (screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
+        let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? NSScreen.screens[0]
+        if let window {
+            beginWindow(window)
+        } else if target == .area {
+            AreaSelector.shared.select(on: screen) { [weak self] area, screen in
+                guard let self, let area else { return }
+                self.beginDisplay(screen, crop: area)
+            }
+        } else {
+            beginDisplay(screen, crop: nil)
+        }
+    }
+
+    private func beginWindow(_ window: RecordableWindow) {
+        let file: URL
+        do { file = try RecordingLibrary.shared.newFile() } catch { problem = error.localizedDescription; return }
+        let capture = WindowCapture(file: file)
+        capture.failed = { [weak self] message in
+            guard let self, self.windowCapture === capture else { return }
+            self.problem = message
+            self.stop()
+        }
+        windowCapture = capture
+        self.file = file
+        subject = window.window.owningApplication?.applicationName ?? "Window"
+        since = Date()
+        announce()
+        let picked = window.window
+        let sound = microphone
+        Task { @MainActor in
+            do { try await capture.start(picked, microphone: sound) } catch {
+                guard self.windowCapture === capture else { return }
+                self.windowCapture = nil
+                self.file = nil
+                self.since = nil
+                self.problem = error.localizedDescription
+                self.announce()
+            }
+        }
+    }
+
+    /// The whole display, or `crop` of it (points, origin at the display's bottom left).
+    private func beginDisplay(_ screen: NSScreen, crop: CGRect?) {
+        guard !recording else { return }
+        let display = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
         let session = AVCaptureSession()
         let output = AVCaptureMovieFileOutput()
         guard let input = AVCaptureScreenInput(displayID: display), session.canAddInput(input) else {
@@ -124,6 +180,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
         input.minFrameDuration = CMTime(value: 1, timescale: 30)
         input.capturesCursor = true
         input.capturesMouseClicks = true
+        if let crop { input.cropRect = crop }
         session.addInput(input)
         if microphone {
             if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, let device = AVCaptureDevice.default(for: .audio),
@@ -140,6 +197,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
         self.session = session
         self.output = output
         self.file = file
+        subject = crop == nil ? "Screen" : "Area"
         since = Date()
         announce()
         queue.async { [weak self] in
@@ -150,6 +208,12 @@ final class ScreenRecorder: NSObject, ObservableObject {
     }
 
     func stop() {
+        if let windowCapture, let file {
+            windowCapture.stop { [weak self] error in
+                MainActor.assumeIsolated { self?.finished(file, error: error) }
+            }
+            return
+        }
         guard let output, let file else { return }
         queue.async { [weak self] in
             if output.isRecording { output.stopRecording(); return }
@@ -160,17 +224,17 @@ final class ScreenRecorder: NSObject, ObservableObject {
 
     /// For quitting: stops and gives the video a moment to be closed properly.
     func stopAndWait(_ seconds: TimeInterval = 3) {
-        guard let output else { return }
+        guard let file else { return }
         stop()
         let deadline = Date().addingTimeInterval(seconds)
-        while self.output === output, Date() < deadline { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+        while self.file == file, Date() < deadline { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
     }
 
     private func announce() {
         let service = IslandService.shared
         guard let app = service.app(.recorder, in: .shared) else { return }
         guard let since else { service.end(appID: app.id, key: Self.activityKey, announceStop: false); return }
-        var content = IslandContent(icon: "record.circle.fill", title: "Recording", subtitle: "Screen", tint: "#FF4D5E")
+        var content = IslandContent(icon: "record.circle.fill", title: "Recording", subtitle: subject, tint: "#FF4D5E")
         content.startedAt = since
         content.actions = [.init(id: "stop", title: "Stop", icon: "stop.fill")]
         service.update(app, key: Self.activityKey, content: content)
@@ -185,6 +249,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
         queue.async { session?.stopRunning() }
         self.session = nil
         output = nil
+        windowCapture = nil
         file = nil
         since = nil
         if let error { problem = error }
@@ -208,21 +273,43 @@ struct IslandRecorderApp: View {
     @ObservedObject var store: AppStore
     @ObservedObject private var recorder = ScreenRecorder.shared
     @ObservedObject private var library = RecordingLibrary.shared
+    @State private var windows: [RecordableWindow] = []
+    @State private var loadingWindows = false
 
     private static let red = Color(red: 0.98, green: 0.30, blue: 0.38)
+
+    private var recordTitle: String {
+        if recorder.recording { return "Stop" }
+        switch recorder.target {
+        case .screen: return "Record screen"
+        case .window: return "Pick a window"
+        case .area: return "Select area"
+        }
+    }
+
+    private var recordHelp: String {
+        if recorder.recording { return "Stop and save" }
+        switch recorder.target {
+        case .screen: return "Record the display under the pointer"
+        case .window: return "Choose the window to record from the list below"
+        case .area: return "Drag over the part of the screen to record"
+        }
+    }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 10) {
                 HStack(spacing: 12) {
-                    NativeAppButton(icon: recorder.recording ? "stop.fill" : "record.circle",
-                                    title: recorder.recording ? "Stop" : "Record screen", tint: Self.red,
-                                    help: recorder.recording ? "Stop and save" : "Record the display under the pointer") {
+                    NativeAppButton(icon: recorder.recording ? "stop.fill" : recorder.target == .area ? "rectangle.dashed" : "record.circle",
+                                    title: recordTitle, tint: Self.red, help: recordHelp) {
                         if recorder.recording {
                             recorder.stop()
+                        } else if recorder.target == .window {
+                            reloadWindows()
                         } else {
+                            // Out of the way first, so neither the area picker nor the recording has the island in it.
+                            if recorder.target == .area { service.close(store: store) }
                             recorder.start()
-                            // Out of the way, so the recording starts without the open island in it.
                             if recorder.recording { service.close(store: store) }
                         }
                     }
@@ -241,6 +328,20 @@ struct IslandRecorderApp: View {
                         try? FileManager.default.createDirectory(at: library.folder, withIntermediateDirectories: true)
                         service.close(store: store)
                         NSWorkspace.shared.open(library.folder)
+                    }
+                }
+                if !recorder.recording {
+                    HStack(spacing: 6) {
+                        ForEach(RecordTarget.allCases) { target in
+                            RecordTargetChip(target: target, selected: recorder.target == target, tint: Self.red) {
+                                recorder.target = target
+                                if target == .window { reloadWindows() }
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if recorder.target == .window {
+                        windowList
                     }
                 }
                 if let problem = recorder.problem {
@@ -266,7 +367,92 @@ struct IslandRecorderApp: View {
                 if let app = service.app(.recorder, in: store) { service.resize(app, height: height) }
             })
         }
-        .onAppear { library.reload() }
+        .onAppear {
+            library.reload()
+            if recorder.target == .window { reloadWindows() }
+        }
+    }
+
+    @ViewBuilder private var windowList: some View {
+        if windows.isEmpty {
+            Text(loadingWindows ? "Looking for windows…" : "No windows to record.")
+                .font(.system(size: 11)).foregroundStyle(IslandLamp.cream.opacity(0.55))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(spacing: 2) {
+                ForEach(windows.prefix(8)) { window in
+                    RecordWindowRow(window: window) {
+                        service.close(store: store)
+                        recorder.start(window: window)
+                    }
+                }
+            }
+        }
+    }
+
+    private func reloadWindows() {
+        loadingWindows = true
+        Task { @MainActor in
+            windows = await RecordableWindow.list()
+            loadingWindows = false
+        }
+    }
+}
+
+/// Screen, Window or Area: what the next recording captures.
+private struct RecordTargetChip: View {
+    let target: RecordTarget
+    let selected: Bool
+    let tint: Color
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: target.icon).font(.system(size: 9.5, weight: .bold))
+                Text(target.title).font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(selected ? Color.white : IslandLamp.cream.opacity(hovering ? 0.95 : 0.6))
+            .padding(.horizontal, 10).frame(height: 22)
+            .background(Capsule().fill(selected ? tint.opacity(0.55) : IslandLamp.warm.opacity(hovering ? 0.14 : 0.06)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .help("Record \(target.title.lowercased())")
+    }
+}
+
+/// A window to record: its app's icon and its title; a click starts.
+private struct RecordWindowRow: View {
+    let window: RecordableWindow
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let pid = window.window.owningApplication?.processID,
+                   let icon = NSRunningApplication(processIdentifier: pid)?.icon {
+                    Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: "macwindow").font(.system(size: 11)).frame(width: 16, height: 16)
+                }
+                Text(window.label).font(.system(size: 11.5)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                if hovering { Image(systemName: "record.circle").font(.system(size: 11, weight: .bold)) }
+            }
+            .foregroundStyle(IslandLamp.cream.opacity(hovering ? 1 : 0.75))
+            .padding(.horizontal, 8).frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(IslandLamp.warm.opacity(hovering ? 0.14 : 0.04)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .help("Record \(window.label)")
     }
 }
 

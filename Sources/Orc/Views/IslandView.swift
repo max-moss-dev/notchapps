@@ -109,8 +109,6 @@ struct IslandView: View {
                     }
                 }
                 .frame(width: size.width, height: contentHeight, alignment: .top)
-                // A right click on an empty spot under the header offers the settings too.
-                .background { if phase == .open { IslandRightClick { IslandMenuPanel.show(appID: nil, store: store) } } }
                 .clipped()
             }
             .frame(width: size.width, height: size.height, alignment: .top)
@@ -219,7 +217,6 @@ struct IslandView: View {
         }
         // Closed, a click opens. Open, the row's empty spots belong to the island's drag and double click.
         .modifier(IslandStripTaps(enabled: phase != .open, single: openIsland))
-        .islandMenu(appID: nil, store: store)
     }
 
     /// Nothing runs. Without a notch the island is the hero's home; it looks at the pointer, and grows to say hello

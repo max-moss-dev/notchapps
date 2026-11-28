@@ -577,8 +577,9 @@ struct IslandMark: View {
 }
 
 extension View {
-    /// Right-click shows the island's own menu (`IslandMenuPanel`) instead of the system one.
-    func islandMenu(appID: UUID?, store: AppStore) -> some View {
+    /// Right-click shows the app's menu in the island's own look (`IslandMenuPanel`). For the launcher's tiles: nothing
+    /// else in the island has a menu of the app.
+    func islandMenu(appID: UUID, store: AppStore) -> some View {
         overlay { IslandRightClick { IslandMenuPanel.show(appID: appID, store: store) } }
     }
 }

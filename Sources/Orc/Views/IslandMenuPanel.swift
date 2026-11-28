@@ -10,19 +10,9 @@ final class IslandMenuPanel {
     private var panel: NSPanel?
     private var monitors: [Any] = []
 
-    struct Entry: Identifiable {
-        let id = UUID()
-        var title: String
-        var icon: String
-        var enabled = true
-        var run: () -> Void
-    }
-
-    /// The app's menu (close, hide, delete, settings); without an app, the settings alone.
-    static func show(appID: UUID?, store: AppStore = .shared) {
-        let items = appID.map { IslandAppMenu.groups(for: $0, store: store) } ?? [[IslandAppMenu.settingsItem(store: store)]]
-        let groups = items.map { $0.map { Entry(title: $0.title, icon: $0.icon, enabled: $0.enabled, run: $0.run) } }
-        shared.present(title: appID.flatMap { store.miniApp(with: $0)?.name }, groups: groups, at: NSEvent.mouseLocation)
+    /// The menu of an app's launcher tile (`IslandAppMenu`).
+    static func show(appID: UUID, store: AppStore = .shared) {
+        shared.present(IslandAppMenu.items(for: appID, store: store), at: NSEvent.mouseLocation)
     }
 
     var isShown: Bool { panel != nil }
@@ -30,14 +20,15 @@ final class IslandMenuPanel {
     /// Whether the point is on the open menu: a click there is not a click away from the island.
     func contains(_ point: NSPoint) -> Bool { panel?.frame.contains(point) == true }
 
-    func present(title: String?, groups: [[Entry]], at point: NSPoint) {
+    private func present(_ items: [IslandAppMenu.Item], at point: NSPoint) {
         close()
-        guard !groups.isEmpty else { return }
-        let view = IslandMenuView(title: title, groups: groups) { [weak self] run in
+        guard !items.isEmpty else { return }
+        let view = IslandMenuView(items: items) { [weak self] run in
             self?.close()
-            run?()
+            run()
         }
-        let host = NSHostingView(rootView: view)
+        // The first press on a row acts, also while another window has the keyboard.
+        let host = IslandHostingView(rootView: view)
         host.setFrameSize(host.fittingSize)
         let size = host.fittingSize
         let panel = MenuPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -96,25 +87,17 @@ private final class MenuPanel: NSPanel {
 }
 
 private struct IslandMenuView: View {
-    let title: String?
-    let groups: [[IslandMenuPanel.Entry]]
-    let finish: ((() -> Void)?) -> Void
+    let items: [IslandAppMenu.Item]
+    let finish: (() -> Void) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let title {
-                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
-                    .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 5)
-            }
-            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                if index > 0 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, 4).padding(.horizontal, 6) }
-                ForEach(group) { entry in
-                    IslandMenuRow(entry: entry) { finish(entry.run) }
-                }
+            ForEach(items, id: \.title) { item in
+                IslandMenuRow(item: item) { finish(item.run) }
             }
         }
         .padding(6)
-        .frame(width: 214)
+        .frame(width: 150)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.07))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
@@ -126,18 +109,18 @@ private struct IslandMenuView: View {
 }
 
 private struct IslandMenuRow: View {
-    let entry: IslandMenuPanel.Entry
+    let item: IslandAppMenu.Item
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: entry.icon)
+                Image(systemName: item.icon)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.6))
                     .frame(width: 16)
-                Text(entry.title).font(.system(size: 13)).foregroundStyle(.white.opacity(hovering ? 1 : 0.88))
+                Text(item.title).font(.system(size: 13)).foregroundStyle(.white.opacity(hovering ? 1 : 0.88))
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).frame(height: 30)
@@ -146,8 +129,6 @@ private struct IslandMenuRow: View {
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .disabled(!entry.enabled)
-        .opacity(entry.enabled ? 1 : 0.4)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.1), value: hovering)
     }

@@ -223,11 +223,11 @@ private func temporaryFolder() -> URL {
 
 @MainActor
 @Suite struct HidingAppsTests {
-    @Test func aBundledAppLeavesTheLauncherAndComesBack() throws {
+    @Test func anAppLeavesTheLauncherAndComesBack() throws {
         let store = AppStore.shared
         let service = IslandService(geometry: flat)
         let claudeMade = bundledFixture("claude-fixture")
-        #expect(!store.canHideFromLauncher(claudeMade))
+        #expect(store.canHideFromLauncher(claudeMade))
         let bundled = bundledFixture("notepad")
         #expect(store.canHideFromLauncher(bundled) && bundled.nativeApp == .notes)
         defer { store.setHiddenFromLauncher(bundled, hidden: false) }

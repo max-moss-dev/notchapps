@@ -73,6 +73,8 @@ struct IslandGeometry: Equatable {
     /// The launcher: app tiles, four to a row.
     static let launcherColumns = 5
     static let launcherTile: CGFloat = 66
+    /// The line under the tiles that says why an app could not be deleted.
+    static let launcherProblem: CGFloat = 20
     static func launcherHeight(_ count: Int) -> CGFloat {
         guard count > 0 else { return emptyHeight }
         let rows = (count + launcherColumns - 1) / launcherColumns

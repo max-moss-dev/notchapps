@@ -50,6 +50,8 @@ final class AppStore: ObservableObject {
     private var runtimeMiniAppsReloadWorkItem: DispatchWorkItem?
     private var runtimeMiniAppsPoll: Timer?
     private var loadedClaudeFolders: [URL] = []
+    /// Claude apps on their way to the Trash, by folder path: a reload meanwhile does not bring them back.
+    private var appFoldersBeingDeleted: Set<String> = []
 
     var runtimeMiniAppsPath: String {
         appsRootURL.path
@@ -108,26 +110,46 @@ final class AppStore: ObservableObject {
         return URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL.path == claudeAppsRootURL.standardizedFileURL.path
     }
 
-    /// Moves a Claude-made app and what it saved to the macOS Trash, where both can be taken back. `trash` is replaced
-    /// in tests.
-    func deleteClaudeApp(_ app: MiniAppDefinition,
-                         trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws {
-        guard isDeletable(app), let path = app.runtimeFolderPath else { return }
+    /// Takes a Claude-made app off every list at once, then moves it and what it saved to the macOS Trash in the
+    /// background, where both can be taken back. If it cannot be moved it comes back and the task throws. Nil when
+    /// there is nothing to delete. `trash` is replaced in tests.
+    @discardableResult
+    func deleteClaudeApp(
+        _ app: MiniAppDefinition,
+        trash: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    ) -> Task<Void, Error>? {
+        guard isDeletable(app), let path = app.runtimeFolderPath, !appFoldersBeingDeleted.contains(path) else { return nil }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
         let data = backendDataDirectory(for: app)
+        appFoldersBeingDeleted.insert(path)
         WebSurfaceService.shared.closeAll(appID: app.id)
-        try trash(URL(fileURLWithPath: path, isDirectory: true))
-        if FileManager.default.fileExists(atPath: data.path) { try trash(data) }
         IslandService.shared.end(appID: app.id, announceStop: false)
+        runtimeWebApps.removeAll { $0.id == app.id }
+        return Task {
+            defer {
+                appFoldersBeingDeleted.remove(path)
+                reloadRuntimeMiniApps(announceInChat: false)
+            }
+            try await Task.detached(priority: .userInitiated) {
+                try trash(folder)
+                if FileManager.default.fileExists(atPath: data.path) { try trash(data) }
+            }.value
+            forgetIslandSettings(of: app)
+        }
+    }
+
+    private func forgetIslandSettings(of app: MiniAppDefinition) {
         var updated = settings
         func without(_ list: [String]?) -> [String]? {
-            let rest = (list ?? []).filter { $0 != app.id.uuidString }
+            let rest = (list ?? []).filter { $0 != app.id.uuidString && $0 != app.runtimeID }
             return rest.isEmpty ? nil : rest
         }
         updated.islandHiddenApps = without(updated.islandHiddenApps)
         updated.islandTrackedApps = without(updated.islandTrackedApps)
         updated.islandQuietApps = without(updated.islandQuietApps)
+        // Installed again later, it is on the launcher again.
+        updated.launcherHiddenApps = without(updated.launcherHiddenApps)
         if updated != settings { settings = updated }
-        reloadRuntimeMiniApps(announceInChat: false)
     }
 
     /// Sends an app folder that failed to load, and its data folder, to the trash.
@@ -155,9 +177,9 @@ final class AppStore: ObservableObject {
     }
 
     /// Shows or hides an app in the island; its status and island page go with it.
-    /// Bundled apps can be taken off the launcher and brought back; apps made by Claude are deleted instead.
+    /// Any app can be taken off the launcher and brought back from its "Hidden" tile.
     func canHideFromLauncher(_ app: MiniAppDefinition) -> Bool {
-        app.runtimeID.map(NativeApp.launcherOrder.contains) ?? false
+        app.runtimeID != nil
     }
 
     func isHiddenFromLauncher(_ app: MiniAppDefinition) -> Bool {
@@ -383,7 +405,7 @@ final class AppStore: ObservableObject {
 
         loadedClaudeFolders = Self.miniAppFolders(in: claudeAppsRootURL, allowSymlinks: false)
         let appFolders = Self.miniAppFolders(in: appsRootURL).map { ($0, false) }
-            + loadedClaudeFolders.map { ($0, true) }
+            + loadedClaudeFolders.filter { !appFoldersBeingDeleted.contains($0.path) }.map { ($0, true) }
         for (folderURL, fromClaude) in appFolders {
             let manifestURL = folderURL.appendingPathComponent("manifest.json")
             do {
