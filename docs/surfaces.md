@@ -169,6 +169,10 @@ is not running, so hooks never fail because of it.
 backup in `settings.json.orc-backup`): a prompt starts a live process (project, prompt, then the tool that runs, time
 counting up); a permission request asks Allow / Deny in the island for 45 s, then falls back to the terminal; idle or
 waiting in the terminal shows "needs you"; Stop ends the work and leaves "done" waiting; SessionEnd clears the session.
+A working or "needs you" row opens its session on a click (the Claude app, or `claude --resume` in a terminal); one
+with no session to reach opens the Claude app's Sessions page. `orc-island` sends the hook's parent pid: the rows of a
+session whose agent process has exited go within 15 s (else after 10 min without a hook event or transcript write,
+1 h for "needs you").
 The `Artifact` tool's `PostToolUse` (matcher `Artifact`) feeds the Artifacts app: `ArtifactLog` finds the claude.ai link in the result
 and keeps the newest 50 (url, title, project, time) in `Data/artifacts/artifacts.json`, which the page reads with `notch.readDataFile`.
 Already connected? Connect Claude Code once more to add the hook.

@@ -76,6 +76,28 @@ struct ClaudeCodeHooksTests {
         #expect(try commands() == [orc])
     }
 
+    /// Session rows follow the agent process: the hook's parent, found past the shell the hook runs in.
+    @Test func agentProcessIsFoundPastTheShellAndEndsWithIt() throws {
+        let me = ProcessInfo.processInfo.processIdentifier
+        #expect(ClaudeCodeHooks.agentProcess(fromHookParent: me) == me)
+        #expect(ClaudeCodeHooks.isAlive(me))
+
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Two commands, so sh stays as the parent of sleep instead of exec'ing it.
+        shell.arguments = ["-c", "/bin/sleep 5; true"]
+        try shell.run()
+        defer { if shell.isRunning { shell.terminate() } }
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(["sh", "bash"].contains(ClaudeCodeHooks.processInfo(shell.processIdentifier)?.name ?? ""), "/bin/sh is bash on macOS")
+        #expect(ClaudeCodeHooks.agentProcess(fromHookParent: shell.processIdentifier) == me)
+
+        shell.terminate()
+        shell.waitUntilExit()
+        #expect(!ClaudeCodeHooks.isAlive(shell.processIdentifier))
+        #expect(ClaudeCodeHooks.agentProcess(fromHookParent: shell.processIdentifier) == nil)
+    }
+
     @Test func artifactEntryFromAPublish() throws {
         let payload: [String: Any] = [
             "tool_name": "Artifact", "cwd": "/Users/x/Projects/site",

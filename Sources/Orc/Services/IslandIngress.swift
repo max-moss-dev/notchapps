@@ -114,7 +114,8 @@ final class IslandIngress {
             return Self.reply(["action": answer ?? NSNull()])
         case "hook":
             guard Self.agentKeys.contains(source.key), let payload = message["payload"] as? [String: Any] else { return "" }
-            let result = await claude.handle(payload, source: source)
+            let pid = (message["pid"] as? NSNumber).map { pid_t(truncatingIfNeeded: $0.int64Value) }
+            let result = await claude.handle(payload, source: source, hookParent: pid)
             return source.key == "codex" && result.isEmpty ? "{}" : result
         default:
             return Self.reply(error: "unknown op \(op)")
@@ -250,7 +251,8 @@ final class IslandIngress {
         case "$src" in *[!a-z0-9-]*|'') exit 0 ;; esac
         payload="$(cat)"
         [ -n "$payload" ] || exit 0
-        printf '{"op":"hook","source":"%s","payload":%s}\n' "$src" "$payload" | nc -U "$SOCK" 2>/dev/null
+        # The parent is the agent (or the sh it ran this in): its row ends when that process is gone.
+        printf '{"op":"hook","source":"%s","pid":%d,"payload":%s}\n' "$src" "$PPID" "$payload" | nc -U "$SOCK" 2>/dev/null
         exit 0 ;;
       send)
         [ -n "$2" ] || exit 2

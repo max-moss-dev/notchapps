@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 
 struct AgentSessionDestination: Equatable, Sendable {
@@ -180,6 +181,8 @@ final class ClaudeCodeHooks {
         var transcript: String? = nil
         var source: IslandSource? = nil
         var session = ""
+        /// The agent process the session's hooks come from, when known: once it exits, the session's rows go.
+        var process: pid_t? = nil
     }
 
     private var runs: [String: Run] = [:]
@@ -199,11 +202,15 @@ final class ClaudeCodeHooks {
         }
     }
 
+    /// Ends rows whose agent process has exited at once, and the rest after `staleSeconds` without a sign of life. The
+    /// transcript's write time alone is weak evidence: the Claude app appends to a session's transcript hours after its
+    /// last turn, and keeps a session's process idling for hours.
     func sweepStale(now: Date = Date()) {
         for (key, run) in runs {
             var last = run.lastEvent
             if let path = run.transcript, let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date { last = max(last, date) }
-            guard now.timeIntervalSince(last) > Self.staleSeconds, let source = run.source else { continue }
+            let gone = run.process.map { !Self.isAlive($0) } ?? false
+            guard gone || now.timeIntervalSince(last) > Self.staleSeconds, let source = run.source else { continue }
             clearPending(source: source, session: run.session, timerKey: key)
             IslandService.shared.end(appID: source.id, key: "work-" + run.session, announceStop: false)
             runs[key] = nil
@@ -214,7 +221,8 @@ final class ClaudeCodeHooks {
             if let path = run.transcript, let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date {
                 answered = date.timeIntervalSince(run.startedAt) > Self.waitGraceSeconds
             }
-            guard answered || now.timeIntervalSince(run.startedAt) > Self.waitStaleSeconds else { continue }
+            let gone = run.process.map { !Self.isAlive($0) } ?? false
+            guard gone || answered || now.timeIntervalSince(run.startedAt) > Self.waitStaleSeconds else { continue }
             IslandService.shared.end(appID: source.id, key: "wait-" + run.session, announceStop: false)
             waits[key] = nil
         }
@@ -231,8 +239,10 @@ final class ClaudeCodeHooks {
     }
 
     /// The text the hook prints: a decision for `PermissionRequest`, else nothing.
-    func handle(_ payload: [String: Any], source: IslandSource) async -> String {
+    /// `hookParent` is the parent process of the hook command (`orc-island` sends it): the agent, or the shell it ran in.
+    func handle(_ payload: [String: Any], source: IslandSource, hookParent: pid_t? = nil) async -> String {
         guard let event = payload["hook_event_name"] as? String, let session = payload["session_id"] as? String, !session.isEmpty else { return "" }
+        let process = hookParent.flatMap(Self.agentProcess(fromHookParent:))
         let island = IslandService.shared
         let codex = source.key == "codex"
         let tint = codex ? "#83DCF6" : Self.tint
@@ -249,6 +259,7 @@ final class ClaudeCodeHooks {
             runs[timerKey]?.source = source
             runs[timerKey]?.session = session
             if let path = payload["transcript_path"] as? String { runs[timerKey]?.transcript = path }
+            if let process { runs[timerKey]?.process = process }
         }
         let work = "work-\(session)", done = "done-\(session)", ask = "ask-\(session)"
         switch event {
@@ -259,9 +270,9 @@ final class ClaudeCodeHooks {
             clearPending(source: source, session: session, timerKey: timerKey)
             island.end(appID: source.id, key: done, announceStop: false)
             runs[timerKey] = Run(startedAt: Date(), prompt: Self.oneLine(payload["prompt"] as? String), directory: directory,
-                                 transcript: payload["transcript_path"] as? String, source: source, session: session)
+                                 transcript: payload["transcript_path"] as? String, source: source, session: session, process: process)
             let detail = Self.oneLine(payload["prompt"] as? String) ?? "Working"
-            island.update(appID: source.id, key: work, content: working(source: source, project: project, detail: detail, timerKey: timerKey, tint: tint, destination: destination))
+            island.update(appID: source.id, key: work, content: working(source: source, project: project, detail: detail, timerKey: timerKey, tint: tint, destination: destination, process: process))
         case "PreToolUse", "PostToolUse", "PostToolUseFailure":
             clearWait(source: source, session: session, timerKey: timerKey)
             island.end(appID: source.id, key: done, announceStop: false)
@@ -271,7 +282,7 @@ final class ClaudeCodeHooks {
             if event == "PreToolUse" {
                 let tool = payload["tool_name"] as? String ?? "a tool"
                 let detail = Self.describe(tool: tool, input: payload["tool_input"] as? [String: Any])
-                island.update(appID: source.id, key: work, content: working(source: source, project: project, detail: detail, timerKey: timerKey, tint: tint, destination: destination))
+                island.update(appID: source.id, key: work, content: working(source: source, project: project, detail: detail, timerKey: timerKey, tint: tint, destination: destination, process: process))
                 if let path = payload["transcript_path"] as? String { runs[timerKey]?.transcript = path }
             } else {
                 IslandIngress.shared.cancelAsk(source: source.id, key: ask, toolResult: payload)
@@ -286,7 +297,8 @@ final class ClaudeCodeHooks {
                   let options = (questions[0]["options"] as? [[String: Any]])?.compactMap({ $0["label"] as? String }),
                   (2...3).contains(options.count) else {
                 showWait(source: source, session: session, timerKey: timerKey, project: project, tint: tint,
-                         message: firstQuestion, transcript: payload["transcript_path"] as? String)
+                         message: firstQuestion, transcript: payload["transcript_path"] as? String,
+                         destination: destination, process: process)
                 return ""
             }
             var dialog = IslandContent(icon: "questionmark.bubble.fill", title: "\(project) asks", subtitle: question, tint: tint,
@@ -321,7 +333,8 @@ final class ClaudeCodeHooks {
             // Claude also sends idle_prompt after ordinary replies. Only actionable notifications get an attention row.
             guard ["permission_prompt", "agent_needs_input", "elicitation_dialog", "elicitation_url_dialog"].contains(type) else { return "" }
             showWait(source: source, session: session, timerKey: timerKey, project: project, tint: tint,
-                     message: payload["message"] as? String, transcript: payload["transcript_path"] as? String)
+                     message: payload["message"] as? String, transcript: payload["transcript_path"] as? String,
+                     destination: destination, process: process)
         case "Stop", "Interrupt", "SessionEnd":
             // A stop hook that makes the agent carry on fires Stop again.
             guard event != "Stop" || payload["stop_hook_active"] as? Bool != true else { return "" }
@@ -369,14 +382,16 @@ final class ClaudeCodeHooks {
     }
 
     private func showWait(source: IslandSource, session: String, timerKey: String, project: String, tint: String,
-                          message: String?, transcript: String?) {
+                          message: String?, transcript: String?, destination: AgentSessionDestination, process: pid_t?) {
         let island = IslandService.shared
         island.end(appID: source.id, key: "done-\(session)", announceStop: false)
         var waiting = IslandContent(icon: "terminal.fill", title: "\(source.key == "codex" ? source.name + " · " : "")\(project) needs you",
                                     subtitle: Self.oneLine(message) ?? "Waiting in the terminal", tint: tint)
         waiting.level = .attention
+        // A click goes to the session that waits.
+        if destination.mayOpenSession { waiting.sessionDestination = destination }
         island.update(appID: source.id, key: "wait-\(session)", content: waiting)
-        waits[timerKey] = Run(startedAt: Date(), transcript: transcript, source: source, session: session)
+        waits[timerKey] = Run(startedAt: Date(), transcript: transcript, source: source, session: session, process: process)
     }
 
     private func askPermission(source: IslandSource, key: String, content: IslandContent, payload: [String: Any]) async -> String? {
@@ -389,9 +404,13 @@ final class ClaudeCodeHooks {
     }
 
     private func working(source: IslandSource, project: String, detail: String, timerKey: String, tint: String,
-                         destination: AgentSessionDestination) -> IslandContent {
+                         destination: AgentSessionDestination, process: pid_t?) -> IslandContent {
         var content = IslandContent(icon: source.icon, title: "\(source.name) · \(project)", subtitle: detail, tint: tint)
-        if runs[timerKey] == nil { runs[timerKey] = Run(startedAt: Date(), directory: destination.directory, source: source, session: destination.session) }
+        if runs[timerKey] == nil {
+            runs[timerKey] = Run(startedAt: Date(), directory: destination.directory, source: source, session: destination.session, process: process)
+        }
+        // A click goes to the session that runs (before, a working row had nowhere to go and a click did nothing).
+        if destination.mayOpenSession { content.sessionDestination = destination }
         content.quiet = source.key == "claude-code"
         content.startedAt = runs[timerKey]?.startedAt
         return content
@@ -418,6 +437,35 @@ final class ClaudeCodeHooks {
         }
         return (nil, [])
     }
+
+    // MARK: Agent processes
+
+    private nonisolated static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "fish"]
+
+    /// The agent process behind a hook: the hook's parent, past the shell Claude Code and Codex run hook commands in.
+    /// Nil when it can't be told (the parent is gone or was re-parented to launchd).
+    nonisolated static func agentProcess(fromHookParent pid: pid_t) -> pid_t? {
+        var current = pid
+        for _ in 0..<4 {
+            guard current > 1, let info = processInfo(current) else { return nil }
+            if !shells.contains(info.name) { return current }
+            current = info.parent
+        }
+        return nil
+    }
+
+    nonisolated static func processInfo(_ pid: pid_t) -> (name: String, parent: pid_t)? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else { return nil }
+        let name = withUnsafeBytes(of: info.kp_proc.p_comm) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return (name, info.kp_eproc.e_ppid)
+    }
+
+    nonisolated static func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
 
     /// "Bash: npm test", "Edit: AppStore.swift", or the tool's name.
     static func describe(tool: String, input: [String: Any]?) -> String {

@@ -352,6 +352,13 @@ struct IslandActivityRow: View {
             service.openAgentSession(destination, store: store)
             return
         }
+        // An agent's row with no session to reach is not an app: show the Claude app's sessions rather than nothing.
+        if IslandIngress.shared.agentSourceIDs.contains(activity.appID) {
+            if let claude = service.app(.claude, in: store) {
+                withAnimation(IslandMotion.swipe) { service.launch(claude.id, store: store) }
+            }
+            return
+        }
         // An integration's row opens where it happens (the browser tab, Spotify, the task) and the island closes.
         if IntegrationRegistry.shared.integration(source: activity.appID) != nil {
             IntegrationRunner.shared.perform("open", source: activity.appID, key: activity.key)
