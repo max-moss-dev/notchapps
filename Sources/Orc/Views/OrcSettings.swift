@@ -1,10 +1,12 @@
 import Foundation
 
-/// Anything that wants Settings calls `open()`: they are one popup under the notch (`IslandSettingsPopup`), with the
-/// integrations, apps and updates as its tabs.
+/// Anything that wants Settings calls `open()`: the everyday switches live inside the island; a section opens that page
+/// of the detailed settings window.
 @MainActor
 enum OrcSettings {
     static func open(_ section: SettingsSection? = nil) {
-        IslandSettingsPopup.shared.show(tab: section.map(IslandSettingsTab.init) ?? nil)
+        if let section { SettingsWindowController.shared.show(section) }
+        else if IslandController.shared.isShowing { IslandService.shared.openSettings(store: .shared) }
+        else { SettingsWindowController.shared.show() }
     }
 }

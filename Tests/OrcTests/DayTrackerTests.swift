@@ -94,38 +94,6 @@ import Testing
     }
 }
 
-@Suite struct IslandScaleTests {
-    @MainActor @Test func theOpenIslandWidthStaysWithinItsLimits() {
-        let service = IslandService.shared
-        defer { service.liveScale = nil }
-        service.liveScale = 9
-        #expect(service.scale(in: .shared) == CGFloat(IslandGeometry.maxScale))
-        service.liveScale = 0.2
-        #expect(service.scale(in: .shared) == CGFloat(IslandGeometry.minScale))
-    }
-
-    @Test func theWindowHoldsTheWidestIsland() {
-        #expect(IslandGeometry.openWidth * CGFloat(IslandGeometry.maxScale) <= IslandGeometry.windowWidth)
-    }
-}
-
-@Suite struct WideLayoutTests {
-    @MainActor @Test func nothingActiveMeansNoWideItemsAndTheNormalViewStays() {
-        let service = IslandService.shared
-        defer { service.liveScale = nil }
-        service.liveScale = 2
-        // With nothing running the wide view has nothing to show, so the island does not go wide.
-        if service.wideItems(in: .shared).isEmpty { #expect(!service.isWide(in: .shared)) }
-    }
-
-    @MainActor @Test func columnsFitTheWidthAndFramesStayInside() {
-        let layout = IslandService.shared.wideLayout(in: .shared, width: 760)
-        for frame in layout.frames.values {
-            #expect(frame.minX >= 14 - 0.01 && frame.maxX <= 760 - 14 + 0.01)
-        }
-    }
-}
-
 @Suite struct PerformanceFixesTests {
     @MainActor @Test func integrationSourceIDsAreStableAndLookupsFindThem() {
         let registry = IntegrationRegistry.shared
@@ -135,16 +103,7 @@ import Testing
         }
     }
 
-    @Test func aSignInSettingsLinkNamesTheNotchAppsTab() {
-        #expect(IslandSettingsTab(rawValue: "integrations") == .integrations)
-    }
-}
-
-@Suite struct CloseAppTests {
-    @MainActor @Test func closingAnAppForgetsItSoTheIslandOpensOnTheList() {
-        let service = IslandService.shared
-        service.closeApp(store: .shared)
-        #expect(service.lastOpenedAppID == nil)
-        #expect(service.openedAppID == nil)
+    @Test func aSettingsLinkNamesASectionOfTheWindow() {
+        #expect(SettingsSection(rawValue: "integrations") == .integrations)
     }
 }

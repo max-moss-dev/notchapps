@@ -39,7 +39,13 @@ final class IslandIngress {
     /// Sources that wrote before the user answered, with what they sent meanwhile (the newest few).
     private var pending: [String: (source: IslandSource, queued: [[String: Any]])] = [:]
     /// `ask`s and permission requests waiting for a button, by "source id/process id".
-    private var waiters: [String: CheckedContinuation<String?, Never>] = [:]
+    private struct Waiter {
+        let token = UUID()
+        let continuation: CheckedContinuation<String?, Never>
+        /// Whether a finished tool call is the one this question asked about (it was answered elsewhere).
+        let matchesTool: (([String: Any]) -> Bool)?
+    }
+    private var waiters: [String: Waiter] = [:]
     private let claude = ClaudeCodeHooks()
 
     private init() {}
@@ -54,6 +60,13 @@ final class IslandIngress {
     func handles(_ id: UUID) -> Bool { sourceIDs.contains(id) || sources.contains { $0.id == id } }
 
     func source(_ id: UUID) -> IslandSource? { sources.first { $0.id == id } ?? pending.values.first { $0.source.id == id }?.source }
+
+    /// The sources that are coding agents, whose rows are sessions.
+    nonisolated static let agentKeys: Set<String> = ["claude-code", "codex"]
+
+    var agentSourceIDs: Set<UUID> {
+        Set(sources.filter { $0.allowed && Self.agentKeys.contains($0.key) }.map(\.id))
+    }
 
     // MARK: Start
 
@@ -77,26 +90,7 @@ final class IslandIngress {
 
     /// The reply line for one message.
     func handle(_ message: [String: Any]) async -> String {
-        // The Claude Desktop extension (claude-desktop/server). Claude asks the user before an artifact may call it.
-        if message["op"] as? String == "notch-flight" {
-            let options = message["params"] as? [String: Any] ?? [:]
-            let played = ClaudeArtifactFlight.play(options: options, fallbackTitle: "Claude", store: AppStore.shared)
-            return Self.reply(["result": ["played": played]])
-        }
-        if message["op"] as? String == "notch-app" {
-            let store = AppStore.shared
-            guard let id = message["id"] as? String, ClaudeMiniApps.owns(id),
-                  let app = store.runtimeWebApps.first(where: { $0.runtimeID == id }),
-                  let method = message["method"] as? String,
-                  ["artifactSyncRead", "artifactSyncWrite"].contains(method) else {
-                return Self.reply(error: "Unknown Claude miniapp or operation")
-            }
-            do {
-                let result = try await RuntimeBridgeDispatcher.call(method: method, params: message["params"] as? [String: Any] ?? [:],
-                                                                    miniApp: app, store: store)
-                return Self.reply(["result": result])
-            } catch { return Self.reply(error: error.localizedDescription) }
-        }
+        if let reply = ClaudeNotchBridge.live(store: .shared).reply(to: message) { return reply }
         guard let key = (message["source"] as? String).flatMap(Self.validKey) else { return Self.reply(error: "source must be 1–40 of a-z, 0-9 and -") }
         let op = message["op"] as? String ?? "update"
         guard let source = admit(key: key, message: message) else {
@@ -119,33 +113,43 @@ final class IslandIngress {
             let answer = await ask(source: source, key: key, content: content, timeout: timeout)
             return Self.reply(["action": answer ?? NSNull()])
         case "hook":
-            guard let payload = message["payload"] as? [String: Any] else { return "" }
-            return await claude.handle(payload, source: source)
+            guard Self.agentKeys.contains(source.key), let payload = message["payload"] as? [String: Any] else { return "" }
+            let result = await claude.handle(payload, source: source)
+            return source.key == "codex" && result.isEmpty ? "{}" : result
         default:
             return Self.reply(error: "unknown op \(op)")
         }
     }
 
     /// Shows a process that waits for a button and returns the button's id; nil after `timeout` or a dismiss.
-    func ask(source: IslandSource, key: String, content: IslandContent, timeout: Double) async -> String? {
+    func ask(source: IslandSource, key: String, content: IslandContent, timeout: Double,
+             matchesTool: (([String: Any]) -> Bool)? = nil) async -> String? {
         var waiting = content
         waiting.level = .attention
         let id = "\(source.id.uuidString)/\(key)"
         IslandService.shared.update(appID: source.id, key: key, content: waiting)
-        let answer: String? = await withCheckedContinuation { continuation in
-            waiters[id]?.resume(returning: nil)
-            waiters[id] = continuation
+        return await withCheckedContinuation { continuation in
+            let waiter = Waiter(continuation: continuation, matchesTool: matchesTool)
+            let token = waiter.token
+            waiters[id]?.continuation.resume(returning: nil)
+            waiters[id] = waiter
             Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                self?.finish(id, answer: nil)
+                guard let self, self.waiters[id]?.token == token else { return }
+                self.finish(source: source.id, key: key, answer: nil)
             }
         }
-        IslandService.shared.end(appID: source.id, key: key)
-        return answer
     }
 
-    private func finish(_ id: String, answer: String?) {
-        waiters.removeValue(forKey: id)?.resume(returning: answer)
+    func cancelAsk(source: UUID, key: String, toolResult: [String: Any]? = nil) {
+        if let toolResult, waiters["\(source.uuidString)/\(key)"]?.matchesTool?(toolResult) != true { return }
+        finish(source: source, key: key, answer: nil, announceStop: false)
+    }
+
+    private func finish(source: UUID, key: String, answer: String?, announceStop: Bool = true) {
+        guard let waiter = waiters.removeValue(forKey: "\(source.uuidString)/\(key)") else { return }
+        IslandService.shared.end(appID: source, key: key, announceStop: announceStop)
+        waiter.continuation.resume(returning: answer)
     }
 
     /// A button (or the close button, `nil`) on a process of an outside source.
@@ -154,7 +158,7 @@ final class IslandIngress {
             decide(entry.source, allowed: actionID == "allow", replay: entry.queued)
             return
         }
-        finish("\(sourceID.uuidString)/\(key)", answer: actionID)
+        finish(source: sourceID, key: key, answer: actionID)
     }
 
     // MARK: Permission

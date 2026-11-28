@@ -177,6 +177,7 @@ draw(notch.save({ ...notch.state, running: true }, { flight: { title: 'Started',
 - Status values: connecting, ok, offline, needs_permission, not_connected, unavailable (outside the Claude app).
 
 ## The miniapp side
+- A timer, countdown or anything else in progress must be published with island.update so the closed notch shows it: title, endsAt (Unix ms) and duration (seconds) draw a ring with the time left, playing:false marks a pause; call island.end() when nothing runs. A page that only draws its own timer shows nothing in the closed notch.
 const sync = window.notch.artifactSync;
 let state = { running: false, ts: 0 };
 const adopt = r => { if (r?.state && r.state.ts > state.ts) { state = r.state; draw(state); } };

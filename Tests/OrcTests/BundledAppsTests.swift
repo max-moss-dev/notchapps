@@ -15,7 +15,7 @@ import Testing
     }
 
     @Test func shipsTheApps() throws {
-        #expect(Set(try folders().map(\.lastPathComponent)) == ["artifacts", "notes", "pomodoro", "running-apps", "time"])
+        #expect(Set(try folders().map(\.lastPathComponent)) == ["claude", "files", "media", "running-apps"])
     }
 
     @Test func everyAppIsAnIslandPageWithNoBackend() throws {
@@ -28,6 +28,13 @@ import Testing
             #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(island).path))
             #expect(manifest.entry == island, "\(manifest.id): the island page is the whole app")
         }
+    }
+
+    @Test func nativeAppsHaveAFolderEach() throws {
+        let names = Set(try folders().map(\.lastPathComponent))
+        for app in NativeApp.allCases { #expect(names.contains(app.runtimeID)) }
+        #expect(NativeApp.launcherOrder.first == "claude")
+        #expect(Set(NativeApp.launcherOrder) == names)
     }
 
     @Test func pagesUseTheNotchBridgeOnly() throws {

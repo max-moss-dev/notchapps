@@ -1,6 +1,7 @@
 // The example Artifact and miniapp, run side by side against one shared state, as NotchApps keeps it.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -58,6 +59,11 @@ function open(html, app, kind) {
   vm.runInContext(scripts(html), context);
   return { get, press: id => get(id).onclick() };
 }
+
+test('the example Artifact carries the current kit', async () => {
+  const { notchKit } = createRequire(import.meta.url)('../server/kit.js');
+  assert.ok((await page('artifact')).includes(notchKit.toString()), 'run: node examples/sync-kit.js');
+});
 
 test('start and pause stay in step both ways, and only start and resume fly', async () => {
   const app = notchApp();

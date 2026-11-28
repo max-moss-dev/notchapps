@@ -97,6 +97,34 @@ final class AppStore: ObservableObject {
         reloadRuntimeMiniApps(announceInChat: false)
     }
 
+    /// Whether the user may delete the app: one made with Claude. The bundled apps can only be hidden.
+    func isDeletable(_ app: MiniAppDefinition) -> Bool {
+        guard ClaudeMiniApps.owns(app.runtimeID), let path = app.runtimeFolderPath else { return false }
+        return URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL.path == claudeAppsRootURL.standardizedFileURL.path
+    }
+
+    /// Moves a Claude-made app and what it saved to the macOS Trash, where both can be taken back. `trash` is replaced
+    /// in tests.
+    func deleteClaudeApp(_ app: MiniAppDefinition,
+                         trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws {
+        guard isDeletable(app), let path = app.runtimeFolderPath else { return }
+        let data = backendDataDirectory(for: app)
+        WebSurfaceService.shared.closeAll(appID: app.id)
+        try trash(URL(fileURLWithPath: path, isDirectory: true))
+        if FileManager.default.fileExists(atPath: data.path) { try trash(data) }
+        IslandService.shared.end(appID: app.id, announceStop: false)
+        var updated = settings
+        func without(_ list: [String]?) -> [String]? {
+            let rest = (list ?? []).filter { $0 != app.id.uuidString }
+            return rest.isEmpty ? nil : rest
+        }
+        updated.islandHiddenApps = without(updated.islandHiddenApps)
+        updated.islandTrackedApps = without(updated.islandTrackedApps)
+        updated.islandQuietApps = without(updated.islandQuietApps)
+        if updated != settings { settings = updated }
+        reloadRuntimeMiniApps(announceInChat: false)
+    }
+
     /// Sends an app folder that failed to load, and its data folder, to the trash.
     func trashBrokenApp(_ issue: RuntimeMiniAppLoadIssue) {
         AppTrash.shared.move(name: issue.folderName, paths: [issue.folderURL, dataDirectoryURL(forFolder: issue.folderName)])
@@ -134,8 +162,10 @@ final class AppStore: ObservableObject {
     func setIntegration(_ id: String, enabled: Bool) {
         var updated = settings
         var off = Set(updated.integrationsDisabled ?? [])
-        if enabled { off.remove(id) } else { off.insert(id) }
+        var on = Set(updated.integrationsEnabled ?? [])
+        if enabled { off.remove(id); on.insert(id) } else { off.insert(id); on.remove(id) }
         updated.integrationsDisabled = off.isEmpty ? nil : off.sorted()
+        updated.integrationsEnabled = on.isEmpty ? nil : on.sorted()
         if updated != settings { settings = updated }
         if !enabled { IslandService.shared.end(appID: IntegrationRegistry.sourceID(for: id)) }
     }
@@ -188,16 +218,16 @@ final class AppStore: ObservableObject {
         if updated != settings { settings = updated }
     }
 
-    func setIslandWaves(_ on: Bool) {
+    /// One of the island's on/off switches that is on unless switched off (waves, sounds, hero, media, shelf).
+    func setIslandSwitch(_ key: WritableKeyPath<AppSettings, Bool?>, on: Bool) {
         var updated = settings
-        updated.islandWaves = on ? nil : false
+        updated[keyPath: key] = on ? nil : false
         if updated != settings { settings = updated }
     }
 
-    func setIslandScale(_ scale: Double) {
+    func setHotKeyEnabled(_ on: Bool) {
         var updated = settings
-        let value = min(max(scale, IslandGeometry.minScale), IslandGeometry.maxScale)
-        updated.islandScale = abs(value - 1) < 0.01 ? nil : (value * 100).rounded() / 100
+        updated.hotKeyEnabled = on
         if updated != settings { settings = updated }
     }
 
@@ -282,7 +312,13 @@ final class AppStore: ObservableObject {
         refreshActiveAppsInBackground()
         activeAppsTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.refreshActiveAppsInBackground()
+                guard let self else { return }
+                // The process list is read only while an app that shows it can be seen.
+                let watched = self.runtimeWebApps.contains { app in
+                    app.runtimeWebManifest?.permissions.contains(.activeAppsRead) == true
+                        && IslandService.shared.isWatched(app.id, in: self)
+                }
+                if watched { self.refreshActiveAppsInBackground() }
             }
         }
     }

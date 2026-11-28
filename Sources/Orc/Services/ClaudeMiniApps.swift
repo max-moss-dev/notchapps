@@ -77,8 +77,26 @@ enum ClaudeMiniApps {
               !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               name.unicodeScalars.count <= 80 else { throw InvalidPage() }
         return RuntimeWebAppManifest(id: id, name: name, details: "Created with Claude",
-                                     icon: "app.dashed", entry: entryName,
+                                     icon: icon(id: id, name: name), entry: entryName,
                                      surfaces: [AppSurface(zone: "island", entry: entryName, devices: ["mac"])])
+    }
+
+    /// A symbol for an app Claude made, from the words of its id and name (English or Ukrainian).
+    static func icon(id: String, name: String) -> String {
+        let text = "\(id) \(name)".lowercased()
+        let kinds: [(symbol: String, words: [String])] = [
+            ("timer", ["timer", "pomodoro", "countdown", "stopwatch", "таймер", "помодоро", "секундомір"]),
+            ("note.text", ["note", "pad", "memo", "нотат", "записн"]),
+            ("checklist", ["task", "todo", "habit", "задач", "звич", "справ"]),
+            ("cloud.sun.fill", ["weather", "погод"]),
+            ("calendar", ["calendar", "meeting", "календар", "зустріч"]),
+            ("plus.forwardslash.minus", ["calc", "convert", "калькул", "конверт"]),
+            ("chart.bar.fill", ["stat", "chart", "track", "статист", "трекер"]),
+            ("music.note", ["music", "player", "radio", "музик", "радіо"]),
+            ("gamecontroller.fill", ["game", "гра"]),
+            ("drop.fill", ["water", "вод"]),
+        ]
+        return kinds.first { kind in kind.words.contains { text.contains($0) } }?.symbol ?? "sparkles"
     }
 
     private struct InvalidPage: LocalizedError {

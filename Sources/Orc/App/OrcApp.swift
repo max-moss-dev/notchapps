@@ -49,13 +49,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IslandController.shared.install(store: .shared)
             IslandIngress.shared.start()
             IntegrationRunner.shared.start(store: .shared)
-            DayTracker.shared.start()
-            MeetingTracker.shared.start()
             RivalNotchApps.shared.start()
             TaskTimerCoordinator.shared.start()
             SystemHUD.shared.start()
             SystemNotifications.shared.start()
             MenuBarOverflow.shared.start()
+            NowPlayingService.shared.sync(store: .shared)
+            ClaudeConnection.shared.refresh()
         }
 
         HotKeyService.shared.onHotKey = {
@@ -72,10 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         Task { @MainActor in
             for url in urls {
-                // notchapps://settings opens the settings popup (a link from the site or a script).
-                // notchapps://settings or notchapps://settings/integrations (apps, about, notch) opens the settings popup.
+                // notchapps://settings opens the island's settings; notchapps://settings/integrations (apps, island,
+                // updates) opens that page of the detailed settings window.
                 if url.host == "settings" {
-                    IslandSettingsPopup.shared.show(tab: IslandSettingsTab(rawValue: url.lastPathComponent) ?? (url.lastPathComponent == "about" ? .updates : nil))
+                    OrcSettings.open(SettingsSection(rawValue: url.lastPathComponent) ?? (url.lastPathComponent == "about" ? .updates : nil))
                 } else if url.host == "timer" {
                     // notchapps://timer/start?title=… from a Claude artifact's timer button (see ArtifactTimerIntegration).
                     AppLog.info("Artifact timer link: \(url.absoluteString.prefix(120))", source: "island")

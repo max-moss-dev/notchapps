@@ -134,7 +134,7 @@ final class NotionTimerIntegration: StatusIntegration {
         apiTask = shown
         island.update(appID: sourceID, key: Self.apiKey, content: Self.content(title: shown.title, startedAt: shown.startedAt))
         // The wave says "a timer started" when no click position is known (no flight).
-        if isNew, announce { IslandWave.shared.play(tint: "#7B6CF6", geometry: island.geometry, store: AppStore.shared) }
+        if isNew, announce { island.sendWave(tint: "#7B6CF6") }
     }
 
     private func stopAPI() {

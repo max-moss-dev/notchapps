@@ -94,6 +94,7 @@ const instructions = [
   'Write standalone HTML with inline CSS and JavaScript, no network or external files, and no simulated macOS notch. Use a transparent page with legible light text, keyboard controls, and a responsive layout around 380px wide. Keep long content scrollable within 480px.',
   'Use window.notch?.island.resize(height) with a measured height of 60–480px. Read island.view() and subscribe to island.on("view", ({ big }) => ...) for expanded mode.',
   'Use window.notch?.island.update({title, subtitle, icon, tint, endsAt, actions}) for live status. endsAt is a Unix timestamp in milliseconds. For elapsed time use startedAt. Actions use {id,title,icon}; handle them with island.on("action", ({ id }) => ...). Call island.end() when status clears. Use localStorage for app-local data.',
+  'A timer, countdown or anything else in progress must be published with island.update so the closed notch shows it: title, endsAt (Unix ms) and duration (seconds) draw a ring with the time left, playing:false marks a pause; call island.end() when nothing runs. A page that only draws its own timer shows nothing in the closed notch.',
   'Call save_notch_app with the complete HTML. After success, tell the user the app name and where to open it in the NotchApps launcher.',
   'For an Artifact that should fly a card into the notch, or share live state with a miniapp, first call get_notch_artifact_kit and follow it: it holds the working code for both sides. Add flights only for the actions the user names.'
 ].join('\n');

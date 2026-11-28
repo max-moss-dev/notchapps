@@ -5,10 +5,12 @@ Claude Code can also write and install custom island pages on request.
 
 | Folder | Name | What it does |
 | --- | --- | --- |
-| `Apps/pomodoro` | Pomodoro | Focus and break timer. The closed island counts down; a finished session waits in the island. |
+| `Apps/claude` | Claude | Claude Code sessions, live and recent; tokens, estimated cost and plan limits. Drawn natively. |
+| `Apps/media` | Media | Whatever plays on the Mac, with controls. Drawn natively. |
+| `Apps/files` | Files | The file shelf: carry files to the notch to keep them, drag them out again. Drawn natively. |
 | `Apps/running-apps` | Memory & CPU | CPU and memory now and the top apps. Kept in the island (pin), the closed notch shows CPU. |
-| `Apps/artifacts` | Artifacts | The Claude artifacts your Claude Code sessions publish, newest first; a row opens the artifact in the browser. Filled by a Claude Code hook (docs/surfaces.md, Outside programs). |
-| `Apps/notes` | Tasks | To-dos with timers. The running task counts up in the closed island and in the day tracker. |
+
+How the notch looks and behaves: [claude-notch.md](claude-notch.md).
 
 ## Custom apps from Claude Desktop
 
@@ -49,6 +51,8 @@ Rules the code relies on:
 - Timers share their deadline and each side derives the passing of time while drawing; nothing saves on a timer.
 
 `claude-desktop/examples/xpomodoro` is a complete pair: `artifact.html` and `miniapp.html`.
+
+How it works, the protocol, build and test commands and troubleshooting: [claude-artifacts.md](claude-artifacts.md).
 
 ## Custom apps from Claude Code
 

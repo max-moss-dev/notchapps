@@ -1,0 +1,24 @@
+{
+  "details" : "A shelf in the notch: carry files to the top of the screen to keep them, drag them out into any app.",
+  "entry" : "island.html",
+  "icon" : "tray.full.fill",
+  "id" : "files",
+  "kind" : "runtimeWeb",
+  "name" : "Files",
+  "permissions" : [],
+  "projectPath" : "",
+  "schemaVersion" : 1,
+  "surfaces" : [
+    {
+      "devices" : [
+        "mac"
+      ],
+      "entry" : "island.html",
+      "zone" : "island"
+    }
+  ],
+  "targets" : [
+    "mac"
+  ],
+  "version" : "1.0.0"
+}

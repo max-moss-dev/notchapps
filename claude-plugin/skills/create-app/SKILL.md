@@ -24,6 +24,7 @@ For an Artifact that flies a card into the notch or shares state with a miniapp,
 
 ## Local bridge
 
+- **A timer, countdown or anything else in progress must be published with island.update so the closed notch shows it: title, endsAt (Unix ms) and duration (seconds) draw a ring with the time left, playing:false marks a pause; call island.end() when nothing runs. A page that only draws its own timer shows nothing in the closed notch.**
 - `window.notch.island.update({ title, subtitle, icon, tint, endsAt, actions })` publishes status from this app. Set `endsAt` to Unix milliseconds for a countdown, or use `startedAt` for elapsed time. Actions take `{ id, title, icon }`. Handle actions with `island.on('action', ({ id }) => …)`. Clear status with `island.end()`.
 - Use `notch.island.on('open', …)` or render from saved state when the page opens. For a running timer, persist the deadline and compute remaining time from `Date.now()`.
 - Use `localStorage` for app-local state. Each app ID gets a separate data store.

@@ -11,16 +11,16 @@ enum IslandFlight {
 
     /// An independent animation: a card flies from `source` into the notch itself. It never changes, grows or announces
     /// anything in the island, whatever the island shows at that moment.
-    static func intoNotch(from source: CGRect, content: IslandContent, store: AppStore) -> Bool {
+    static func intoNotch(from source: CGRect, content: IslandContent) -> Bool {
         guard IslandController.shared.isShowing, panels.count < 3,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
         let geometry = IslandService.shared.geometry
-        let destination = geometry.screenRect(for: geometry.notch)
+        let destination = geometry.screenRect(for: geometry.idleSize)
         let scale = NSScreen.screens.first(where: { $0.frame.intersects(source) })?.backingScaleFactor ?? 2
         let renderer = ImageRenderer(content: IslandFlightCard(content: content, size: source.size))
         renderer.scale = scale
         guard let image = renderer.nsImage else { return false }
-        let radius = IslandService.radius(for: .compact)
+        let radius = IslandService.shared.radius(for: .compact)
         animate(image: image, face: nil, from: source, to: destination, top: radius, radius: radius,
                 lifted: false, scale: scale, independent: true, release: {})
         return true
@@ -55,12 +55,13 @@ enum IslandFlight {
         let flight = service.flightLanding(for: sourceID, in: store)
         let geometry = service.geometry
         let island = flight.rect
-        let top = max(0, geometry.screenFrame.maxY - island.maxY) + flight.radius
+        // Under a notch the card runs on past the screen's top edge; a floating pill is rounded on top too.
+        let top = geometry.floating ? 0 : max(0, geometry.screenFrame.maxY - island.maxY) + flight.radius
         // The status the card becomes, drawn at the size it lands at.
         var face: CGImage?
         if let activity = flight.activity {
             let renderer = ImageRenderer(content: IslandFlightFace(activity: activity, banner: flight.banner, size: island.size,
-                                                                 notch: geometry.notch, top: top))
+                                                                 geometry: geometry, top: top))
             renderer.scale = scale
             face = renderer.cgImage
         }

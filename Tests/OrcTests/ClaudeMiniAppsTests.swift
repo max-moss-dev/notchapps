@@ -48,6 +48,52 @@ struct ClaudeMiniAppsTests {
         #expect(inside.maxY < notch.minY)
     }
 
+    @Test func aTooLargeOrCorruptStateIsRefusedAndTheSavedOneStays() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try ClaudeMiniApps.writeSync(["n": 1, "ts": 1], in: folder)
+        #expect(throws: (any Error).self) {
+            try ClaudeMiniApps.writeSync(["big": String(repeating: "x", count: 16_384), "ts": 2], in: folder)
+        }
+        #expect((try ClaudeMiniApps.readSync(in: folder)["state"] as? [String: Any])?["n"] as? Int == 1)
+
+        try Data("{".utf8).write(to: folder.appendingPathComponent("artifact-sync.json"))
+        #expect(throws: (any Error).self) { try ClaudeMiniApps.readSync(in: folder) }
+    }
+
+    @Test func theRevisionFollowsTheStateAndGuardsAConditionalWrite() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try ClaudeMiniApps.writeSync(["a": 1, "b": "two", "ts": 1_795_815_757_873], in: folder)
+        let revision = try #require(first["revision"] as? String)
+        // A long read compares revisions: reading what was written must give the same one.
+        #expect(try ClaudeMiniApps.readSync(in: folder)["revision"] as? String == revision)
+
+        let wrong = try ClaudeMiniApps.writeSync(["a": 2], in: folder, expectedRevision: "empty")
+        #expect(wrong["conflict"] as? Bool == true)
+        let right = try ClaudeMiniApps.writeSync(["a": 2], in: folder, expectedRevision: revision)
+        #expect(right["applied"] as? Bool == true)
+        #expect(right["revision"] as? String != revision)
+    }
+
+    @Test @MainActor func aFlightStartsOnItsOwnScreenAndNeverInTheNotch() {
+        // A second screen left of and below the main one.
+        let screen = CGRect(x: -1920, y: -180, width: 1920, height: 1080)
+        let notch = CGRect(x: -1060, y: 868, width: 200, height: 32)
+        let size = CGSize(width: 300, height: 64)
+        for pointer in [CGPoint(x: -1920, y: -180), CGPoint(x: -1, y: 899), CGPoint(x: -960, y: 890),
+                        CGPoint(x: -960, y: 850), CGPoint(x: -1100, y: 880)] {
+            let start = ClaudeArtifactFlight.origin(pointer: pointer, screen: screen, notch: notch, size: size)
+            #expect(screen.contains(start), "\(pointer)")
+            #expect(!start.intersects(notch), "\(pointer)")
+        }
+    }
+
+    @Test @MainActor func nothingFliesWhileTheIslandIsOff() {
+        let content = IslandContent(title: "Saved")
+        #expect(!IslandFlight.intoNotch(from: CGRect(x: 0, y: 0, width: 300, height: 64), content: content))
+    }
+
     @Test func installedPageIsAnIslandAppWithItsOwnIDAndNoNativePermissions() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let folder = root.appendingPathComponent("claude-fixture")

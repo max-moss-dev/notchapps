@@ -77,22 +77,28 @@ final class SystemHUD {
 
     // MARK: Volume
 
+    /// Runs `probe` off the main thread and `ready` on it once the probe returns. The caller never waits.
+    nonisolated static func whenAnswered(by probe: @escaping @Sendable () -> Void,
+                                         then ready: @escaping @MainActor @Sendable () -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            probe()
+            DispatchQueue.main.async { MainActor.assumeIsolated { ready() } }
+        }
+    }
+
     /// The first Core Audio call waits for the system's `coreaudiod`. When that daemon is stuck the call does not
     /// return, so it is made off the main thread: the island starts and works, only without sound and the volume HUD.
     private func watchVolume() {
-        DispatchQueue.global(qos: .utility).async {
+        Self.whenAnswered(by: {
             var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
             var device = AudioObjectID(kAudioObjectUnknown)
             var size = UInt32(MemoryLayout<AudioObjectID>.size)
             _ = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    Self.audioReady = true
-                    SystemHUD.shared.listenForVolume()
-                }
-            }
-        }
+        }, then: {
+            Self.audioReady = true
+            SystemHUD.shared.listenForVolume()
+        })
     }
 
     private func listenForVolume() {

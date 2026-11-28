@@ -27,24 +27,8 @@ enum RuntimeBridgeDispatcher {
             guard ClaudeMiniApps.owns(miniApp.runtimeID) else {
                 throw BridgeError(code: "permission_denied", message: "Shared artifact state is only available to Claude miniapps")
             }
-            let folder = store.backendDataDirectory(for: miniApp)
-            if method == "artifactSyncRead" { return try ClaudeMiniApps.readSync(in: folder) }
-            if method == "artifactFlight" {
-                return ["played": ClaudeArtifactFlight.play(options: params, fallbackTitle: miniApp.name, store: store)]
-            }
-            guard let state = params["state"] as? [String: Any] else {
-                throw BridgeError(code: "invalid_parameters", message: "Send a JSON object")
-            }
-            var result = try ClaudeMiniApps.writeSync(state, in: folder, expectedRevision: params["expectedRevision"] as? String)
-            if result["applied"] as? Bool == true {
-                SurfacePages.emit(appID: miniApp.id, type: "artifactSync", data: result)
-                // Only a flight the page asked for, and only with the write that changed something: a repeated write
-                // (a retry after a lost reply) does not fly twice.
-                if let options = params["flight"] as? [String: Any] {
-                    result["played"] = ClaudeArtifactFlight.play(options: options, fallbackTitle: miniApp.name, store: store)
-                }
-            }
-            return result
+            return try ClaudeNotchBridge.live(store: store)
+                .call(method, params: params, app: ClaudeNotchBridge.live(app: miniApp, store: store))
         }
         if ClaudeMiniApps.owns(miniApp.runtimeID),
            !surfaceMethods.contains(method), !claudeAppMethods.contains(method) {
@@ -152,6 +136,21 @@ enum RuntimeBridgeDispatcher {
             withAnimation(IslandMotion.zoom) { service.setBig(scale > 1, store: store) }
             return ["ok": true]
         }
+        if method == "islandDrag" || method == "islandCollapse" {
+            // Only from the page that is on screen under the pointer.
+            let service = IslandService.shared
+            guard service.isOpen, service.displayedPage(in: store) == .app(miniApp.id),
+                  service.islandRect(in: store).contains(NSEvent.mouseLocation) else { return ["ok": false] }
+            if method == "islandCollapse" {
+                withAnimation(IslandMotion.snap) { service.resetSize() }
+            } else if NSEvent.pressedMouseButtons & 1 != 0 {
+                // The page's coordinates grow downward, the screen's upward.
+                let dx = (params["dx"] as? NSNumber)?.doubleValue ?? 0, dy = (params["dy"] as? NSNumber)?.doubleValue ?? 0
+                let now = NSEvent.mouseLocation
+                IslandController.shared.startResize(.body, from: NSPoint(x: now.x - dx, y: now.y + dy), store: store, fromPage: true)
+            }
+            return ["ok": true]
+        }
         if method == "openSelf" {
             IslandService.shared.openApp(miniApp.id, store: store)
             return ["ok": true]
@@ -179,7 +178,14 @@ enum RuntimeBridgeDispatcher {
                 }
             }
         }
+        // A bundled-style island page stays loaded out of sight and keeps asking for measurements, which start system
+        // commands. While nobody sees it, it gets the last answer again.
+        let measures = measurementMethods.contains(method)
+        let key = "\(miniApp.id.uuidString)/\(method)"
+        if measures, miniApp.runtimeWebManifest?.entry(for: .island) != nil, !IslandService.shared.isWatched(miniApp.id, in: store),
+           let last = measurements[key] { return last }
         var result = try store.performRuntimeWebBridgeCall(method: method, params: params, miniApp: miniApp)
+        if measures { measurements[key] = result }
         if method == "getLargeContainerUsage" {
             result = try await ContainerToolsService.shared.largeUsage()
         }
@@ -211,8 +217,10 @@ enum RuntimeBridgeDispatcher {
     }
 
     static let surfaceMethods: Set<String> = ["getSurfaces", "surfaceUpdate", "surfaceEnd", "surfaceResize", "surfacePost", "surfaceTracked", "surfaceView"]
+    private static let measurementMethods: Set<String> = ["getActiveApps", "getMemoryUsage", "getCPUUsage"]
+    private static var measurements: [String: [String: Any]] = [:]
     private static let claudeAppMethods: Set<String> = [
-        "getCapabilities", "getAppState", "setAppState", "openSelf", "islandPinch"
+        "getCapabilities", "getAppState", "setAppState", "openSelf", "islandPinch", "islandDrag", "islandCollapse"
     ]
 
     /// `orc.surfaces` and `orc.surface(zone)`: zones of the app on this Mac besides its main page. Using a zone needs

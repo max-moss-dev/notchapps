@@ -15,8 +15,10 @@ enum IslandFlightSound {
     private static var stopTask: Task<Void, Never>?
     private static let buffer: AVAudioPCMBuffer? = makeBuffer()
 
+    /// Off with the notch's Sounds switch, or with interface sound effects off in System Settings.
     static var enabled: Bool {
-        (UserDefaults.standard.object(forKey: "com.apple.sound.uiaudio.enabled") as? Bool) ?? true
+        (AppStore.shared.settings.islandSounds ?? true)
+            && (UserDefaults.standard.object(forKey: "com.apple.sound.uiaudio.enabled") as? Bool) ?? true
     }
 
     static func play() {
@@ -36,7 +38,7 @@ enum IslandFlightSound {
         }
         player.scheduleBuffer(buffer, at: nil, options: .interrupts)
         player.play()
-        // The engine is let go after a while, so Orc does not hold the audio device open.
+        // The engine is let go after a while, so the app does not hold the audio device open.
         stopTask?.cancel()
         stopTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_500_000_000)

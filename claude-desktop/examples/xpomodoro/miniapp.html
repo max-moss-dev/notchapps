@@ -89,6 +89,26 @@ function act(change){
   s=next;persist();draw();push();
 }
 
+/* --- The closed notch: a running or paused timer shows there with a ring and the time left. --- */
+var island=(window.notch&&window.notch.island)||null,shown='';
+function publish(v,l){
+  if(!island)return;
+  var status=null,tint='#FF4D2E';
+  /* The saved state still runs but its time is up: say so until the next press (for an hour at most). */
+  if(valid(s)&&s.running&&s.endsAt<=Date.now()&&Date.now()-s.endsAt<3600000)
+    status={title:'Час вийшов',subtitle:'Далі: '+N[v.mode],icon:'checkmark.circle.fill',tint:tint,level:'attention',actions:[{id:'toggle',title:'Старт',icon:'play.fill'}]};
+  else if(v.running)
+    status={title:N[v.mode],icon:'timer',tint:tint,endsAt:v.endsAt,duration:D[v.mode]/1000,playing:true,actions:[{id:'toggle',title:'Пауза',icon:'pause.fill'}]};
+  else if(l<D[v.mode])
+    status={title:N[v.mode],subtitle:'На паузі',icon:'pause.fill',tint:tint,trailing:fmt(l),progress:1-l/D[v.mode],playing:false,actions:[{id:'toggle',title:'Далі',icon:'play.fill'}]};
+  var json=status?JSON.stringify(status):'';
+  if(json===shown)return;
+  shown=json;
+  var sent=status?island.update(status):island.end();
+  if(sent&&sent.catch)sent.catch(function(){shown=null});
+}
+if(island&&island.on)island.on('action',function(e){if(e.id==='toggle')act(toggled)});
+
 var $=function(id){return document.getElementById(id)},fg=$('fg');fg.style.strokeDasharray=C;
 function draw(){
   var v=settle(s),l=left(v);
@@ -98,6 +118,7 @@ function draw(){
   $('s').textContent=(v.running?'Іде таймер':(l<D[v.mode]?'На паузі':'Готово до старту'))+(syncErr?' · без синхр.':'');
   $('go').textContent=v.running?'Пауза':(l<D[v.mode]?'Далі':'Старт');
   $('nx').textContent=v.mode==='focus'?'Пропуск':'До фокусу';
+  publish(v,l);
 }
 $('go').onclick=function(){act(toggled)};
 $('nx').onclick=function(){act(nextPhase)};

@@ -30,7 +30,7 @@ struct ClaudeCodeHooksTests {
         let pre = try #require(hooks["PreToolUse"] as? [[String: Any]])
         #expect(pre.first?["matcher"] as? String == "*")
         #expect(ClaudeCodeHooks.isConnected(settingsURL: url))
-        #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("orc-backup").path))
+        #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("notchapps-backup").path))
     }
 
     @Test func disconnectRemovesOnlyOrcHooks() throws {
@@ -59,12 +59,21 @@ struct ClaudeCodeHooksTests {
         #expect((specific["decision"] as? [String: Any])?["behavior"] as? String == "allow")
     }
 
-    @Test func listensToThePostToolUseOfTheArtifactToolOnly() throws {
-        let url = try tempSettings(nil)
+    /// Orc and other notch apps hook the same events: connecting and disconnecting this app must leave theirs.
+    @Test func anotherNotchAppsHooksStayThroughConnectAndDisconnect() throws {
+        let orc = "\"$HOME/Library/Application Support/OrcPM/bin/orc-island\" hook claude-code"
+        let data = try JSONSerialization.data(withJSONObject: ["hooks": ["PostToolUse": [["matcher": "*", "hooks": [["type": "command", "command": orc]]]]]])
+        let url = try tempSettings(String(decoding: data, as: UTF8.self))
+        #expect(!ClaudeCodeHooks.isConnected(settingsURL: url), "Orc's hook is not this app's")
+        func commands() throws -> [String] {
+            let hooks = try read(url)["hooks"] as? [String: Any] ?? [:]
+            let post = hooks["PostToolUse"] as? [[String: Any]] ?? []
+            return post.flatMap { ($0["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String } }
+        }
         try ClaudeCodeHooks.setConnected(true, settingsURL: url)
-        let hooks = try #require(try read(url)["hooks"] as? [String: Any])
-        let post = try #require(hooks["PostToolUse"] as? [[String: Any]])
-        #expect(post.first?["matcher"] as? String == "Artifact")
+        #expect(try commands() == [orc, ClaudeCodeHooks.command])
+        try ClaudeCodeHooks.setConnected(false, settingsURL: url)
+        #expect(try commands() == [orc])
     }
 
     @Test func artifactEntryFromAPublish() throws {

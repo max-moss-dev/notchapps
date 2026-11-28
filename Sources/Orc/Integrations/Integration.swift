@@ -184,8 +184,13 @@ final class IntegrationRegistry: ObservableObject {
     func integration(source: UUID) -> (any Integration)? { bySource[source] }
     private lazy var bySource: [UUID: any Integration] = Dictionary(uniqueKeysWithValues: all.map { ($0.sourceID, $0) })
 
-    /// Every integration is on unless the user switched it off.
-    func isEnabled(_ id: String, in store: AppStore) -> Bool { !(store.settings.integrationsDisabled ?? []).contains(id) }
+    /// Claude comes first: the one integration that belongs to it is on from the start, the rest wait for the user.
+    nonisolated static let onByDefault: Set<String> = ["artifact-timer"]
+
+    func isEnabled(_ id: String, in store: AppStore) -> Bool {
+        Self.onByDefault.contains(id) ? !(store.settings.integrationsDisabled ?? []).contains(id)
+            : (store.settings.integrationsEnabled ?? []).contains(id)
+    }
 
     /// Sources of the integrations that are on; the island keeps their rows.
     func activeSourceIDs(in store: AppStore) -> Set<UUID> {

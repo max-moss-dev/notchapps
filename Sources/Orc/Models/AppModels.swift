@@ -717,25 +717,31 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// Nil or true: a paused process (`playing: false`, music, a video, a timer) stays in the island with its Play
     /// button. False: it leaves until it runs again.
     var islandKeepPausedMedia: Bool?
-    /// Nil or true: rings spread from the notch across the screen when something asks for attention. False: off.
+    /// Nil or true: light and waves spread from the island when something runs, ends or asks for attention.
     var islandWaves: Bool?
+    /// Nil or true: the island plays its soft chime with a wave and a flight.
+    var islandSounds: Bool?
+    /// Nil or true: without a notch, the idle island shows the little hero whose eyes follow the pointer.
+    var islandMascot: Bool?
+    /// Nil or true: whatever plays on this Mac shows in the island (the Media app).
+    var islandMedia: Bool?
+    /// Nil or true: files carried to the top of the screen can be kept on the island's shelf.
+    var islandShelf: Bool?
     /// Nil or true: the process last opened in the island takes the closed island. False: it keeps what it shows.
     var islandMiniFollowsOpened: Bool?
     /// Whose notch is drawn when several notch apps run (NotchApps, Orc, NotchNook...): the app's lowercased name, nil until
     /// chosen. NotchApps and Orc send the choice to each other (`RivalNotchApps`); `islandNotchOwnerAt` says which is newer.
     var islandNotchOwner: String?
     var islandNotchOwnerAt: Double?
-    /// How large the open island is drawn (1 = normal): pinch on it, or Settings → More → Size. Nil: 1.
-    var islandScale: Double?
     /// True: several task timers may run at once. Nil or false: starting one stops the others (`TaskTimerCoordinator`).
     var islandSeveralTimers: Bool?
     /// Programs outside Orc that asked to show in the island (`orc-island`, agent hooks), with the user's answer.
     var islandSources: [IslandSource]?
-    /// Legacy: ids of the integrations the user switched on, from when integrations started off. No longer read; every
-    /// integration is on unless listed in `integrationsDisabled`.
+    /// Ids of the integrations (`IntegrationRegistry`) the user switched on; the ones in
+    /// `IntegrationRegistry.onByDefault` are on without being listed.
     var integrationsEnabled: [String]?
-    /// Ids of the integrations (`IntegrationRegistry`) the user switched off. Nil means all are on. An integration that
-    /// needs a token or a permission still waits for it while on.
+    /// Ids of the integrations the user switched off. An integration that needs a token or a permission still waits
+    /// for it while on.
     var integrationsDisabled: [String]?
     /// `IslandHUD.Kind` raw values the island does not show (volume, brightness, keyboard, battery). Nil shows all.
     var islandHUDOff: [String]?

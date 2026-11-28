@@ -88,6 +88,12 @@ private struct RuntimeWebView: NSViewRepresentable {
             source: SurfacePages.timerScript, injectionTime: .atDocumentStart, forMainFrameOnly: true
         ))
 
+        if surface == .island {
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: SurfacePages.islandHostScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true
+            ))
+        }
+
         if surface != .main {
             configuration.userContentController.addUserScript(WKUserScript(
                 source: SurfacePages.noSelectScript, injectionTime: .atDocumentStart, forMainFrameOnly: true
@@ -288,7 +294,7 @@ private struct RuntimeWebView: NSViewRepresentable {
               end(id) { return notch.invoke('surfaceEnd', id == null ? { zone } : { zone, id: String(id) }); },
               tracked() { return notch.invoke('surfaceTracked', { zone }).then(r => !!(r && r.tracked)); },
               view() { return notch.invoke('surfaceView', { zone }).then(r => ({ big: !!(r && r.big) })); },
-              resize(size) { return notch.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
+              resize(size) { window.__notchSizesItself = true; return notch.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
               post(data) { return notch.surfaces.post(data, zone); },
               on(type, callback) {
                 return notch.surfaces.on(event => { if (event.type === type && (event.data || {}).zone === zone) callback(event.data || {}); });

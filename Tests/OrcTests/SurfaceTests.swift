@@ -116,6 +116,7 @@ import Testing
         let one = IslandGeometry.overviewHeight([plain])
         #expect(IslandGeometry.overviewHeight([moving]) == one + IslandGeometry.overviewProgress)
         #expect(IslandGeometry.overviewHeight([plain, plain]) == one + IslandGeometry.overviewRow + IslandGeometry.overviewSpacing)
-        #expect(IslandGeometry.overviewHeight([]) < one + IslandGeometry.overviewRow)
+        // Nothing to show leaves room for the hero and the way to the apps.
+        #expect(IslandGeometry.overviewHeight([]) == IslandGeometry.emptyHeight)
     }
 }

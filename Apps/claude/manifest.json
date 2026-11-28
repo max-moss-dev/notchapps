@@ -1,0 +1,24 @@
+{
+  "details" : "Claude Code sessions as they run, and the tokens they spend: per session, model and project, with plan limits.",
+  "entry" : "island.html",
+  "icon" : "sparkle",
+  "id" : "claude",
+  "kind" : "runtimeWeb",
+  "name" : "Claude",
+  "permissions" : [],
+  "projectPath" : "",
+  "schemaVersion" : 1,
+  "surfaces" : [
+    {
+      "devices" : [
+        "mac"
+      ],
+      "entry" : "island.html",
+      "zone" : "island"
+    }
+  ],
+  "targets" : [
+    "mac"
+  ],
+  "version" : "1.0.0"
+}

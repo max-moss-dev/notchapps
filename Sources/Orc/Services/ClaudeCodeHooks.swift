@@ -1,15 +1,168 @@
+import AppKit
 import Foundation
 
-/// Claude Code's hook events (forwarded by `orc-island hook claude-code`) as island processes, one set per session:
+struct AgentSessionDestination: Equatable, Sendable {
+    let source: String
+    let session: String
+    let directory: String?
+    var transcriptPath: String? = nil
+
+    var desktopURL: URL? {
+        if source == "codex", let id = UUID(uuidString: session) {
+            return URL(string: "codex://threads/\(id.uuidString.lowercased())")
+        }
+        guard source == "claude-code", session.hasPrefix("local_"),
+              session.dropFirst(6).allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
+              session.count > 6 else { return nil }
+        var components = URLComponents()
+        components.scheme = "claude"
+        components.host = "code"
+        components.path = "/continue"
+        components.queryItems = [URLQueryItem(name: "session", value: session)]
+        return components.url
+    }
+
+    var projectURL: URL? {
+        guard let directory, directory.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: directory, isDirectory: true)
+    }
+
+    var resumeCommand: (tool: String, arguments: [String])? {
+        guard let id = UUID(uuidString: session)?.uuidString.lowercased() else { return nil }
+        switch source {
+        case "codex": return ("codex", ["resume", id])
+        case "claude-code": return ("claude", ["--resume", id])
+        default: return nil
+        }
+    }
+
+    @MainActor private static func key(_ code: CGKeyCode, command: Bool) {
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+            if command { event?.flags = .maskCommand }
+            event?.post(tap: .cghidEventTap)
+        }
+    }
+
+    enum SendResult { case started, handedToApp, failed }
+
+    /// A session owned by the desktop app. Codex's transcript identifies its client; an exec session can share the same
+    /// originator, so source must also be checked. A second process resuming a desktop session would
+    /// run in parallel with the app and the app would never show the turn.
+    var isDesktopSession: Bool {
+        if source == "codex" {
+            guard let transcriptPath, let handle = FileHandle(forReadingAtPath: transcriptPath) else { return false }
+            defer { try? handle.close() }
+            let data = handle.readData(ofLength: 65_536)
+            guard let line = data.split(separator: 10).first,
+                  let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  entry["type"] as? String == "session_meta",
+                  let meta = entry["payload"] as? [String: Any],
+                  let id = meta["id"] as? String, id.caseInsensitiveCompare(session) == .orderedSame,
+                  meta["source"] as? String == "vscode" else { return false }
+            return ["codex desktop", "codex_work_desktop"].contains((meta["originator"] as? String ?? "").lowercased())
+        }
+        return source == "claude-code" && (session.hasPrefix("local_") || mappedClaudeDesktopURL() != nil)
+    }
+
+    /// Sends `text` to the session as its next prompt. A terminal session is resumed headless (`claude -p --resume`,
+    /// `codex exec resume`) and answers through the same hooks as any turn. A session owned by a desktop app cannot be
+    /// reached from outside: the text goes to the clipboard and the session opens, to paste it there.
+    @MainActor func send(_ text: String) -> SendResult {
+        if isDesktopSession {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            open()
+            // With Accessibility access the reply is pasted and sent in the app, once the app is in front.
+            if AXIsProcessTrusted() {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_300_000_000)
+                    let expected = source == "codex" ? "com.openai.codex" : "com.anthropic.claudefordesktop"
+                    guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == expected else { return }
+                    Self.key(9, command: true)
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    Self.key(36, command: false)
+                }
+                return .started
+            }
+            return .handedToApp
+        }
+        guard let id = UUID(uuidString: session)?.uuidString.lowercased() else { return .failed }
+        let tool: String, arguments: [String]
+        switch source {
+        case "claude-code": (tool, arguments) = ("claude", ["-p", text, "--resume", id])
+        case "codex": (tool, arguments) = ("codex", ["exec", "resume", id, text])
+        default: return .failed
+        }
+        guard let executable = CLILocator.find(tool) else { return .failed }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        // The app may itself have been started from an agent session: its variables would make the child act as part of it.
+        process.environment = ProcessInfo.processInfo.environment.filter {
+            !($0.key.hasPrefix("CLAUDE") || $0.key.hasPrefix("ANTHROPIC") || $0.key.hasPrefix("CODEX"))
+        }.merging(["PATH": (CLILocator.searchDirectories() + ["/usr/bin", "/bin"]).joined(separator: ":")]) { _, new in new }
+        if let directory = projectURL?.path, FileManager.default.fileExists(atPath: directory) {
+            process.currentDirectoryURL = URL(fileURLWithPath: directory)
+        }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        return (try? process.run()) != nil ? .started : .failed
+    }
+
+    var mayOpenSession: Bool { desktopURL != nil || resumeCommand != nil }
+
+    @MainActor func open() {
+        Task {
+            let url: URL?
+            if source == "claude-code", desktopURL == nil, UUID(uuidString: session) != nil {
+                url = await Task.detached(priority: .userInitiated) { mappedClaudeDesktopURL() }.value
+            } else {
+                url = desktopURL
+            }
+            if let url, NSWorkspace.shared.open(url) { return }
+            if let command = resumeCommand, let executable = CLILocator.find(command.tool) {
+                let agent = source == "codex" ? "Codex" : "Claude Code"
+                let title = projectURL.map { "\(agent) · \($0.lastPathComponent)" } ?? agent
+                AgentSessionTerminal.open(key: "\(source)/\(session)", title: title, directory: projectURL?.path,
+                                          executable: executable, arguments: command.arguments)
+            } else {
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t open the agent session"
+                alert.informativeText = "\(AppIdentity.name) couldn’t find an app or command that can resume this session."
+                alert.runModal()
+            }
+        }
+    }
+
+    func mappedClaudeDesktopURL() -> URL? {
+        let root = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude/claude-code-sessions", isDirectory: true)
+        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey],
+                                                        options: [.skipsHiddenFiles]) else { return nil }
+        for case let file as URL in files where file.pathExtension == "json" && file.lastPathComponent.hasPrefix("local_") {
+            guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_000_000,
+                  let data = try? Data(contentsOf: file),
+                  let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let cliID = record["cliSessionId"] as? String,
+                  cliID.caseInsensitiveCompare(session) == .orderedSame else { continue }
+            return AgentSessionDestination(source: source, session: file.deletingPathExtension().lastPathComponent,
+                                           directory: directory).desktopURL
+        }
+        return nil
+    }
+}
+
+/// Claude Code and Codex hook events as island activities, one set per session:
 ///
 /// - `UserPromptSubmit`: the session works; a live process with the project, the prompt and a running time.
 /// - `PreToolUse`: the same process says which tool runs.
-/// - `PostToolUse` (Artifact tool only): the published artifact goes to the Artifacts app's list (`ArtifactLog`).
 /// - `PermissionRequest`: a question with Allow and Deny. The answer goes back to Claude Code as the hook's output; with
 ///   no answer within `answerSeconds` the hook prints nothing and Claude Code asks in the terminal as usual.
-/// - `Notification` (`idle_prompt`, `permission_prompt`, `agent_needs_input`): waits for the user in the terminal.
-/// - `Stop`: the turn ended; the work process ends and "Done" waits until it is dismissed or the next prompt.
-/// - `SessionEnd`: everything of the session goes.
+/// - `Notification`: shows actionable permission, input and elicitation notices.
+/// - `Stop`: the turn ended; its completion stays available until dismissed or the session continues.
+/// - `Interrupt` and `SessionEnd`: stop the active timer and show the final status.
 ///
 /// Event fields after https://code.claude.com/docs/en/hooks.md (checked 2026-11-08).
 @MainActor
@@ -18,39 +171,141 @@ final class ClaudeCodeHooks {
     nonisolated static let answerSeconds: Double = 45
     static let tint = "#D97757"
 
-    private var started: [String: Date] = [:]
+    private struct Run {
+        let startedAt: Date
+        var prompt: String? = nil
+        var directory: String? = nil
+        var lastEvent = Date()
+        var transcript: String? = nil
+        var source: IslandSource? = nil
+        var session = ""
+    }
+
+    private var runs: [String: Run] = [:]
+    /// "Needs you" rows, by `source/session`, with the transcript to watch: a session that carries on writing it was answered elsewhere.
+    private var waits: [String: Run] = [:]
+    /// A transcript write this long after the notice is not the notice itself.
+    nonisolated static let waitGraceSeconds: TimeInterval = 3
+    nonisolated static let waitStaleSeconds: TimeInterval = 3600
+    private var sweeper: Timer?
+    /// A run with no hook event and no transcript write for this long is taken to be dead (a killed or scheduled session never sends Stop).
+    nonisolated static let staleSeconds: TimeInterval = 600
+
+    private func startSweeping() {
+        guard sweeper == nil else { return }
+        sweeper = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sweepStale() }
+        }
+    }
+
+    func sweepStale(now: Date = Date()) {
+        for (key, run) in runs {
+            var last = run.lastEvent
+            if let path = run.transcript, let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date { last = max(last, date) }
+            guard now.timeIntervalSince(last) > Self.staleSeconds, let source = run.source else { continue }
+            clearPending(source: source, session: run.session, timerKey: key)
+            IslandService.shared.end(appID: source.id, key: "work-" + run.session, announceStop: false)
+            runs[key] = nil
+        }
+        for (key, run) in waits {
+            guard let source = run.source else { waits[key] = nil; continue }
+            var answered = false
+            if let path = run.transcript, let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date {
+                answered = date.timeIntervalSince(run.startedAt) > Self.waitGraceSeconds
+            }
+            guard answered || now.timeIntervalSince(run.startedAt) > Self.waitStaleSeconds else { continue }
+            IslandService.shared.end(appID: source.id, key: "wait-" + run.session, announceStop: false)
+            waits[key] = nil
+        }
+    }
+
+    private func clearWait(source: IslandSource, session: String, timerKey: String) {
+        waits[timerKey] = nil
+        IslandService.shared.end(appID: source.id, key: "wait-\(session)", announceStop: false)
+    }
+
+    private func clearPending(source: IslandSource, session: String, timerKey: String) {
+        IslandIngress.shared.cancelAsk(source: source.id, key: "ask-\(session)")
+        clearWait(source: source, session: session, timerKey: timerKey)
+    }
 
     /// The text the hook prints: a decision for `PermissionRequest`, else nothing.
     func handle(_ payload: [String: Any], source: IslandSource) async -> String {
         guard let event = payload["hook_event_name"] as? String, let session = payload["session_id"] as? String, !session.isEmpty else { return "" }
         let island = IslandService.shared
-        let project = (payload["cwd"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? source.name
-        let work = "work-\(session)", done = "done-\(session)", wait = "wait-\(session)", ask = "ask-\(session)"
+        let codex = source.key == "codex"
+        let tint = codex ? "#83DCF6" : Self.tint
+        let timerKey = "\(source.key)/\(session)"
+        let directory = (payload["cwd"] as? String) ?? runs[timerKey]?.directory
+        let destination = AgentSessionDestination(source: source.key, session: session, directory: directory,
+                                                  transcriptPath: payload["transcript_path"] as? String ?? runs[timerKey]?.transcript)
+        let project = destination.projectURL?.lastPathComponent ?? source.name
+        // Claude's rows carry its icon, so a question or a result needs only the project's name; others are named.
+        let who = codex ? "\(source.name) · \(project)" : project
+        startSweeping()
+        if runs[timerKey] != nil {
+            runs[timerKey]?.lastEvent = Date()
+            runs[timerKey]?.source = source
+            runs[timerKey]?.session = session
+            if let path = payload["transcript_path"] as? String { runs[timerKey]?.transcript = path }
+        }
+        let work = "work-\(session)", done = "done-\(session)", ask = "ask-\(session)"
         switch event {
+        case "SessionStart" where !codex && runs[timerKey] == nil:
+            clearPending(source: source, session: session, timerKey: timerKey)
+            island.end(appID: source.id, key: done, announceStop: false)
         case "UserPromptSubmit":
-            started[session] = Date()
-            island.end(appID: source.id, key: done)
-            island.end(appID: source.id, key: wait)
-            let prompt = Self.oneLine(payload["prompt"] as? String) ?? "Working"
-            island.update(appID: source.id, key: work, content: working(project: project, detail: prompt, session: session))
-        case "PreToolUse":
-            island.end(appID: source.id, key: wait)
-            let tool = payload["tool_name"] as? String ?? "a tool"
-            let detail = Self.describe(tool: tool, input: payload["tool_input"] as? [String: Any])
-            island.update(appID: source.id, key: work, content: working(project: project, detail: detail, session: session))
-        case "PostToolUse":
-            // Only the Artifact tool matters here: the Artifacts app lists what the session published.
-            if let entry = ArtifactLog.entry(from: payload) {
+            clearPending(source: source, session: session, timerKey: timerKey)
+            island.end(appID: source.id, key: done, announceStop: false)
+            runs[timerKey] = Run(startedAt: Date(), prompt: Self.oneLine(payload["prompt"] as? String), directory: directory,
+                                 transcript: payload["transcript_path"] as? String, source: source, session: session)
+            let detail = Self.oneLine(payload["prompt"] as? String) ?? "Working"
+            island.update(appID: source.id, key: work, content: working(source: source, project: project, detail: detail, timerKey: timerKey, tint: tint, destination: destination))
+        case "PreToolUse", "PostToolUse", "PostToolUseFailure":
+            clearWait(source: source, session: session, timerKey: timerKey)
+            island.end(appID: source.id, key: done, announceStop: false)
+            if event == "PostToolUse", !codex, let entry = ArtifactLog.entry(from: payload) {
                 ArtifactLog.record(entry, in: AppStore.shared.dataDirectoryURL(forFolder: ArtifactLog.folderName))
             }
+            if event == "PreToolUse" {
+                let tool = payload["tool_name"] as? String ?? "a tool"
+                let detail = Self.describe(tool: tool, input: payload["tool_input"] as? [String: Any])
+                island.update(appID: source.id, key: work, content: working(source: source, project: project, detail: detail, timerKey: timerKey, tint: tint, destination: destination))
+                if let path = payload["transcript_path"] as? String { runs[timerKey]?.transcript = path }
+            } else {
+                IslandIngress.shared.cancelAsk(source: source.id, key: ask, toolResult: payload)
+            }
+        case "PermissionRequest" where !codex && payload["tool_name"] as? String == "AskUserQuestion":
+            // The session's own question with choices: answer it from the island when it is one question of up to 3 options.
+            let input = payload["tool_input"] as? [String: Any] ?? [:]
+            let questions = input["questions"] as? [[String: Any]] ?? []
+            let firstQuestion = questions.first?["question"] as? String
+            guard questions.count == 1, let question = firstQuestion,
+                  questions[0]["multiSelect"] as? Bool != true,
+                  let options = (questions[0]["options"] as? [[String: Any]])?.compactMap({ $0["label"] as? String }),
+                  (2...3).contains(options.count) else {
+                showWait(source: source, session: session, timerKey: timerKey, project: project, tint: tint,
+                         message: firstQuestion, transcript: payload["transcript_path"] as? String)
+                return ""
+            }
+            var dialog = IslandContent(icon: "questionmark.bubble.fill", title: "\(project) asks", subtitle: question, tint: tint,
+                                    actions: options.enumerated().map { .init(id: "opt-\($0.offset)", title: $0.element) })
+            dialog.level = .attention
+            // Labelled option buttons need the alarm layout; the compact row draws their titles over the text.
+            dialog.alarm = true
+            let answer = await askPermission(source: source, key: ask, content: dialog, payload: payload)
+            guard let answer, answer.hasPrefix("opt-"), let index = Int(answer.dropFirst(4)), options.indices.contains(index) else { return "" }
+            var updated = input
+            updated["answers"] = [question: options[index]]
+            return Self.decision(["behavior": "allow", "updatedInput": updated])
         case "PermissionRequest":
             let tool = payload["tool_name"] as? String ?? "a tool"
-            var question = IslandContent(icon: "hand.raised.fill", title: "\(project): allow \(tool)?",
+            var question = IslandContent(icon: "hand.raised.fill", title: "\(who): allow \(tool)?",
                                          subtitle: Self.describe(tool: tool, input: payload["tool_input"] as? [String: Any]),
-                                         tint: Self.tint,
+                                         tint: tint,
                                          actions: [.init(id: "allow", title: "Allow", icon: "checkmark"), .init(id: "deny", title: "Deny", icon: "xmark")])
             question.level = .attention
-            let answer = await IslandIngress.shared.ask(source: source, key: ask, content: question, timeout: Self.answerSeconds)
+            let answer = await askPermission(source: source, key: ask, content: question, payload: payload)
             switch answer {
             case "allow": return Self.decision(["behavior": "allow"])
             case "deny": return Self.decision(["behavior": "deny", "message": "The user denied this from the NotchApps island."])
@@ -58,35 +313,109 @@ final class ClaudeCodeHooks {
             }
         case "Notification":
             let type = payload["notification_type"] as? String ?? ""
-            guard ["idle_prompt", "permission_prompt", "agent_needs_input", "elicitation_dialog"].contains(type) else { return "" }
-            var waiting = IslandContent(icon: "terminal.fill", title: "\(project) needs you",
-                                        subtitle: Self.oneLine(payload["message"] as? String) ?? "Waiting in the terminal", tint: Self.tint)
-            waiting.level = .attention
-            island.update(appID: source.id, key: wait, content: waiting)
-        case "Stop":
-            // A stop hook that makes Claude carry on fires Stop again; only the real end of the turn counts.
-            guard payload["stop_hook_active"] as? Bool != true else { return "" }
-            island.end(appID: source.id, key: work)
-            island.end(appID: source.id, key: ask)
-            let took = started.removeValue(forKey: session).map { IslandContent.clock(Date().timeIntervalSince($0), roundingUp: false) }
-            var finished = IslandContent(icon: "checkmark.circle.fill", title: "\(project): done",
-                                         subtitle: Self.oneLine(payload["last_assistant_message"] as? String) ?? "Claude finished", trailing: took,
-                                         tint: Self.tint)
-            finished.level = .attention
+            if ["elicitation_complete", "elicitation_response"].contains(type) {
+                clearWait(source: source, session: session, timerKey: timerKey)
+                return ""
+            }
+            // Claude also sends idle_prompt after ordinary replies. Only actionable notifications get an attention row.
+            guard ["permission_prompt", "agent_needs_input", "elicitation_dialog", "elicitation_url_dialog"].contains(type) else { return "" }
+            showWait(source: source, session: session, timerKey: timerKey, project: project, tint: tint,
+                     message: payload["message"] as? String, transcript: payload["transcript_path"] as? String)
+        case "Stop", "Interrupt", "SessionEnd":
+            // A stop hook that makes the agent carry on fires Stop again.
+            guard event != "Stop" || payload["stop_hook_active"] as? Bool != true else { return "" }
+            island.end(appID: source.id, key: work, announceStop: false)
+            clearPending(source: source, session: session, timerKey: timerKey)
+            let run = runs.removeValue(forKey: timerKey)
+            let wasReported = island.activities.contains { $0.appID == source.id && $0.key == done }
+            if event == "SessionEnd", run == nil {
+                if !codex { island.end(appID: source.id, key: done, announceStop: false) }
+                return ""
+            }
+            guard run != nil || !wasReported else { return "" }
+            let took = run.map { IslandContent.clock(Date().timeIntervalSince($0.startedAt), roundingUp: false) }
+            let status = event == "Interrupt" ? "Interrupted" : event == "SessionEnd" ? "Session ended" : "Done"
+            let location = destination.projectURL.map { ($0.path as NSString).abbreviatingWithTildeInPath }
+            // The row's one line is plain text: the reply's own marks would only get in the way.
+            let detail = (Self.oneLine(payload["last_assistant_message"] as? String) ?? run?.prompt)
+                .map { $0.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "") }
+            let subtitle = [detail, location].compactMap { $0 }.joined(separator: " · ")
+            var finished = IslandContent(title: "\(who): \(status)", subtitle: subtitle, trailing: took, tint: tint)
+            finished.level = codex ? .attention : .history
+            finished.status = event == "Interrupt" ? .warning : .success
+            if destination.mayOpenSession {
+                finished.sessionDestination = destination
+                finished.actions = [.init(id: "open-agent-session",
+                                          title: "Open Session",
+                                          icon: "arrow.up.right.square")]
+            }
+            // Preserve the full reply for reading and following up from the island.
+            if let reply = (payload["last_assistant_message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty {
+                finished.fullText = String(reply.prefix(20_000))
+                if codex {
+                    let offered = Self.offeredReplies(transcript: payload["transcript_path"] as? String ?? run?.transcript)
+                    finished.replyQuestion = offered.question
+                    finished.replyOptions = Array(offered.options.prefix(4))
+                }
+            }
+            // A new turn replaces any older completion for the same session.
+            if wasReported { island.end(appID: source.id, key: done, announceStop: false) }
             island.update(appID: source.id, key: done, content: finished)
-        case "SessionEnd":
-            started[session] = nil
-            for key in [work, done, wait, ask] { island.end(appID: source.id, key: key) }
         default:
             break
         }
         return ""
     }
 
-    private func working(project: String, detail: String, session: String) -> IslandContent {
-        var content = IslandContent(icon: "sparkle", title: project, subtitle: detail, tint: Self.tint)
-        content.startedAt = started[session] ?? Date()
+    private func showWait(source: IslandSource, session: String, timerKey: String, project: String, tint: String,
+                          message: String?, transcript: String?) {
+        let island = IslandService.shared
+        island.end(appID: source.id, key: "done-\(session)", announceStop: false)
+        var waiting = IslandContent(icon: "terminal.fill", title: "\(source.key == "codex" ? source.name + " · " : "")\(project) needs you",
+                                    subtitle: Self.oneLine(message) ?? "Waiting in the terminal", tint: tint)
+        waiting.level = .attention
+        island.update(appID: source.id, key: "wait-\(session)", content: waiting)
+        waits[timerKey] = Run(startedAt: Date(), transcript: transcript, source: source, session: session)
+    }
+
+    private func askPermission(source: IslandSource, key: String, content: IslandContent, payload: [String: Any]) async -> String? {
+        let name = payload["tool_name"] as? String
+        let input = payload["tool_input"] as? [String: Any] ?? [:]
+        return await IslandIngress.shared.ask(source: source, key: key, content: content, timeout: Self.answerSeconds) { result in
+            name != nil && name == result["tool_name"] as? String
+                && NSDictionary(dictionary: input).isEqual(to: result["tool_input"] as? [String: Any] ?? [:])
+        }
+    }
+
+    private func working(source: IslandSource, project: String, detail: String, timerKey: String, tint: String,
+                         destination: AgentSessionDestination) -> IslandContent {
+        var content = IslandContent(icon: source.icon, title: "\(source.name) · \(project)", subtitle: detail, tint: tint)
+        if runs[timerKey] == nil { runs[timerKey] = Run(startedAt: Date(), directory: destination.directory, source: source, session: destination.session) }
+        content.quiet = source.key == "claude-code"
+        content.startedAt = runs[timerKey]?.startedAt
         return content
+    }
+
+    /// The question and answer buttons the agent offered at the end of its last turn: the `actions` of a `wrap_up` tool
+    /// call in the session transcript (what the Claude app shows under a reply).
+    nonisolated static func offeredReplies(transcript path: String?) -> (question: String?, options: [String]) {
+        guard let path, let handle = FileHandle(forReadingAtPath: path) else { return (nil, []) }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
+        let text = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+        for line in text.split(separator: "\n").reversed() {
+            guard let data = line.data(using: .utf8), let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let message = entry["message"] as? [String: Any] else { continue }
+            let blocks = message["content"] as? [[String: Any]] ?? []
+            if entry["type"] as? String == "user", !blocks.contains(where: { $0["type"] as? String == "tool_result" }) { break }
+            for block in blocks.reversed() where block["type"] as? String == "tool_use" && (block["name"] as? String ?? "").hasSuffix("wrap_up") {
+                let input = block["input"] as? [String: Any] ?? [:]
+                let actions = (input["actions"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }
+                return (input["ask"] as? String, actions)
+            }
+        }
+        return (nil, [])
     }
 
     /// "Bash: npm test", "Edit: AppStore.swift", or the tool's name.
@@ -119,49 +448,68 @@ final class ClaudeCodeHooks {
     /// The hook command, with the path quoted for `sh -c`.
     nonisolated static var command: String { "\"$HOME/Library/Application Support/\(AppIdentity.folderName)/bin/orc-island\" hook claude-code" }
 
-    /// Events Orc listens to, with the `timeout` (seconds) each hook gets. Events that take a matcher get "*", except
-    /// `PostToolUse`, which only runs for the Artifact tool (the Artifacts app).
-    nonisolated static let events: [(name: String, matcher: String?, timeout: Int)] = [
-        ("UserPromptSubmit", nil, 10), ("PreToolUse", "*", 10), ("PostToolUse", "Artifact", 10),
-        ("PermissionRequest", "*", Int(answerSeconds) + 15), ("Notification", "*", 10), ("Stop", nil, 10), ("SessionEnd", "*", 10),
+    private nonisolated static let continuationEvents: [(name: String, matcher: Bool, timeout: Int)] = [
+        ("PostToolUse", true, 10), ("PostToolUseFailure", true, 10),
     ]
 
-    /// Whether `~/.claude/settings.json` already runs Orc's hook.
-    nonisolated static func isConnected(settingsURL: URL = settingsURL) -> Bool {
+    /// Events the island listens to, with the `timeout` (seconds) each hook gets. Events that take a matcher get "*".
+    nonisolated static let events: [(name: String, matcher: Bool, timeout: Int)] = [
+        ("SessionStart", true, 10), ("UserPromptSubmit", false, 10), ("PreToolUse", true, 10), ("PermissionRequest", true, Int(answerSeconds) + 15),
+        ("Notification", true, 10), ("Stop", false, 10), ("SessionEnd", true, 10),
+    ] + continuationEvents
+
+    nonisolated static var codexURL: URL {
+        let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        return home.appendingPathComponent("hooks.json")
+    }
+
+    nonisolated static var codexCommand: String { "\"$HOME/Library/Application Support/\(AppIdentity.folderName)/bin/orc-island\" hook codex" }
+    nonisolated static let codexEvents: [(name: String, matcher: Bool, timeout: Int)] = [
+        // Omitting the matcher covers all tools/events in Codex; Claude's "*" matcher is not a valid Codex regex.
+        ("SessionStart", false, 10), ("UserPromptSubmit", false, 10), ("PreToolUse", false, 10), ("PostToolUse", false, 10),
+        ("PermissionRequest", false, Int(answerSeconds) + 15), ("Stop", false, 10), ("Interrupt", false, 3), ("SessionEnd", false, 3),
+    ]
+
+    /// Whether the settings file already runs Orc's hook.
+    nonisolated static func isConnected(settingsURL: URL = settingsURL, command: String = command) -> Bool {
         guard let text = try? String(contentsOf: settingsURL, encoding: .utf8) else { return false }
-        return text.contains("orc-island")
+        return text.contains(command.replacingOccurrences(of: "\"", with: "\\\""))
     }
 
     enum ConnectError: LocalizedError {
-        case unreadable
-        var errorDescription: String? { "~/.claude/settings.json is not valid JSON; fix it or add the hooks by hand." }
+        case unreadable(URL)
+        nonisolated var errorDescription: String? {
+            if case .unreadable(let url) = self { return "Invalid hook configuration at \(url.path)." }
+            return nil
+        }
     }
 
-    /// Adds Orc's hook to every event in `~/.claude/settings.json`, keeping everything else (a copy of the old file is
-    /// saved next to it as settings.json.orc-backup). Removes it again with `connect: false`.
-    nonisolated static func setConnected(_ connect: Bool, settingsURL: URL = settingsURL) throws {
+    /// Installs or removes this app's hooks, keeping everyone else's, and backs up the existing settings file alongside it.
+    nonisolated static func setConnected(_ connect: Bool, settingsURL: URL = settingsURL, command: String = command,
+                                         events: [(name: String, matcher: Bool, timeout: Int)] = events) throws {
         let manager = FileManager.default
         var root: [String: Any] = [:]
         if let data = try? Data(contentsOf: settingsURL), !data.isEmpty {
-            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ConnectError.unreadable }
+            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ConnectError.unreadable(settingsURL) }
             root = object
-            let backup = settingsURL.appendingPathExtension("orc-backup")
+            let backup = settingsURL.appendingPathExtension("notchapps-backup")
             try? manager.removeItem(at: backup)
             try manager.copyItem(at: settingsURL, to: backup)
         }
         var hooks = root["hooks"] as? [String: Any] ?? [:]
         for event in events {
-            // Drop Orc's own entries first, so connecting twice never doubles them.
+            // Drop this app's own entries first, so connecting twice never doubles them.
             var groups = (hooks[event.name] as? [[String: Any]] ?? []).compactMap { group -> [String: Any]? in
                 var group = group
-                let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { !(($0["command"] as? String) ?? "").contains("orc-island") }
+                let handlers = (group["hooks"] as? [[String: Any]] ?? []).filter { ($0["command"] as? String) != command }
                 if handlers.isEmpty { return nil }
                 group["hooks"] = handlers
                 return group
             }
             if connect {
                 var group: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": event.timeout]]]
-                if let matcher = event.matcher { group["matcher"] = matcher }
+                if event.matcher { group["matcher"] = "*" }
                 groups.append(group)
             }
             hooks[event.name] = groups.isEmpty ? nil : groups

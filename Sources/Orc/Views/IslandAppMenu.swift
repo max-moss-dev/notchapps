@@ -26,11 +26,22 @@ enum IslandAppMenu {
             close.append(Item(title: running.waits ? "Dismiss" : "Close", icon: "xmark.circle") {
                 withAnimation(IslandMotion.close) {
                     service.dismiss(running)
-                    if service.isOpen, service.pages(in: store).isEmpty { service.setOpen(false, store: store) }
                 }
             })
         }
-        return [island, close].filter { !$0.isEmpty }
+        var delete: [Item] = []
+        if let app = store.miniApp(with: appID), store.isDeletable(app) {
+            // The launcher asks once more on the app's tile: an alert would open behind the island.
+            delete.append(Item(title: "Delete app…", icon: "trash") {
+                withAnimation(IslandMotion.swipe) {
+                    if !service.isOpen { service.setOpen(true, store: store, at: .launcher) }
+                    service.setPinned(true, store: store)
+                    service.select(.launcher, store: store)
+                    service.deleteCandidate = appID
+                }
+            })
+        }
+        return [island, close, delete].filter { !$0.isEmpty }
     }
 
     /// The same menu for an AppKit view (the island's web pages), with the app's name and icon on top.

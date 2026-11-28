@@ -124,12 +124,61 @@ struct IslandContent: Equatable, Sendable {
     enum Level: String, Sendable {
         /// Background info: in the open island, never pushed into the closed one ahead of something live.
         case ambient
+        /// A finished agent turn: it stays in the open island to be read and answered.
+        case history
         /// Something running (playback, a timer, a build). The default.
         case live
         /// Waits for the user (a question, a finished job, an approval): goes to the Waiting page, takes the closed
         /// island and opens it briefly when it arrives.
         case attention
     }
+
+    /// What a status looks like: its colour and symbol take the place of the activity's own.
+    enum Status: String, Sendable {
+        case information, success, warning, error
+
+        var tint: String? {
+            switch self {
+            case .information: nil
+            case .success: "#65E89A"
+            case .warning: "#FFAA54"
+            case .error: "#FF7379"
+            }
+        }
+
+        var icon: String? {
+            switch self {
+            case .information: nil
+            case .success: "checkmark.circle.fill"
+            case .warning: "exclamationmark.triangle.fill"
+            case .error: "xmark.circle.fill"
+            }
+        }
+    }
+
+    var status: Status?
+    /// The agent session behind the activity: what opens it and where a reply goes. Set by the app, not a page.
+    var sessionDestination: AgentSessionDestination?
+    /// Updates this activity without opening the banner or playing an arrival cue.
+    var quiet = false
+    /// The whole text behind `subtitle` (an agent's final reply), read in the open row.
+    var fullText: String?
+    /// What the agent asked at the end of its turn, and the answers it offered.
+    var replyQuestion: String?
+    var replyOptions: [String] = []
+    /// The row is open in the overview, showing `fullText` and a field to answer.
+    var expanded = false
+
+    var displayStatus: Status {
+        if let status { return status }
+        if progress == 1 || icon?.hasPrefix("checkmark") == true { return .success }
+        if icon?.hasPrefix("xmark.circle") == true { return .error }
+        if level == .attention || icon?.hasPrefix("exclamationmark.triangle") == true { return .warning }
+        return .information
+    }
+
+    var displayTint: String? { displayStatus.tint ?? tint }
+    var displayIcon: String? { displayStatus.icon ?? icon }
 
     var style: Style = .status
     var level: Level = .live
@@ -180,8 +229,9 @@ struct IslandContent: Equatable, Sendable {
             return trimmed.isEmpty ? nil : String(trimmed.prefix(limit))
         }
         style = text("style", 20).flatMap(Style.init(rawValue:)) ?? .status
-        level = text("level", 20).flatMap(Level.init(rawValue:)) ?? .live
+        level = text("level", 20).flatMap(Level.init(rawValue:)).flatMap { $0 == .history ? nil : $0 } ?? .live
         icon = text("icon", 60)
+        status = text("status", 20).flatMap(Status.init(rawValue:))
         // Cutting an image would break it, so one that is too long is dropped whole.
         image = (params["image"] as? String).flatMap { $0.count <= Self.maxImageLength ? Self.safeImage($0) : nil }
         playing = params["playing"] as? Bool
@@ -233,6 +283,17 @@ extension IslandContent {
         if let endsAt { return Self.clock(max(0, endsAt.timeIntervalSince(now))) }
         if let startedAt { return Self.clock(max(0, now.timeIntervalSince(startedAt)), roundingUp: false) }
         return trailing
+    }
+
+    /// A countdown whose length is known (`endsAt` with `duration`): the island draws its ring itself, so the page need
+    /// not send the progress as time passes.
+    var drawsOwnProgress: Bool { style != .media && endsAt != nil && (duration ?? 0) > 0 }
+    var hasProgress: Bool { progress != nil || drawsOwnProgress }
+
+    /// How far along it is at `now`, 0...1.
+    func progress(at now: Date) -> Double? {
+        guard drawsOwnProgress, let endsAt, let duration else { return progress }
+        return min(1, max(0, 1 - endsAt.timeIntervalSince(now) / duration))
     }
 
     /// Whether the right side changes by itself each second.

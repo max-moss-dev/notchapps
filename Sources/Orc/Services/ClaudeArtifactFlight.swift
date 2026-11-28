@@ -26,13 +26,13 @@ enum ClaudeArtifactFlight {
     }
 
     /// False when nothing flew: the island is off, Reduce Motion is on, or several cards are in the air already.
-    static func play(options: [String: Any], fallbackTitle: String, store: AppStore) -> Bool {
+    static func play(options: [String: Any], fallbackTitle: String) -> Bool {
         guard let content = content(options: options, fallbackTitle: fallbackTitle) else { return false }
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return false }
         let geometry = IslandService.shared.geometry
-        let source = origin(pointer: pointer, screen: screen.frame, notch: geometry.screenRect(for: geometry.notch),
+        let source = origin(pointer: pointer, screen: screen.frame, notch: geometry.screenRect(for: geometry.idleSize),
                             size: FlightSource.cardSize)
-        return IslandFlight.intoNotch(from: source, content: content, store: store)
+        return IslandFlight.intoNotch(from: source, content: content)
     }
 }
