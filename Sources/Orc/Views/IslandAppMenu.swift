@@ -7,6 +7,7 @@ enum IslandAppMenu {
     struct Item {
         var title: String
         var icon: String
+        var destructive = false
         var run: () -> Void
     }
 
@@ -24,7 +25,7 @@ enum IslandAppMenu {
         // The bundled apps are part of NotchApps: they can only be hidden. No second question: a deleted app goes to
         // the Trash, where it can be taken back.
         if store.isDeletable(app) {
-            items.append(Item(title: "Delete", icon: "trash") {
+            items.append(Item(title: "Delete", icon: "trash", destructive: true) {
                 service.waitsForPointer = true
                 withAnimation(OrcMotion.snappy) { service.delete(app, store: store) }
             })

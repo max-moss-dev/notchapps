@@ -1173,7 +1173,7 @@ final class IslandService: ObservableObject {
         case .recorder: return ScreenRecorder.shared.perform(action.id)
         case .screenshot: return ScreenshotTaker.shared.perform(action.id)
         case .calendar: return CalendarFeed.shared.perform(action.id)
-        case .claude, .files, .notes, .clipboard, .mirror, nil: break
+        case .claude, .files, .clipboard, .mirror, nil: break
         }
         if appID == DayTracker.sourceID { DayTracker.shared.perform(action.id); return }
         if IntegrationRegistry.shared.integration(source: appID) != nil {

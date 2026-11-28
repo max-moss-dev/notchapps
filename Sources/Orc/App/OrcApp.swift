@@ -107,8 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {
-            // What is typed or being recorded right now is saved before the app goes.
-            NotesStore.shared.save()
+            // What is being recorded right now is saved before the app goes.
             ScreenRecorder.shared.stopAndWait()
         }
         AppStore.shared.resumeAllActiveApps()

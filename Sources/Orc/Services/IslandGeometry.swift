@@ -99,7 +99,6 @@ struct IslandGeometry: Equatable {
         // Room under the player for the latest screen recordings.
         case .media: (170, 130, 330)
         case .files: (shelfHeight, 150, shelfHeight)
-        case .notes: (270, 220, 440)
         case .tasks: (220, 150, 440)
         case .calendar: (270, 250, 440)
         case .clipboard: (270, 160, 440)
