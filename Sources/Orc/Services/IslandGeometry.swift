@@ -102,6 +102,7 @@ struct IslandGeometry: Equatable {
         case .calendar: (270, 250, 440)
         case .clipboard: (270, 160, 440)
         case .recorder: (230, 150, 420)
+        case .screenshot: (200, 120, 360)
         case .mirror: (300, 300, 360)
         }
     }

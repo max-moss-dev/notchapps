@@ -111,7 +111,8 @@ PLIST
 }
 
 # assemble_bundle <app_bundle> <built_binary>
-# Lays out Orc.app (Info.plist, icon, binary, Sparkle.framework) and ad-hoc signs it inside-out.
+# Lays out Orc.app (Info.plist, icon, binary, Sparkle.framework) and ad-hoc signs it inside-out, with a designated
+# requirement fixed to the bundle id so privacy grants survive rebuilds.
 assemble_bundle() (
   local bundle="$1" binary="$2"
   local contents="$bundle/Contents"
@@ -162,6 +163,10 @@ assemble_bundle() (
     own=()
     # Under the hardened runtime the app itself must be entitled to the camera, the microphone and the calendars.
     [[ "$identity" != "-" && "$target" == "$bundle" ]] && own=(--entitlements "$ROOT_DIR/script/NotchApps.entitlements")
+    # An ad-hoc signature's default designated requirement is the build's own hash, so every rebuild looks like a new
+    # app to TCC: the Screen Recording (and camera, microphone…) switch stays on in System Settings but no longer
+    # applies. Pinning the requirement to the bundle id keeps one grant valid across rebuilds.
+    [[ "$identity" == "-" && "$target" == "$bundle" ]] && own=("-r=designated => identifier \"$BUNDLE_ID\"")
     out="$(codesign --force --sign "$identity" ${flags[@]+"${flags[@]}"} ${own[@]+"${own[@]}"} "$target" 2>&1)" || { echo "$out" >&2; return 1; }
   done
 )

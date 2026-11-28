@@ -96,13 +96,20 @@ final class ScreenRecorder: NSObject, ObservableObject {
     func start() {
         guard !recording else { return }
         problem = nil
-        // Asking shows macOS's own box the first time; after that the switch is in System Settings.
-        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            problem = "Allow NotchApps under Screen Recording, then reopen it and record again."
+        // The quick answer is cached per process; when it says no, ask the live source before giving up.
+        guard CGPreflightScreenCaptureAccess() else {
+            Task { @MainActor in
+                if await ScreenCapturePermission.ensure() { begin() } else { problem = ScreenCapturePermission.deniedMessage }
+            }
             return
         }
+        begin()
+    }
+
+    private func begin() {
+        guard !recording else { return }
         if microphone, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in Task { @MainActor in self?.start() } }
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in Task { @MainActor in self?.begin() } }
             return
         }
         let pointer = NSEvent.mouseLocation
@@ -243,7 +250,7 @@ struct IslandRecorderApp: View {
                         Spacer(minLength: 0)
                         NativeAppButton(title: "Settings", help: "Open Screen Recording in System Settings") {
                             service.close(store: store)
-                            PrivacyPane.open("Privacy_ScreenCapture")
+                            ScreenCapturePermission.openSettings()
                         }
                     }
                 }

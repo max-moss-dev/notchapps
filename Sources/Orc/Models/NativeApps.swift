@@ -13,10 +13,11 @@ enum NativeApp: String, CaseIterable {
     case calendar
     case clipboard
     case recorder
+    case screenshot
     case mirror
 
     /// The bundled apps in the order the launcher shows them: Claude first, everything else is secondary.
-    static let launcherOrder = ["claude", "media", "files", "notepad", "todo", "calendar", "clipboard", "recorder", "mirror",
+    static let launcherOrder = ["claude", "media", "files", "notepad", "todo", "calendar", "clipboard", "recorder", "screenshot", "mirror",
                                 "running-apps"]
 
     var runtimeID: String { rawValue }
