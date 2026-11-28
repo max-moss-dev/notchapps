@@ -63,7 +63,7 @@ struct IslandSwitch: Identifiable {
                          },
             IslandSwitch(id: "hover", title: "Hover open", icon: "cursorarrow.rays",
                          colors: [rgb(0.55, 0.93, 0.66), rgb(0.14, 0.66, 0.52)],
-                         help: "On: resting the pointer on the notch opens it. Off: a preview, and a click opens it.",
+                         help: "On: resting the pointer on the notch opens it, and leaving closes it. Off: a click opens it, and a click outside closes it.",
                          isOn: service.openMode(in: store) == .hover || service.openMode(in: store) == .delayed) { on in
                              store.setIslandOpenMode(on ? .hover : .preview)
                          },

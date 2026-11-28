@@ -1,0 +1,24 @@
+{
+  "details": "Records the screen; the videos show here and in Media.",
+  "entry": "island.html",
+  "icon": "record.circle",
+  "id": "recorder",
+  "kind": "runtimeWeb",
+  "name": "Recorder",
+  "permissions": [],
+  "projectPath": "",
+  "schemaVersion": 1,
+  "surfaces": [
+    {
+      "devices": [
+        "mac"
+      ],
+      "entry": "island.html",
+      "zone": "island"
+    }
+  ],
+  "targets": [
+    "mac"
+  ],
+  "version": "1.0.0"
+}

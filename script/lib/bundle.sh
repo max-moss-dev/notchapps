@@ -93,9 +93,13 @@ write_info_plist() {
   <key>NSRemindersFullAccessUsageDescription</key>
   <string>NotchApps shows the reminders that are due in the notch and marks them done when you press Done.</string>
   <key>NSCameraUsageDescription</key>
-  <string>Mini apps such as Варта use the camera only when you press the button to start it.</string>
+  <string>Mirror shows the camera in the notch while its page is open; mini apps use it only when you start them.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Mini apps that stream audio use the microphone only when you start it.</string>
+  <string>Screen Recorder records your voice when its microphone switch is on; mini apps use it only when you start them.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Calendar shows your events in the notch and counts down to the next one.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Calendar shows your events in the notch and counts down to the next one.</string>
   <key>SUEnableAutomaticChecks</key>
   <true/>
   <key>SUScheduledCheckInterval</key>
@@ -153,7 +157,11 @@ assemble_bundle() (
   local targets=("$fw/Versions/B/Autoupdate" "$fw/Versions/B/Updater.app" "$fw")
   [[ -f "$contents/MacOS/NotchAppsMediaHost" ]] && targets+=("$contents/MacOS/NotchAppsMediaHost")
   targets+=("$bundle")
+  local own
   for target in "${targets[@]}"; do
-    out="$(codesign --force --sign "$identity" ${flags[@]+"${flags[@]}"} "$target" 2>&1)" || { echo "$out" >&2; return 1; }
+    own=()
+    # Under the hardened runtime the app itself must be entitled to the camera, the microphone and the calendars.
+    [[ "$identity" != "-" && "$target" == "$bundle" ]] && own=(--entitlements "$ROOT_DIR/script/NotchApps.entitlements")
+    out="$(codesign --force --sign "$identity" ${flags[@]+"${flags[@]}"} ${own[@]+"${own[@]}"} "$target" 2>&1)" || { echo "$out" >&2; return 1; }
   done
 )

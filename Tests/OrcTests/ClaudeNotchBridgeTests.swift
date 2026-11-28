@@ -8,13 +8,22 @@ private final class Fixture {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var changes: [[String: Any]] = []
     var flights: [(options: [String: Any], title: String)] = []
+    let id = UUID()
+    /// The apps flights were for, and how many changes the pages had heard of when each took off.
+    var flownFor: [UUID?] = []
+    var heardBeforeFlight: [Int] = []
 
     var app: ClaudeNotchBridge.App {
-        .init(name: "Timer", folder: folder, changed: { self.changes.append($0) })
+        .init(id: id, name: "Timer", folder: folder, changed: { self.changes.append($0) })
     }
     var bridge: ClaudeNotchBridge {
         .init(app: { $0 == "claude-timer" ? self.app : nil },
-              fly: { self.flights.append(($0, $1)); return true })
+              fly: {
+                  self.flights.append(($0, $1))
+                  self.flownFor.append($2)
+                  self.heardBeforeFlight.append(self.changes.count)
+                  return true
+              })
     }
     func call(_ method: String, _ params: [String: Any] = [:]) throws -> [String: Any] {
         try bridge.call(method, params: params, app: app)
@@ -47,6 +56,10 @@ struct ClaudeNotchBridgeTests {
         #expect(fixture.flights.count == 1)
         #expect(fixture.flights.first?.options["title"] as? String == "Paused")
         #expect(fixture.flights.first?.title == "Timer")
+        // The card takes off before the pages hear of the change, so their answer can wait for it.
+        #expect(fixture.flownFor == [fixture.id])
+        #expect(fixture.heardBeforeFlight == [2])
+        #expect(fixture.changes.count == 3)
     }
 
     @Test func aRetriedOrLateWriteNeitherFliesNorTellsThePages() throws {

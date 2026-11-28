@@ -1,0 +1,24 @@
+{
+  "details": "What you copied lately, to copy again.",
+  "entry": "island.html",
+  "icon": "doc.on.clipboard.fill",
+  "id": "clipboard",
+  "kind": "runtimeWeb",
+  "name": "Clipboard",
+  "permissions": [],
+  "projectPath": "",
+  "schemaVersion": 1,
+  "surfaces": [
+    {
+      "devices": [
+        "mac"
+      ],
+      "entry": "island.html",
+      "zone": "island"
+    }
+  ],
+  "targets": [
+    "mac"
+  ],
+  "version": "1.0.0"
+}

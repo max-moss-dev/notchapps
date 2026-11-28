@@ -62,20 +62,24 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         #expect(pushedUp.height == -100 && pushedUp.width < 0)
     }
 
-    @MainActor @Test func draggingPinsAndUnpinningReturnsToNormal() {
+    @MainActor @Test func draggingChangesTheSizeWithoutPinning() {
         let store = AppStore.shared
         let service = IslandService(geometry: flat)
         service.setOpen(true, store: store)
-        #expect(service.isOpen && !service.pinned)
         service.beginResize(store: store)
-        #expect(service.pinned && service.magnetHeld)
+        #expect(!service.pinned && service.magnetHeld)
         let before = service.size(in: store)
         service.drag(change: CGSize(width: 200, height: 220), store: store)
         #expect(!service.magnetHeld)
         service.endResize(store: store)
-        #expect(service.size(in: store) == CGSize(width: before.width + 200, height: before.height + 220))
+        #expect(!service.pinned && service.size(in: store) == CGSize(width: before.width + 200, height: before.height + 220))
+        #expect(service.staysWhenPointerLeaves(in: store) && service.closesOnOutsideClick)
+        // The pin comes and goes without touching the size.
+        service.setPinned(true, store: store)
         service.setPinned(false, store: store)
-        #expect(service.userSize == nil)
+        #expect(service.userSize != nil && service.isOpen)
+        service.setOpen(false, store: store)
+        #expect(service.userSize == nil && !service.waitsForPointer)
     }
 
     @MainActor @Test func lettingGoNearNormalSpringsAllTheWayBack() {
@@ -89,14 +93,119 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         #expect(service.userSize == nil)
     }
 
-    @MainActor @Test func settingsPinTheIslandAndLetItGoWhenTheyClose() {
+    @MainActor @Test func settingsStayWhenThePointerLeavesAndCloseOnAClickOutside() {
         let store = AppStore.shared
         let service = IslandService(geometry: flat)
         service.setOpen(true, store: store)
+        service.setPinned(true, store: store)
         service.showingSettings = true
-        #expect(service.pinned)
+        #expect(service.staysWhenPointerLeaves(in: store) && service.closesOnOutsideClick)
+        service.showingSettings = false
+        #expect(!service.closesOnOutsideClick)
         service.setOpen(false, store: store)
         #expect(!service.pinned && !service.showingSettings)
+    }
+
+    @Test func onlyAHoverOpenedNotchClosesAsThePointerLeaves() {
+        #expect(IslandOpenMode.allCases.filter(\.closesOnLeave) == [.hover, .delayed])
+    }
+
+    @MainActor @Test func aDoubleClickPinsAndLetsGoAndRestoresALargerIsland() {
+        let store = AppStore.shared
+        let service = IslandService(geometry: flat)
+        service.doubleClick(store: store)
+        #expect(!service.pinned && !service.isOpen)
+        service.setOpen(true, store: store)
+        service.doubleClick(store: store)
+        #expect(service.pinned)
+        service.doubleClick(store: store)
+        #expect(!service.pinned && service.isOpen)
+        for pinned in [false, true] {
+            service.setPinned(pinned, store: store)
+            service.beginResize(store: store)
+            service.drag(change: CGSize(width: 200, height: 220), store: store)
+            service.endResize(store: store)
+            service.doubleClick(store: store)
+            #expect(service.isOpen && !service.pinned && service.userSize == nil)
+        }
+        service.showingSettings = true
+        service.doubleClick(store: store)
+        #expect(!service.pinned)
+    }
+
+    @MainActor @Test func theClosedNotchShowsTheAppItWasClosedOnElseTheOldestProcess() {
+        let store = AppStore.shared
+        let service = IslandService(geometry: flat)
+        let apps = service.islandApps(in: store)
+        let first = UUID(), second = apps.first?.id
+        service.update(appID: first, key: "a", content: IslandContent(title: "First"))
+        var later = IslandContent(title: "Timer")
+        later.endsAt = Date().addingTimeInterval(600)
+        service.update(appID: UUID(), key: "b", content: later)
+        #expect(service.compactActivity?.content.title == "First")
+        // The test run has no bundled apps unless the environment names their folder.
+        guard let second else { return }
+        service.update(appID: second, key: "c", content: IslandContent(title: "Left"))
+        #expect(service.compactActivity?.content.title == "First")
+        service.setOpen(true, store: store, at: .app(second))
+        service.setOpen(false, store: store)
+        #expect(service.compactActivity?.content.title == "Left")
+        service.setOpen(true, store: store, at: .launcher)
+        service.setOpen(false, store: store)
+        #expect(service.compactActivity?.content.title == "First")
+    }
+
+    @MainActor @Test func theOpenSessionButtonGoesToTheSessionAndClearsItsNotice() {
+        let store = AppStore.shared
+        let service = IslandService(geometry: flat)
+        var opened: [AgentSessionDestination] = []
+        service.openDestination = { opened.append($0) }
+        let source = UUID()
+        let destination = AgentSessionDestination(source: "claude-code", session: UUID().uuidString, directory: "/tmp")
+        var content = IslandContent(title: "Claude: Done")
+        content.level = .history
+        content.sessionDestination = destination
+        let action = IslandContent.Action(id: IslandService.openSessionAction, title: "Open Session")
+        content.actions = [action]
+        service.update(appID: source, key: "done-1", content: content)
+        service.sendAction(action, to: source, key: "done-1", store: store)
+        #expect(opened == [destination])
+        #expect(!service.activities.contains { $0.appID == source })
+    }
+
+    @MainActor @Test func whatAMiniappSaysDuringAFlightWaitsForTheCard() {
+        let service = IslandService(geometry: flat)
+        let source = UUID()
+        var content = IslandContent(title: "Focus")
+        content.endsAt = Date().addingTimeInterval(600)
+        let token = service.holdForFlight(source)
+        #expect(!service.hasHeldNews(source))
+        service.update(appID: source, key: "main", content: content)
+        #expect(service.hasHeldNews(source) && !service.activities.contains { $0.appID == source })
+        service.releaseFlight(source, token: token)
+        #expect(service.activities.contains { $0.appID == source })
+        // A ticking value on the same status is not news.
+        service.holdForFlight(source)
+        content.trailing = "09:59"
+        service.update(appID: source, key: "main", content: content)
+        #expect(!service.hasHeldNews(source))
+        content.playing = false
+        service.update(appID: source, key: "main", content: content)
+        #expect(service.hasHeldNews(source))
+    }
+
+    @Test func theWaveLeavesTheIslandAndGrowsRounder() {
+        let island = CGSize(width: 180, height: 34)
+        let start = IslandWaveShape.radii(progress: 0, island: island, reach: 900)
+        #expect(start == CGSize(width: 90, height: 17))
+        let far = IslandWaveShape.radii(progress: 0.9, island: island, reach: 900)
+        #expect(far.height > 700 && far.width / far.height < 1.2)
+        #expect(IslandWaveShape.duration < IslandAlarmCue.lightDuration)
+    }
+
+    @MainActor @Test func everyRightClickMenuEndsWithSettings() {
+        let groups = IslandAppMenu.groups(for: UUID(), store: AppStore.shared)
+        #expect(groups.last?.map(\.title) == ["Settings…"])
     }
 
     @MainActor @Test func aCountdownDrawsItsOwnRing() {
@@ -107,9 +216,6 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         content.duration = 1200
         #expect(content.hasProgress && content.progress(at: now) == 0.75)
         #expect(content.progress(at: now.addingTimeInterval(900)) == 1)
-        #expect(IslandService.countsDown(content, now: now))
-        content.playing = false
-        #expect(!IslandService.countsDown(content, now: now))
     }
 
     @Test func eyesFollowThePointerAndStayInTheirSockets() {

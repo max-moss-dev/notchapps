@@ -9,21 +9,9 @@ import SwiftUI
 enum IslandFlight {
     private static var panels: [NSPanel] = []
 
-    /// An independent animation: a card flies from `source` into the notch itself. It never changes, grows or announces
-    /// anything in the island, whatever the island shows at that moment.
-    static func intoNotch(from source: CGRect, content: IslandContent) -> Bool {
-        guard IslandController.shared.isShowing, panels.count < 3,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
-        let geometry = IslandService.shared.geometry
-        let destination = geometry.screenRect(for: geometry.idleSize)
-        let scale = NSScreen.screens.first(where: { $0.frame.intersects(source) })?.backingScaleFactor ?? 2
-        let renderer = ImageRenderer(content: IslandFlightCard(content: content, size: source.size))
-        renderer.scale = scale
-        guard let image = renderer.nsImage else { return false }
-        let radius = IslandService.shared.radius(for: .compact)
-        animate(image: image, face: nil, from: source, to: destination, top: radius, radius: radius,
-                lifted: false, scale: scale, independent: true, release: {})
-        return true
+    /// Whether a card can fly now: the island is on screen, motion is wanted and the air is not full.
+    static var canFly: Bool {
+        IslandController.shared.isShowing && panels.count < 3 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     /// Flies a card from `screenRect` (screen points, Cocoa coordinates) into the notch, and lets `landing` go to the island
@@ -52,7 +40,24 @@ enum IslandFlight {
             image = renderer.nsImage
         }
         guard let image else { service.releaseFlight(sourceID); return }
-        let flight = service.flightLanding(for: sourceID, in: store)
+        land(image: image, from: screenRect, into: sourceID, scale: scale) { service.releaseFlight(sourceID) }
+    }
+
+    /// Flies a card drawn from `content` into the place where the held status of `sourceID` is about to show.
+    static func land(content: IslandContent, from source: CGRect, into sourceID: UUID, release: @escaping () -> Void) {
+        let scale = NSScreen.screens.first(where: { $0.frame.intersects(source) })?.backingScaleFactor ?? 2
+        let renderer = ImageRenderer(content: IslandFlightCard(content: content, size: source.size))
+        renderer.scale = scale
+        guard canFly, let image = renderer.nsImage else { release(); return }
+        land(image: image, from: source, into: sourceID, scale: scale, release: release)
+    }
+
+    /// The card turns into the held status on its way, ends exactly where the island will show it, and lets `release`
+    /// give the status to the island as it arrives.
+    private static func land(image: NSImage, from source: CGRect, into sourceID: UUID, scale: CGFloat,
+                             release: @escaping () -> Void) {
+        let service = IslandService.shared
+        let flight = service.flightLanding(for: sourceID, in: .shared)
         let geometry = service.geometry
         let island = flight.rect
         // Under a notch the card runs on past the screen's top edge; a floating pill is rounded on top too.
@@ -65,15 +70,13 @@ enum IslandFlight {
             renderer.scale = scale
             face = renderer.cgImage
         }
-        animate(image: image, face: face, from: screenRect, to: island, top: top, radius: flight.radius,
-                lifted: flight.banner, scale: scale) {
-            service.releaseFlight(sourceID)
-        }
+        animate(image: image, face: face, from: source, to: island, top: top, radius: flight.radius,
+                lifted: flight.banner, scale: scale, release: release)
     }
 
-    /// How long before the card lands the island starts growing under it: about the time its spring needs to get
-    /// there, so the two meet.
-    private static let releaseLead: CFTimeInterval = 0.3
+    /// How long before the card lands the island starts growing under it, hidden by the card: short enough that nothing
+    /// shows in the notch ahead of the card.
+    private static let releaseLead: CFTimeInterval = 0.18
 
     /// A layer that fills the card from its bottom-left corner, so a size animation on it follows the card's.
     private static func fill(_ layer: CALayer, size: CGSize) -> CALayer {
@@ -84,8 +87,7 @@ enum IslandFlight {
     }
 
     private static func animate(image: NSImage, face: CGImage?, from source: CGRect, to island: CGRect, top: CGFloat,
-                                radius: CGFloat, lifted: Bool, scale: CGFloat, independent: Bool = false,
-                                release: @escaping () -> Void) {
+                                radius: CGFloat, lifted: Bool, scale: CGFloat, release: @escaping () -> Void) {
         // The card ends as the island's body; its top runs on past the screen's top edge so its upper corners never show.
         let landingRect = CGRect(x: island.minX, y: island.minY, width: island.width, height: island.height + top)
         let margin: CGFloat = 120
@@ -136,7 +138,7 @@ enum IslandFlight {
         status.contentsGravity = .resizeAspect
         status.contentsScale = scale
         clip.addSublayer(picture)
-        if !independent { clip.addSublayer(status) }
+        clip.addSublayer(status)
         card.addSublayer(clip)
         root.layer?.addSublayer(card)
 
@@ -150,6 +152,9 @@ enum IslandFlight {
             fade.fromValue = 1
             fade.toValue = 0
             fade.duration = 0.2
+            // The landed card stays whole a moment, covering the island while it finishes growing under it.
+            fade.beginTime = card.convertTime(CACurrentMediaTime(), from: nil) + 0.16
+            fade.fillMode = .backwards
             fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
             card.opacity = 0
             card.add(fade, forKey: "melt")
@@ -231,7 +236,7 @@ enum IslandFlight {
         // The task's own look gives way to the island's halfway, while it is a pill.
         let showPicture = CAKeyframeAnimation(keyPath: "opacity")
         showPicture.values = [1, 1, 0]
-        showPicture.keyTimes = independent ? [0, 0.7, 1] : [0, 0.3, 0.6]
+        showPicture.keyTimes = [0, 0.3, 0.6]
         showPicture.duration = duration
         picture.add(showPicture, forKey: "fade")
         let showStatus = CAKeyframeAnimation(keyPath: "opacity")

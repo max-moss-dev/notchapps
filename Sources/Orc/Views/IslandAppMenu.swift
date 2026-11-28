@@ -12,8 +12,15 @@ enum IslandAppMenu {
         var run: () -> Void
     }
 
-    /// Groups of items, separated in the menu: the island, closing. Opening and bringing to the notch are not here:
-    /// a click on the row or the app already does them.
+    /// The island's settings, offered by every right-click menu in the island.
+    static func settingsItem(store: AppStore) -> Item {
+        Item(title: "Settings…", icon: "slider.horizontal.3") {
+            withAnimation(IslandMotion.open) { IslandService.shared.openSettings(store: store) }
+        }
+    }
+
+    /// Groups of items, separated in the menu: the island, closing, settings. Opening and bringing to the notch are not
+    /// here: a click on the row or the app already does them.
     static func groups(for appID: UUID, store: AppStore = .shared) -> [[Item]] {
         let service = IslandService.shared
         let running = service.activity(for: appID)
@@ -41,7 +48,14 @@ enum IslandAppMenu {
                 }
             })
         }
-        return [island, close, delete].filter { !$0.isEmpty }
+        var hide: [Item] = []
+        if let app = store.miniApp(with: appID), store.canHideFromLauncher(app) {
+            let hidden = store.isHiddenFromLauncher(app)
+            hide.append(Item(title: hidden ? "Show in Apps" : "Hide from Apps", icon: hidden ? "eye" : "eye.slash") {
+                withAnimation(OrcMotion.snappy) { store.setHiddenFromLauncher(app, hidden: !hidden) }
+            })
+        }
+        return [island, close, hide, delete, [settingsItem(store: store)]].filter { !$0.isEmpty }
     }
 
     /// The same menu for an AppKit view (the island's web pages), with the app's name and icon on top.

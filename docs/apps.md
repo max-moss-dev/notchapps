@@ -33,7 +33,7 @@ fly on the presses you name, or to share state with a miniapp.
 
 | Tool | What it does |
 | --- | --- |
-| `fly_to_notch` | A card flies from the pointer into the notch. Animation only: no miniapp, and the notch does not change. |
+| `fly_to_notch` | A card flies from the pointer into the notch and appears there as it lands. No miniapp needed. |
 | `read_notch_app_sync` | The miniapp's shared state and its `revision`. With `since` and `wait` (up to 25 s) it answers when the state changes. |
 | `write_notch_app_sync` | Saves the complete state; `flight` flies a card with the same call. |
 | `get_notch_artifact_kit` | The tested JavaScript and rules for the Artifact and the miniapp. |

@@ -7,6 +7,8 @@ import Foundation
 struct ClaudeNotchBridge {
     /// An installed Claude miniapp: its name, its data folder, and how its open pages hear about a change.
     struct App {
+        /// The miniapp in the island, so a flight can wait for what it publishes.
+        var id: UUID? = nil
         var name: String
         var folder: URL
         var changed: @MainActor ([String: Any]) -> Void
@@ -14,8 +16,8 @@ struct ClaudeNotchBridge {
 
     /// The installed Claude miniapp with this ID.
     var app: @MainActor (String) -> App?
-    /// Plays a flight; false when nothing flew.
-    var fly: @MainActor (_ options: [String: Any], _ fallbackTitle: String) -> Bool
+    /// Plays a flight, for one miniapp or none; false when nothing flew.
+    var fly: @MainActor (_ options: [String: Any], _ fallbackTitle: String, _ appID: UUID?) -> Bool
 
     static func live(store: AppStore) -> ClaudeNotchBridge {
         ClaudeNotchBridge(
@@ -23,11 +25,11 @@ struct ClaudeNotchBridge {
                 guard ClaudeMiniApps.owns(id), let found = store.runtimeWebApps.first(where: { $0.runtimeID == id }) else { return nil }
                 return live(app: found, store: store)
             },
-            fly: { ClaudeArtifactFlight.play(options: $0, fallbackTitle: $1) })
+            fly: { ClaudeArtifactFlight.play(options: $0, fallbackTitle: $1, appID: $2) })
     }
 
     static func live(app: MiniAppDefinition, store: AppStore) -> App {
-        App(name: app.name, folder: store.backendDataDirectory(for: app),
+        App(id: app.id, name: app.name, folder: store.backendDataDirectory(for: app),
             changed: { SurfacePages.emit(appID: app.id, type: "artifactSync", data: $0) })
     }
 
@@ -37,17 +39,19 @@ struct ClaudeNotchBridge {
         case "artifactSyncRead":
             return try ClaudeMiniApps.readSync(in: app.folder)
         case "artifactFlight":
-            return ["played": fly(params, app.name)]
+            return ["played": fly(params, app.name, app.id)]
         case "artifactSyncWrite":
             guard let state = params["state"] as? [String: Any] else {
                 throw RuntimeBridgeDispatcher.BridgeError(code: "invalid_parameters", message: "Send a JSON object")
             }
             var result = try ClaudeMiniApps.writeSync(state, in: app.folder, expectedRevision: params["expectedRevision"] as? String)
             if result["applied"] as? Bool == true {
-                app.changed(result)
                 // Only a flight the page asked for, and only with the write that changed something: a repeated write
-                // (a retry after a lost reply) does not fly twice.
-                if let options = params["flight"] as? [String: Any] { result["played"] = fly(options, app.name) }
+                // (a retry after a lost reply) does not fly twice. It takes off before the pages hear of the change, so
+                // that what they publish in answer waits for the card to land.
+                let written = result
+                if let options = params["flight"] as? [String: Any] { result["played"] = fly(options, app.name, app.id) }
+                app.changed(written)
             }
             return result
         default:
@@ -61,7 +65,7 @@ struct ClaudeNotchBridge {
         let params = message["params"] as? [String: Any] ?? [:]
         switch message["op"] as? String {
         case "notch-flight":
-            return IslandIngress.reply(["result": ["played": fly(params, "Claude")]])
+            return IslandIngress.reply(["result": ["played": fly(params, "Claude", nil)]])
         case "notch-app":
             // A flight without a miniapp is `notch-flight`; here only the shared state.
             guard let id = message["id"] as? String, let method = message["method"] as? String,

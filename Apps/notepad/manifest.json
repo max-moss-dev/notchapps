@@ -1,0 +1,24 @@
+{
+  "details": "Quick notes kept in the notch.",
+  "entry": "island.html",
+  "icon": "note.text",
+  "id": "notepad",
+  "kind": "runtimeWeb",
+  "name": "Notes",
+  "permissions": [],
+  "projectPath": "",
+  "schemaVersion": 1,
+  "surfaces": [
+    {
+      "devices": [
+        "mac"
+      ],
+      "entry": "island.html",
+      "zone": "island"
+    }
+  ],
+  "targets": [
+    "mac"
+  ],
+  "version": "1.0.0"
+}

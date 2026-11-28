@@ -55,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SystemNotifications.shared.start()
             MenuBarOverflow.shared.start()
             NowPlayingService.shared.sync(store: .shared)
+            ClipboardHistory.shared.start()
+            CalendarFeed.shared.start()
+            TasksStore.shared.announce()
+            RecordingLibrary.shared.reload()
             ClaudeConnection.shared.refresh()
         }
 
@@ -100,6 +104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            // What is typed or being recorded right now is saved before the app goes.
+            NotesStore.shared.save()
+            ScreenRecorder.shared.stopAndWait()
+        }
         AppStore.shared.resumeAllActiveApps()
         MiniAppBackendService.shared.stopAll()
     }

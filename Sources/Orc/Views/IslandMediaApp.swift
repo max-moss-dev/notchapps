@@ -5,35 +5,54 @@ struct IslandMediaApp: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
     @ObservedObject private var media = NowPlayingService.shared
+    @ObservedObject private var library = RecordingLibrary.shared
 
     private static let accent = Color(red: 1.0, green: 0.45, blue: 0.58)
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 12) {
-                if !(store.settings.islandMedia ?? true) {
-                    message("Media is switched off", action: "Turn on") {
-                        store.setIslandSwitch(\.islandMedia, on: true)
-                        media.sync(store: store)
-                    }
-                } else if !media.available {
-                    message("This macOS does not share what is playing", action: nil) {}
-                } else if let track = media.track {
-                    card(track).modifier(IslandHeightReporter(changed: report))
-                    if !media.history.isEmpty { earlier }
-                } else {
-                    message("Nothing is playing", action: "Open Music") {
-                        service.close(store: store)
-                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music") {
-                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-                        }
-                    }
+                // What the page asks room for: the player (or what stands in for it) and the latest recordings.
+                VStack(spacing: 12) {
+                    player
+                    if !library.recordings.isEmpty { recordings }
                 }
+                .modifier(IslandHeightReporter(changed: report))
+                if (store.settings.islandMedia ?? true), media.available, media.track != nil, !media.history.isEmpty { earlier }
             }
             .padding(.horizontal, 18)
             .padding(.top, 8)
             .padding(.bottom, 12)
         }
+        .onAppear { library.reload() }
+    }
+
+    @ViewBuilder private var player: some View {
+        if !(store.settings.islandMedia ?? true) {
+            message("Media is switched off", action: "Turn on") {
+                store.setIslandSwitch(\.islandMedia, on: true)
+                media.sync(store: store)
+            }
+        } else if !media.available {
+            message("This macOS does not share what is playing", action: nil) {}
+        } else if let track = media.track {
+            card(track)
+        } else {
+            message("Nothing is playing", action: "Open Music") {
+                service.close(store: store)
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music") {
+                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                }
+            }
+        }
+    }
+
+    private var recordings: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Screen recordings").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(IslandLamp.cream.opacity(0.42))
+            IslandRecordingsStrip(service: service, store: store)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The page asks for the room of what plays now; what played before shows when the island is dragged larger.
@@ -179,7 +198,6 @@ struct IslandMediaApp: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 150)
-        .modifier(IslandHeightReporter(changed: report))
     }
 
     private func open() {

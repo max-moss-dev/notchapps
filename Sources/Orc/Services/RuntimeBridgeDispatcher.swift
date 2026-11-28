@@ -136,13 +136,13 @@ enum RuntimeBridgeDispatcher {
             withAnimation(IslandMotion.zoom) { service.setBig(scale > 1, store: store) }
             return ["ok": true]
         }
-        if method == "islandDrag" || method == "islandCollapse" {
+        if method == "islandDrag" || method == "islandDoubleClick" {
             // Only from the page that is on screen under the pointer.
             let service = IslandService.shared
             guard service.isOpen, service.displayedPage(in: store) == .app(miniApp.id),
                   service.islandRect(in: store).contains(NSEvent.mouseLocation) else { return ["ok": false] }
-            if method == "islandCollapse" {
-                withAnimation(IslandMotion.snap) { service.resetSize() }
+            if method == "islandDoubleClick" {
+                service.doubleClick(store: store)
             } else if NSEvent.pressedMouseButtons & 1 != 0 {
                 // The page's coordinates grow downward, the screen's upward.
                 let dx = (params["dx"] as? NSNumber)?.doubleValue ?? 0, dy = (params["dy"] as? NSNumber)?.doubleValue ?? 0
@@ -220,7 +220,7 @@ enum RuntimeBridgeDispatcher {
     private static let measurementMethods: Set<String> = ["getActiveApps", "getMemoryUsage", "getCPUUsage"]
     private static var measurements: [String: [String: Any]] = [:]
     private static let claudeAppMethods: Set<String> = [
-        "getCapabilities", "getAppState", "setAppState", "openSelf", "islandPinch", "islandDrag", "islandCollapse"
+        "getCapabilities", "getAppState", "setAppState", "openSelf", "islandPinch", "islandDrag", "islandDoubleClick"
     ]
 
     /// `orc.surfaces` and `orc.surface(zone)`: zones of the app on this Mac besides its main page. Using a zone needs

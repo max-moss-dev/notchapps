@@ -9,9 +9,20 @@ the file shelf and its landing pad come from Orc (`../orc`).
   below the top edge, rounded on every side (`Services/IslandGeometry.swift`).
 - **Idle, no notch:** a small hero whose eyes follow the pointer (`Views/IslandMascot.swift`). It blinks, dozes after 90 s
   without pointer movement and grows to say hello on hover.
-- **Closed with activity:** mark, short title (floating only) and value. A Claude session comes before anything else.
-- **Open:** a header (back, running apps, apps, close on an app page, pin, settings), then the page. Without a notch the
-  running apps sit in the middle of the header, under a camera notch on its left.
+- **Closed with activity:** mark, short title (floating only) and value. What waits for the user comes first; else the
+  process of the app the island was closed on; if that app runs nothing, the process that started first. No app,
+  Claude included, goes ahead of the others.
+- **Open:** a header, then the page. Left: back and the page's name. Middle (under a camera notch, left): the switcher,
+  all apps first, then the running ones. Right: quiet one-colour buttons, pin, settings and, on an app page, a close
+  button that is always the outermost and a little larger. The pin leans while off and stands upright when on; nothing
+  in the header glows.
+- **Closing:** opened by a click (the default), the island stays when the pointer leaves and closes on a click outside;
+  opened by hovering (the Hover open switch), it closes as the pointer leaves. A pin keeps it through clicks outside too.
+  On the settings it always waits for a click outside, pinned or not, and shows no pin button.
+- **Double click** on an empty spot or an edge of the open island: on an island dragged larger it brings back the normal
+  open size and takes the pin off; otherwise it pins the island or lets it go (not on the settings). The island stays
+  open either way.
+- **Right click** anywhere on the notch offers Settings…, below the app's own items where there is an app.
 - **Running apps:** an app runs once it is opened from the launcher, or when something outside starts it (a Claude
   session, media, a timer or any live status). A sideways swipe moves only between the running apps and the Activity
   page (listed while something is going on); from the launcher it enters the first or the last of them, a swipe down
@@ -20,28 +31,45 @@ the file shelf and its landing pad come from Orc (`../orc`).
 - **Size of a page:** each app opens at the least room it needs. Native pages report their content height within limits
   per app (`IslandGeometry.nativeHeight`); web pages are measured by the host unless they call `notch.island.resize`.
 - **Resizing** (`Views/IslandResizeHandles.swift`): drag an edge, a bottom corner or any empty spot, inside web pages
-  too. Dragging down also widens. The island pins itself as the drag starts and never gets smaller than normal. A
-  magnet holds the normal size for the first 48 pt and pulls until 140 pt (orange rim, trackpad tap); letting go below
-  96 pt returns to normal. At most 820 × 640 and 62 % of the screen height. A double click on an empty spot or an edge,
-  unpinning, closing or changing the page returns to normal.
+  too. Dragging down also widens. Dragging does not pin; an island released with the pointer just off it waits for the
+  pointer to come back or a click outside. It never gets smaller than normal. A magnet holds the normal size for the
+  first 48 pt and pulls until 140 pt (orange rim, trackpad tap); letting go below 96 pt returns to normal. At most
+  820 × 640 and 62 % of the screen height. A double click, closing or changing the page returns to normal.
 - **Closed with a timer:** a live status with `endsAt` shows a ring and the remaining time while it runs; with
   `duration` the ring also fills.
-- **Waves** (`Services/IslandAlarmCue.swift`): a wave across the screen when Claude asks or finishes and when other
-  things start or end; a light under the menu bar while something runs. Claude's ordinary work stays quiet, as in Orc.
+- **Waves** (`Services/IslandAlarmCue.swift`): one broad, soft wave with sparks spreads from the notch across the
+  screen when Claude asks or finishes and when other things start or end; a light under the menu bar while something
+  runs. Claude's ordinary work stays quiet, as in Orc.
+- **Flights** (`Services/ClaudeArtifactFlight.swift`): a card asked for by a Claude artifact flies from the pointer into
+  the notch. What the miniapp publishes for the same press waits until the card lands; with nothing published the card
+  stays as a notice (8 s, or until its `endsAt`).
 
 ## Bundled apps
 
 | App | What it shows | Code |
 | --- | --- | --- |
 | Claude | Live and recent sessions; tokens, estimated API cost, plan limits, by day, model and project | `Services/ClaudeUsage.swift`, `Views/IslandClaudeApp.swift` |
-| Media | The system's now playing (private MediaRemote, answers up to macOS 15.3): cover, position, controls | `Services/NowPlayingService.swift`, `Views/IslandMediaApp.swift` |
+| Media | The system's now playing (private MediaRemote, answers up to macOS 15.3): cover, position, controls; the latest screen recordings | `Services/NowPlayingService.swift`, `Views/IslandMediaApp.swift` |
 | Files | The shelf: carry files, folders or links to the notch, drag them out again | `Services/ShelfStore.swift`, `Services/IslandHelipad.swift`, `Views/IslandFilesShelf.swift` |
+| Notes | A list of notes and an editor; a deleted note can be brought back at once | `Apps/NotesApp.swift` |
+| Tasks | A short list; one task runs at a time and the closed notch counts its whole time, with Pause and Done | `Apps/TasksApp.swift` |
+| Calendar | A month and a day's events from the macOS calendars; a countdown 10 minutes before a meeting, Join when it has a video link | `Apps/CalendarApp.swift` |
+| Clipboard | The last 60 copied texts, links, pictures and files; click to copy again, pause, clear | `Apps/ClipboardApp.swift` |
+| Recorder | Records the display under the pointer to Movies → NotchApps, microphone optional; time and Stop in the notch | `Apps/RecorderApp.swift` |
+| Mirror | The camera, only while the page is on screen | `Apps/MirrorApp.swift` |
 | Memory & CPU | Unchanged web page | `Apps/running-apps` |
 
-The first three are drawn natively (`Models/NativeApps.swift`); their folders in `Apps/` only list them.
+All but the last are drawn natively (`Models/NativeApps.swift`, sources under `Sources/Orc/`); their folders in `Apps/`
+only list them.
 
-Removed from the bundle: Artifacts, Tasks, Pomodoro, Time (they are in git history). The day and meeting trackers are no
-longer started. Integrations are off until switched on, except the Claude artifact timer.
+**Hiding:** a crossed eye on a bundled app's tile (or "Hide from Apps" in its menu) takes it off the launcher; the
+"Hidden" tile lists them with a plus to bring each back. A hidden app still runs when something happens in it.
+
+**Permissions** are asked only from a button: calendars, camera, microphone, screen recording. With ad-hoc signing
+(local builds) macOS may ask again after a rebuild.
+
+Removed from the bundle: Artifacts and the web versions of Tasks, Pomodoro and Time (in git history). The day and
+meeting trackers are no longer started. Integrations are off until switched on, except the Claude artifact timer.
 
 ## Claude Code sessions
 
@@ -49,12 +77,12 @@ The **Claude** switch (settings in the notch, or "Connect" on the Claude page) a
 `~/.claude/settings.json`; a copy of the old file is saved as `settings.json.notchapps-backup`. Hooks of other apps (Orc,
 Notchy) stay. Then the notch shows each session's work, permission requests with Allow / Deny (45 s, after that Claude
 asks as usual), questions with up to three choices, "needs you", and the finished reply with a field to answer.
+The arrow on a session's row opens it: in Claude Desktop when it knows the session, else resumed in a terminal window.
 
 ## Settings
 
 The gear opens switches inside the notch: Claude, Waves, Sounds, Hero, Media, File shelf, Volume HUD, Alerts, Hover open,
-At login, Hotkey. "More…" opens the detailed window. While settings are open the island is pinned; leaving them removes
-that pin.
+At login, Hotkey. "More…" opens the detailed window.
 
 ## Apps made by Claude
 
@@ -69,6 +97,8 @@ the plugin skill require this; no separate system integration is needed. Example
 ## Data
 
 `~/Library/Application Support/NotchApps/Files/` holds the shelf (copies; removing one moves it to the Trash).
+`NativeApps/` there holds notes, tasks and the clipboard history, readable by the user only; copies that apps mark as
+secret or passing (password managers) are never kept.
 Claude transcripts under `~/.claude/projects` are read only.
 
 ## Build and test

@@ -102,7 +102,7 @@ struct IslandFilesShelf: View {
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                IslandHeaderButton(title: "Add files…", icon: "plus", accent: .add) { choose() }
+                IslandHeaderButton(title: "Add files…", icon: "plus", kind: .add) { choose() }
                 ForEach(Self.filters, id: \.title) { option in
                     chip(option.title, selected: filter == option.kind) {
                         withAnimation(OrcMotion.snappy) { filter = option.kind }

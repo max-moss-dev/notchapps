@@ -40,8 +40,8 @@ enum MascotGaze {
     }
 }
 
-/// A small, round, friendly creature in Claude's terracotta. It watches the pointer, blinks now and then, dozes when
-/// the pointer has not moved for a long while, and smiles when it gets attention.
+/// A small, round, friendly creature in Claude's terracotta. It watches the pointer, blinks softly now and then, dozes
+/// when the pointer has not moved for a long while, and smiles a little more when it gets attention.
 struct IslandMascot: View {
     enum Mood { case calm, happy }
     var mood: Mood = .calm
@@ -62,8 +62,8 @@ struct IslandMascot: View {
             let scale = min(proxy.size.width / Self.drawn.width, proxy.size.height / Self.drawn.height)
             MascotDrawing(gaze: gaze, closed: blinking || asleep ? 1 : 0, happy: mood == .happy ? 1 : 0, asleep: asleep)
                 .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1), value: gaze)
-                .animation(.easeInOut(duration: 0.09), value: blinking)
-                .animation(.easeInOut(duration: 0.2), value: mood)
+                .animation(.easeInOut(duration: MascotBlink.half), value: blinking)
+                .animation(.easeInOut(duration: 0.45), value: mood)
                 .frame(width: Self.drawn.width, height: Self.drawn.height)
                 .scaleEffect(max(0.01, scale))
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
@@ -81,22 +81,26 @@ struct IslandMascot: View {
         return MascotGaze.offset(from: CGPoint(x: frame.midX, y: frame.midY), to: pointer.location)
     }
 
-    /// Blinks at uneven intervals (twice in a row now and then) and falls asleep when nothing has moved for a while.
+    /// Blinks at uneven, unhurried intervals and falls asleep when nothing has moved for a while.
     private func live() async {
         guard !reduceMotion else { return }
         while !Task.isCancelled {
-            try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 2.2...5.5) * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(Double.random(in: MascotBlink.pause) * 1_000_000_000))
             asleep = mood == .calm && Date().timeIntervalSince(pointer.lastMoved) > 90
             guard !asleep, !Task.isCancelled else { continue }
-            let times = Double.random(in: 0...1) < 0.2 ? 2 : 1
-            for _ in 0..<times {
-                blinking = true
-                try? await Task.sleep(nanoseconds: 110_000_000)
-                blinking = false
-                try? await Task.sleep(nanoseconds: 140_000_000)
-            }
+            blinking = true
+            try? await Task.sleep(nanoseconds: UInt64(MascotBlink.half * 1_000_000_000))
+            blinking = false
         }
     }
+}
+
+/// How the hero blinks: rarely, once, and gently.
+enum MascotBlink {
+    /// Seconds between blinks.
+    static let pause: ClosedRange<Double> = 5...11
+    /// Seconds the lids take to close, and again to open.
+    static let half: Double = 0.14
 }
 
 /// The hero as vector shapes on a 44×34 canvas.
@@ -160,13 +164,15 @@ struct MascotDrawing: View, Animatable {
         // Cheeks, warmer when happy.
         for x in [8.8, 30.4] {
             context.fill(Path(ellipseIn: CGRect(x: x, y: 20.6, width: 4.8, height: 3)),
-                         with: .color(Color(red: 1, green: 0.45, blue: 0.45).opacity(0.28 + 0.3 * happy)))
+                         with: .color(Color(red: 1, green: 0.45, blue: 0.45).opacity(0.28 + 0.18 * happy)))
         }
         // Eyes.
         for x in [16.0, 28.0] {
             let center = CGPoint(x: x, y: 17)
-            let open = max(0, 1 - closed)
-            if open > 0.15 {
+            let open = min(1, max(0, 1 - closed))
+            // The lid line fades in as the eye narrows, so a blink has no jump from one shape to the other.
+            let lidded = Double(min(1, max(0, (0.4 - open) / 0.3)))
+            if open > 0.1 {
                 let height = 10.4 * open
                 let white = CGRect(x: center.x - 4.6, y: center.y - height / 2, width: 9.2, height: height)
                 context.fill(Path(ellipseIn: white), with: .color(.white))
@@ -177,11 +183,12 @@ struct MascotDrawing: View, Animatable {
                 eye.fill(Path(ellipseIn: CGRect(x: pupil.x - r, y: pupil.y - r, width: r * 2, height: r * 2)), with: .color(ink))
                 eye.fill(Path(ellipseIn: CGRect(x: pupil.x - r * 0.1, y: pupil.y - r * 0.85, width: r * 0.8, height: r * 0.8)),
                          with: .color(.white))
-            } else {
+            }
+            if lidded > 0 {
                 var lid = Path()
                 lid.move(to: CGPoint(x: center.x - 3.8, y: center.y))
                 lid.addQuadCurve(to: CGPoint(x: center.x + 3.8, y: center.y), control: CGPoint(x: center.x, y: center.y + 3))
-                context.stroke(lid, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                context.stroke(lid, with: .color(ink.opacity(lidded)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
         }
         // The mouth: a small smile that widens when happy, a round "o" while asleep.
@@ -189,9 +196,10 @@ struct MascotDrawing: View, Animatable {
             context.fill(Path(ellipseIn: CGRect(x: 20.6, y: 23.8, width: 2.8, height: 2.8)), with: .color(ink.opacity(0.7)))
         } else {
             var mouth = Path()
-            let half = 2.2 + 1.4 * happy
+            let warmth = min(1, max(0, happy))
+            let half = 2.4 + 0.5 * warmth
             mouth.move(to: CGPoint(x: 22 - half, y: 24.2))
-            mouth.addQuadCurve(to: CGPoint(x: 22 + half, y: 24.2), control: CGPoint(x: 22, y: 26.6 + 2.2 * happy))
+            mouth.addQuadCurve(to: CGPoint(x: 22 + half, y: 24.2), control: CGPoint(x: 22, y: 26.8 + 0.7 * warmth))
             context.stroke(mouth, with: .color(ink), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
         }
     }

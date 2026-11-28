@@ -71,7 +71,7 @@ struct IslandGeometry: Equatable {
     static let previewLine: CGFloat = 26
     static let floatingPreviewWidth: CGFloat = 300
     /// The launcher: app tiles, four to a row.
-    static let launcherColumns = 4
+    static let launcherColumns = 5
     static let launcherTile: CGFloat = 66
     static func launcherHeight(_ count: Int) -> CGFloat {
         guard count > 0 else { return emptyHeight }
@@ -94,8 +94,15 @@ struct IslandGeometry: Equatable {
     static func nativeHeight(_ app: NativeApp) -> (usual: CGFloat, least: CGFloat, most: CGFloat) {
         switch app {
         case .claude: (340, 150, 440)
-        case .media: (170, 130, 230)
+        // Room under the player for the latest screen recordings.
+        case .media: (170, 130, 330)
         case .files: (shelfHeight, 150, shelfHeight)
+        case .notes: (270, 220, 440)
+        case .tasks: (220, 150, 440)
+        case .calendar: (270, 250, 440)
+        case .clipboard: (270, 160, 440)
+        case .recorder: (230, 150, 420)
+        case .mirror: (300, 300, 360)
         }
     }
 

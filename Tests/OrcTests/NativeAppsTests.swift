@@ -1,0 +1,239 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Orc
+
+private let flat = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1680, height: 1050), notch: CGSize(width: 0, height: 24),
+                                  hasNotch: false)
+
+private func bundledFixture(_ id: String) -> MiniAppDefinition {
+    MiniAppDefinition(id: UUID(), kind: "runtimeWeb", name: id, details: "", source: .runtimeWeb, icon: "", promptTemplate: "",
+                      worker: .claude, model: "", provider: "", projectPath: "", runtimeID: id, runtimeWebManifest: nil,
+                      runtimeFolderPath: "/tmp/\(id)", runtimeVersionToken: nil)
+}
+
+private func temporaryFolder() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("native-apps-\(UUID().uuidString)", isDirectory: true)
+}
+
+@MainActor
+@Suite struct NotesTests {
+    @Test func notesAreKeptAndADeletedOneComesBack() {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = NativeAppFile<[IslandNote]>("notes.json", folder: folder)
+        let notes = NotesStore(file: file)
+        notes.add()
+        notes.add()
+        #expect(notes.notes.count == 1)
+        notes.write("\n  Buy milk\nand bread", to: notes.notes[0].id)
+        notes.save()
+        #expect(NotesStore(file: file).notes.first?.title == "Buy milk")
+        let id = notes.notes[0].id
+        notes.delete(id)
+        #expect(notes.notes.isEmpty && notes.removed != nil)
+        notes.undoDelete()
+        #expect(notes.currentID == id && NotesStore(file: file).notes.count == 1)
+        let mode = try? FileManager.default.attributesOfItem(atPath: file.url.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+
+    @Test func anUnreadableFileIsSetAsideNotOverwritten() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = NativeAppFile<[IslandNote]>("notes.json", folder: folder)
+        try Data("not json".utf8).write(to: file.url)
+        #expect(NotesStore(file: file).notes.isEmpty)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(names.count == 1 && names[0].contains("unreadable"))
+    }
+}
+
+@MainActor
+@Suite struct TasksTests {
+    @Test func oneTaskRunsAtATimeAndKeepsItsTime() {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = NativeAppFile<TasksStore.Saved>("tasks.json", folder: folder)
+        let tasks = TasksStore(file: file)
+        var shown: [IslandContent?] = []
+        tasks.publish = { shown.append($0) }
+        #expect(!tasks.add("   "))
+        #expect(tasks.add("  Write   report ") && tasks.add("Call"))
+        let first = tasks.tasks[0].id, second = tasks.tasks[1].id
+        #expect(tasks.tasks[0].title == "Write report")
+        let start = Date(timeIntervalSince1970: 1_000)
+        tasks.start(first, now: start)
+        tasks.start(second, now: start.addingTimeInterval(60))
+        #expect(tasks.running?.id == second)
+        #expect(tasks.saved.tasks[0].spent == 60)
+        // Running again, the notch counts the earlier time too.
+        tasks.start(first, now: start.addingTimeInterval(100))
+        #expect(shown.last??.startedAt == start.addingTimeInterval(40))
+        #expect(TasksStore(file: file).running?.id == first)
+        tasks.perform("done")
+        #expect(tasks.running == nil && shown.last! == nil)
+        #expect(tasks.tasks.last?.id == first && tasks.tasks.last?.done == true)
+        tasks.start(first)
+        #expect(tasks.running == nil)
+        tasks.clearDone()
+        #expect(tasks.tasks.map(\.id) == [second])
+        #expect(TasksStore.clock(3_725) == "1:02:05" && TasksStore.clock(65) == "1:05")
+    }
+}
+
+@Suite struct CalendarTests {
+    @Test func theNotchCountsDownOnlyToWhatIsAboutToStart() {
+        let now = Date(timeIntervalSince1970: 100_000)
+        func entry(_ id: String, in seconds: TimeInterval, allDay: Bool = false) -> CalendarEntry {
+            CalendarEntry(id: id, title: id, start: now.addingTimeInterval(seconds), end: now.addingTimeInterval(seconds + 1800), allDay: allDay)
+        }
+        let entries = [entry("later", in: 3600), entry("soon", in: 300), entry("day", in: 60, allDay: true), entry("sooner", in: 120)]
+        #expect(CalendarFeed.upcoming(entries, now: now)?.id == "sooner")
+        #expect(CalendarFeed.upcoming([entry("started", in: -60)], now: now)?.id == "started")
+        #expect(CalendarFeed.upcoming([entry("old", in: -600), entry("far", in: 3600)], now: now) == nil)
+    }
+
+    @Test func aMeetingLinkIsFoundWhereverItWasPut() {
+        #expect(CalendarFeed.meetingLink(in: [nil, "Room 3", "Join: https://us02web.zoom.us/j/123 thanks"])?.host == "us02web.zoom.us")
+        #expect(CalendarFeed.meetingLink(in: ["https://meet.google.com/abc-defg-hij"]) != nil)
+        #expect(CalendarFeed.meetingLink(in: ["https://example.com/zoom.us", "http://zoom.us/j/1", "https://notzoom.us/j/1"]) == nil)
+    }
+
+    @MainActor @Test func aMonthIsLaidOutInFullWeeks() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.firstWeekday = 2
+        // November 2026 starts on a Sunday: the last day of a week that begins on Monday.
+        let days = IslandCalendarApp.days(of: Date(timeIntervalSince1970: 1_795_000_000), calendar: calendar)
+        #expect(days.count == 42)
+        #expect(days.prefix(6).allSatisfy { $0 == nil } && days[6] != nil)
+        #expect(days.compactMap { $0 }.count == 30)
+    }
+}
+
+@MainActor
+@Suite struct ClipboardTests {
+    private func history(_ folder: URL, _ board: NSPasteboard) -> ClipboardHistory {
+        let defaults = UserDefaults(suiteName: "clipboard-test-\(UUID().uuidString)")!
+        return ClipboardHistory(folder: folder, pasteboard: board, defaults: defaults)
+    }
+
+    @Test func copiedThingsAreKeptSecretsAreNot() {
+        let folder = temporaryFolder()
+        let board = NSPasteboard.withUniqueName()
+        defer { try? FileManager.default.removeItem(at: folder); board.releaseGlobally() }
+        let kept = history(folder, board)
+        func copy(_ text: String, also type: String? = nil) {
+            board.clearContents()
+            board.setString(text, forType: .string)
+            if let type { board.setString("", forType: .init(type)) }
+            kept.check()
+        }
+        copy("first")
+        copy("https://example.com/page")
+        copy("hunter2", also: "org.nspasteboard.ConcealedType")
+        copy("first")
+        #expect(kept.items.map(\.text) == ["first", "https://example.com/page"])
+        #expect(kept.items[1].kind == .link)
+        kept.paused = true
+        copy("while paused")
+        #expect(kept.items.count == 2)
+        kept.paused = false
+        #expect(kept.copy(kept.items[1]))
+        #expect(board.string(forType: .string) == "https://example.com/page" && kept.items[0].kind == .link)
+        kept.check()
+        #expect(kept.items.count == 2)
+        #expect(history(folder, board).items.count == 2)
+        kept.clear()
+        #expect(history(folder, board).items.isEmpty)
+    }
+
+    @Test func theHistoryIsLimitedAndDropsOldPictures() throws {
+        let folder = temporaryFolder()
+        let board = NSPasteboard.withUniqueName()
+        defer { try? FileManager.default.removeItem(at: folder); board.releaseGlobally() }
+        let kept = history(folder, board)
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 3, bitsPerSample: 8, samplesPerPixel: 4,
+                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        board.clearContents()
+        board.setData(image.representation(using: .png, properties: [:]), forType: .png)
+        kept.check()
+        let name = try #require(kept.items.first?.imageFile)
+        #expect(kept.items.first?.text == "4 × 3")
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path))
+        for number in 0..<ClipboardHistory.limit { kept.keep(ClipItem(kind: .text, text: "\(number)")) }
+        #expect(kept.items.count == ClipboardHistory.limit)
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path))
+    }
+}
+
+@MainActor
+@Suite struct RecordingLibraryTests {
+    @Test func onlyFinishedVideosAreListed() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = RecordingLibrary(folder: folder)
+        library.reload()
+        #expect(library.recordings.isEmpty)
+        let writing = try library.newFile()
+        #expect(writing.lastPathComponent.hasPrefix("Screen ") && writing.pathExtension == "mov")
+        try Data([0]).write(to: writing)
+        try Data([0]).write(to: folder.appendingPathComponent("done.mp4"))
+        try Data([0]).write(to: folder.appendingPathComponent("notes.txt"))
+        library.reload(skipping: writing)
+        #expect(library.recordings.map(\.url.lastPathComponent) == ["done.mp4"])
+    }
+}
+
+@MainActor
+@Suite struct HidingAppsTests {
+    @Test func aBundledAppLeavesTheLauncherAndComesBack() throws {
+        let store = AppStore.shared
+        let service = IslandService(geometry: flat)
+        let claudeMade = bundledFixture("claude-fixture")
+        #expect(!store.canHideFromLauncher(claudeMade))
+        let bundled = bundledFixture("notepad")
+        #expect(store.canHideFromLauncher(bundled) && bundled.nativeApp == .notes)
+        defer { store.setHiddenFromLauncher(bundled, hidden: false) }
+        store.setHiddenFromLauncher(bundled, hidden: true)
+        #expect(store.isHiddenFromLauncher(bundled))
+        #expect(!service.launcherApps(in: store).contains { $0.runtimeID == "notepad" })
+        store.setHiddenFromLauncher(bundled, hidden: false)
+        #expect(!store.isHiddenFromLauncher(bundled))
+    }
+
+    @Test func everyBundledAppHasItsOwnPage() {
+        #expect(NativeApp.allCases.allSatisfy { NativeApp.launcherOrder.contains($0.runtimeID) })
+    }
+}
+
+@MainActor
+@Suite struct IdleHoverTests {
+    @Test func leavingTheHeroWaitsAMomentSoItCannotFlicker() async throws {
+        let service = IslandService(geometry: flat)
+        service.setIdleHover(true)
+        service.setIdleHover(false)
+        #expect(service.idleHover)
+        service.setIdleHover(true)
+        try await Task.sleep(nanoseconds: UInt64((IslandService.idleLeaveGrace + 0.15) * 1_000_000_000))
+        #expect(service.idleHover)
+        service.setIdleHover(false)
+        try await Task.sleep(nanoseconds: UInt64((IslandService.idleLeaveGrace + 0.15) * 1_000_000_000))
+        #expect(!service.idleHover)
+    }
+}
+
+@MainActor
+@Suite struct RunningStripTests {
+    @Test func aLongRowKeepsTheWayToAllAppsAndThePageOnScreen() {
+        let apps = (0..<9).map { _ in IslandService.Page.app(UUID()) }
+        let pages = [IslandService.Page.launcher] + apps
+        for current in apps + [.launcher] {
+            let shown = IslandRunningStrip.shown(pages, current: current)
+            #expect(shown.count == IslandRunningStrip.most && shown.first == .launcher && shown.contains(current))
+        }
+        #expect(IslandRunningStrip.shown(Array(pages.prefix(3)), current: .launcher).count == 3)
+    }
+}

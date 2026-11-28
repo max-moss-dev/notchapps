@@ -27,11 +27,16 @@ final class AppStore: ObservableObject {
     @Published private(set) var messages: [ChatMessage] = []
     @Published private(set) var activeApps: [ActiveAppSnapshot] = []
     @Published private(set) var orchestratorMemory: [TaskMemoryEntry] = []
-    @Published private(set) var runtimeWebApps: [MiniAppDefinition] = []
+    @Published private(set) var runtimeWebApps: [MiniAppDefinition] = [] {
+        didSet { appsRevision &+= 1 }
+    }
+    /// Changes whenever the apps or the settings do, so lists built from them can be kept until then.
+    private(set) var appsRevision = 0
     @Published private(set) var runtimeMiniAppIssues: [RuntimeMiniAppLoadIssue] = []
     @Published private(set) var runtimeMiniAppsStatus: String?
     @Published var settings: AppSettings {
         didSet {
+            appsRevision &+= 1
             persist()
         }
     }
@@ -150,6 +155,24 @@ final class AppStore: ObservableObject {
     }
 
     /// Shows or hides an app in the island; its status and island page go with it.
+    /// Bundled apps can be taken off the launcher and brought back; apps made by Claude are deleted instead.
+    func canHideFromLauncher(_ app: MiniAppDefinition) -> Bool {
+        app.runtimeID.map(NativeApp.launcherOrder.contains) ?? false
+    }
+
+    func isHiddenFromLauncher(_ app: MiniAppDefinition) -> Bool {
+        app.runtimeID.map { (settings.launcherHiddenApps ?? []).contains($0) } ?? false
+    }
+
+    func setHiddenFromLauncher(_ app: MiniAppDefinition, hidden: Bool) {
+        guard let id = app.runtimeID, !hidden || canHideFromLauncher(app) else { return }
+        var updated = settings
+        var ids = Set(updated.launcherHiddenApps ?? [])
+        if hidden { ids.insert(id) } else { ids.remove(id) }
+        updated.launcherHiddenApps = ids.isEmpty ? nil : ids.sorted()
+        if updated != settings { settings = updated }
+    }
+
     func setIslandApp(_ id: UUID, shown: Bool) {
         var updated = settings
         var hidden = Set(updated.islandHiddenApps ?? [])

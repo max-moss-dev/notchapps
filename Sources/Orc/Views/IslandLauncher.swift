@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The launcher behind + in the open island: every island app as a tile. A tile opens the app's island page (or card)
 /// right here, to start something. Apps already running something are not offered.
+/// A bundled app can be hidden from here and brought back from the "Hidden" tile; an app made by Claude can be deleted.
 /// Right-click a tile: Keep in the island / Remove from the island (the app hears `orc.island.tracked()` / `track`).
 struct IslandLauncher: View {
     @ObservedObject var service: IslandService
@@ -18,11 +19,19 @@ struct IslandLauncher: View {
         }
     }
 
+    private func hide(_ app: MiniAppDefinition, _ hidden: Bool) {
+        withAnimation(OrcMotion.snappy) {
+            store.setHiddenFromLauncher(app, hidden: hidden)
+            if service.hiddenLauncherApps(in: store).isEmpty { service.showsHiddenApps = false }
+        }
+    }
+
     var body: some View {
         let apps = service.launcherApps(in: store)
+        let hidden = service.hiddenLauncherApps(in: store)
         let running = Set(service.runningApps(in: store).map(\.id))
         Group {
-            if apps.isEmpty {
+            if apps.isEmpty && hidden.isEmpty {
                 Text("No apps in the island")
                     .font(.system(size: 12)).foregroundStyle(IslandLamp.cream.opacity(0.45))
                     .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
@@ -39,19 +48,89 @@ struct IslandLauncher: View {
                                                delete: store.isDeletable(app) ? {
                                                    problem = nil
                                                    withAnimation(OrcMotion.snappy) { service.deleteCandidate = app.id }
-                                               } : nil) {
+                                               } : nil,
+                                               hide: store.canHideFromLauncher(app) ? { hide(app, true) } : nil) {
                                 withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                             }
                             .islandMenu(appID: app.id, store: store)
                         }
                     }
+                    if !hidden.isEmpty {
+                        IslandHiddenTile(count: hidden.count, open: service.showsHiddenApps) {
+                            withAnimation(OrcMotion.snappy) { service.showsHiddenApps.toggle() }
+                        }
+                        if service.showsHiddenApps {
+                            ForEach(hidden, id: \.id) { app in
+                                IslandRestoreTile(app: app) { hide(app, false) }
+                            }
+                        }
+                    }
                 }
                 // The tiles keep their size, centred, however wide the island is.
-                .frame(maxWidth: 400)
+                .frame(maxWidth: 440)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 18)
+    }
+}
+
+/// The last tile while apps are hidden: how many, and a click shows them to be brought back.
+struct IslandHiddenTile: View {
+    let count: Int
+    let open: Bool
+    let perform: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: perform) {
+            VStack(spacing: 6) {
+                Image(systemName: open ? "chevron.up" : "eye.slash")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 38, height: 38)
+                    .background(Circle().strokeBorder(IslandLamp.cream.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                Text("Hidden \(count)").font(.system(size: 10.5, weight: .medium)).lineLimit(1)
+            }
+            .foregroundStyle(IslandLamp.cream.opacity(hovering || open ? 0.85 : 0.45))
+            .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .help(open ? "Fold the hidden apps away" : "Show the hidden apps")
+    }
+}
+
+/// A hidden app, faded, with a plus: a click puts it back on the launcher.
+struct IslandRestoreTile: View {
+    let app: MiniAppDefinition
+    let restore: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: restore) {
+            VStack(spacing: 6) {
+                IslandAnimatedIcon(glyph: IslandAppGlyph(app: app), symbol: app.icon.isEmpty ? "app.dashed" : app.icon,
+                                   animating: false, since: Date(), colored: hovering)
+                    .frame(width: 32, height: 32)
+                    .frame(width: 38, height: 38)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "plus").font(.system(size: 8, weight: .heavy)).foregroundStyle(.black)
+                            .frame(width: 15, height: 15)
+                            .background(Circle().fill(Color(red: 0.50, green: 0.86, blue: 0.56)))
+                    }
+                Text(app.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(IslandLamp.cream).lineLimit(1)
+            }
+            .opacity(hovering ? 1 : 0.5)
+            .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(IslandLamp.hover, value: hovering)
+        .help("Bring \(app.name) back")
     }
 }
 
@@ -61,6 +140,8 @@ struct IslandLauncherTile: View {
     var tracked = false
     /// Set for apps that can be deleted: a small cross shows on the tile under the pointer.
     var delete: (() -> Void)?
+    /// Set for bundled apps: a crossed eye shows there instead, to take the tile off the launcher.
+    var hide: (() -> Void)?
     let perform: () -> Void
     @State private var hovering = false
     @State private var hoverStart = Date()
@@ -115,8 +196,21 @@ struct IslandLauncherTile: View {
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
-                .padding(.trailing, 14)
+                .padding(.trailing, 8)
                 .help("Delete \(app.name)")
+                .transition(.scale(scale: 0.5).combined(with: .opacity))
+            } else if let hide, hovering {
+                Button(action: hide) {
+                    Image(systemName: "eye.slash.fill")
+                        .font(.system(size: 8, weight: .bold)).foregroundStyle(IslandLamp.cream.opacity(0.85))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color(white: 0.24)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .padding(.trailing, 8)
+                .help("Hide \(app.name) from the apps")
                 .transition(.scale(scale: 0.5).combined(with: .opacity))
             }
         }
@@ -167,7 +261,8 @@ struct IslandDeleteTile: View {
 /// Which drawn, moving icon an app has on the launcher, and its colours. The bundled apps each have their own;
 /// anything else keeps its SF Symbol, which bounces.
 enum IslandAppGlyph: Equatable {
-    case claude, media, files, gauge, symbol(seed: Int)
+    /// `tinted` is a bundled app drawn with its own symbol in its own colours.
+    case claude, media, files, gauge, tinted(NativeApp), symbol(seed: Int)
 
     init(app: MiniAppDefinition) {
         switch app.runtimeID {
@@ -175,8 +270,22 @@ enum IslandAppGlyph: Equatable {
         case "media": self = .media
         case "files": self = .files
         case "running-apps": self = .gauge
-        default: self = .symbol(seed: app.name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 360 })
+        default:
+            self = app.nativeApp.map(Self.tinted)
+                ?? .symbol(seed: app.name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 360 })
         }
+    }
+
+    /// Whether the icon is the app's SF Symbol rather than a drawing of its own.
+    var drawsSymbol: Bool {
+        switch self {
+        case .tinted, .symbol: true
+        case .claude, .media, .files, .gauge: false
+        }
+    }
+
+    private static func pair(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> [Color] {
+        [Color(red: a.0, green: a.1, blue: a.2), Color(red: b.0, green: b.1, blue: b.2)]
     }
 
     var colors: [Color] {
@@ -185,6 +294,16 @@ enum IslandAppGlyph: Equatable {
         case .media: [Color(red: 1.0, green: 0.45, blue: 0.60), Color(red: 0.78, green: 0.30, blue: 0.92)]
         case .files: [Color(red: 1.0, green: 0.84, blue: 0.40), Color(red: 0.96, green: 0.58, blue: 0.22)]
         case .gauge: [Color(red: 0.45, green: 0.55, blue: 1.0), Color(red: 0.66, green: 0.36, blue: 0.96)]
+        case .tinted(let app):
+            switch app {
+            case .notes: Self.pair((1.0, 0.90, 0.50), (0.97, 0.72, 0.24))
+            case .tasks: Self.pair((0.60, 0.93, 0.62), (0.18, 0.70, 0.46))
+            case .calendar: Self.pair((1.0, 0.55, 0.50), (0.90, 0.28, 0.30))
+            case .clipboard: Self.pair((0.55, 0.90, 0.95), (0.20, 0.64, 0.80))
+            case .recorder: Self.pair((1.0, 0.46, 0.46), (0.86, 0.18, 0.42))
+            case .mirror: Self.pair((0.70, 0.76, 1.0), (0.44, 0.44, 0.92))
+            case .claude, .media, .files: Self.pair((1, 1, 1), (0.8, 0.8, 0.8))
+            }
         case .symbol(let seed):
             [Color(hue: Double(seed) / 360, saturation: 0.65, brightness: 0.95),
              Color(hue: (Double(seed) + 40).truncatingRemainder(dividingBy: 360) / 360, saturation: 0.75, brightness: 0.8)]
@@ -201,17 +320,20 @@ struct IslandAnimatedIcon: View {
     let since: Date
     /// Drawn in the app's colours even while still (an active app on the launcher).
     var colored = false
+    /// The point size of an app's own symbol (apps made by Claude): a symbol does not shrink with the frame, so a small
+    /// icon says its size.
+    var symbolSize: CGFloat = 22
 
     var body: some View {
         // White at rest; the app's colours while the pointer is on it, or while the app is active.
         let lit = animating || colored
         let gradient = lit ? AnyShapeStyle(LinearGradient(colors: glyph.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                                  : AnyShapeStyle(Color.white.opacity(0.82))
-        if case .symbol = glyph {
+        if glyph.drawsSymbol {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { timeline in
                 let t = animating ? timeline.date.timeIntervalSince(since) : 0
                 Image(systemName: symbol)
-                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(gradient)
+                    .font(.system(size: symbolSize, weight: .semibold)).foregroundStyle(gradient)
                     .rotationEffect(.degrees(animating ? sin(t * 5) * 9 * exp(-t * 0.6) : 0))
                     .offset(y: animating ? -abs(sin(t * 4)) * 2.5 * exp(-t * 0.8) : 0)
             }
@@ -229,7 +351,7 @@ struct IslandAnimatedIcon: View {
                     case .media: Self.drawMedia(&context, t: t, ink: ink)
                     case .files: Self.drawFiles(&context, t: t, ink: ink)
                     case .gauge: Self.drawGauge(&context, t: t, ink: ink)
-                    case .symbol: break
+                    case .symbol, .tinted: break
                     }
                 }
             }

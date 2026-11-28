@@ -131,6 +131,7 @@ struct AgentSessionDestination: Equatable, Sendable {
                 let alert = NSAlert()
                 alert.messageText = "Couldn’t open the agent session"
                 alert.informativeText = "\(AppIdentity.name) couldn’t find an app or command that can resume this session."
+                NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
             }
         }
@@ -345,7 +346,7 @@ final class ClaudeCodeHooks {
             finished.status = event == "Interrupt" ? .warning : .success
             if destination.mayOpenSession {
                 finished.sessionDestination = destination
-                finished.actions = [.init(id: "open-agent-session",
+                finished.actions = [.init(id: IslandService.openSessionAction,
                                           title: "Open Session",
                                           icon: "arrow.up.right.square")]
             }

@@ -15,7 +15,7 @@ import Testing
     }
 
     @Test func shipsTheApps() throws {
-        #expect(Set(try folders().map(\.lastPathComponent)) == ["claude", "files", "media", "running-apps"])
+        #expect(Set(try folders().map(\.lastPathComponent)) == Set(NativeApp.launcherOrder))
     }
 
     @Test func everyAppIsAnIslandPageWithNoBackend() throws {

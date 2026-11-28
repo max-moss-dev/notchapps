@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "notchapps",
   "display_name": "NotchApps",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Create and update NotchApps miniapps from a Claude Desktop chat on your Mac.",
   "author": {
     "name": "NotchApps"

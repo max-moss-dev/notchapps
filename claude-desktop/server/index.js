@@ -76,7 +76,7 @@ const tools = [
   },
   {
     name: 'fly_to_notch',
-    description: 'Play the flight animation on this Mac: a card flies from the pointer into the notch. Animation only: the notch itself does not change, and no miniapp is needed. Call on the user action that should fly.',
+    description: 'Play the flight animation on this Mac: a card flies from the pointer into the notch and appears there as it lands: as the status a miniapp publishes for the same press, else as a short notice (a countdown stays until endsAt). No miniapp is needed. Call on the user action that should fly.',
     inputSchema: { type: 'object', properties: flight, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   },

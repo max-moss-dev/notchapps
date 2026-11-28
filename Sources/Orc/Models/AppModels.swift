@@ -756,7 +756,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandSystemNotices: String?
     /// `IslandTitleMode` raw value: what the closed island shows of an app's title. Nil means `short`.
     var islandTitleMode: String?
-    /// `IslandOpenMode` raw value: what opens the full island view. Nil means `delayed`. Closing is always on leaving.
+    /// `IslandOpenMode` raw value: what opens the full island view and so what closes it. Nil means `preview`.
     var islandOpenMode: String?
     /// Seconds the pointer must rest on the island before "Hover, after a pause" opens it. Nil is `IslandOpenMode.defaultPause`.
     var islandOpenDelay: Double?
@@ -765,6 +765,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandDisplay: String?
     /// Sideways shift in points of the island pill on a display without a notch (the notch itself cannot move). Nil is 0.
     var islandOffsetX: Double?
+    /// Runtime ids of bundled apps taken off the launcher; they still run when something happens in them.
+    var launcherHiddenApps: [String]?
     /// Nil means on: Orc tests an app after each change the chat makes and sends failures back to fix.
     var appTestsEnabled: Bool?
     /// Fix rounds the chat gets per request when tests fail. Nil is `AppTestReport.maxFixRounds`.

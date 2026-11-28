@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 /// The waves, after Orc. While something runs, a light lies along the underside of the menu bar; when something starts,
-/// finishes or waits for the user, a swell travels outward along that edge and two soft wavefronts roll down the screen.
+/// finishes or waits for the user, a swell travels outward along that edge and one soft wave spreads from the notch.
 /// Both are drawn in click-through windows of their own. Settings → Waves turns them off; Reduce Motion skips the
 /// movement.
 @MainActor
 final class IslandAlarmCue {
-    nonisolated fileprivate static let lightDuration: TimeInterval = 3.2
+    nonisolated static let lightDuration: TimeInterval = 3.2
 
     private var light: NSPanel?
     private var wave: NSPanel?
@@ -159,6 +159,17 @@ private struct MenuBarWave: View {
 }
 
 
+/// The wave's geometry: it leaves the island's own outline and grows ever rounder as it spreads.
+enum IslandWaveShape {
+    static let duration: TimeInterval = 1.55
+
+    /// The wave's half width and half height: the island's, plus the same growth both ways.
+    static func radii(progress: Double, island: CGSize, reach: CGFloat) -> CGSize {
+        let growth = reach * CGFloat(1 - pow(1 - progress, 1.55))
+        return CGSize(width: island.width / 2 + growth, height: island.height / 2 + growth)
+    }
+}
+
 private struct DisplayWaveOverlay: View {
     @ObservedObject var service: IslandService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -166,12 +177,15 @@ private struct DisplayWaveOverlay: View {
     var body: some View {
         GeometryReader { proxy in
             if !reduceMotion, let arrival = service.waveArrival {
-                let origin = service.geometry.screenFrame.width / 2 + service.geometry.offsetX
+                let geometry = service.geometry
+                let island = service.size(in: .shared)
+                let origin = CGPoint(x: geometry.screenFrame.width / 2 + geometry.offsetX,
+                                     y: geometry.topInset + min(island.height, geometry.stripHeight) / 2)
                 let tint = Color(islandHex: service.waveTint) ?? ClaudeLook.soft
-                let protectedTop = service.geometry.notch.height + 64
                 TimelineView(.animation) { timeline in
                     let elapsed = max(0, timeline.date.timeIntervalSince(arrival))
-                    displayWave(origin: origin, elapsed: elapsed, tint: tint, protectedTop: protectedTop,
+                    displayWave(origin: origin, island: CGSize(width: island.width, height: min(island.height, geometry.stripHeight)),
+                                menuBar: geometry.notch.height, elapsed: elapsed, tint: tint,
                                 seed: arrival.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100))
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
@@ -180,92 +194,68 @@ private struct DisplayWaveOverlay: View {
         .accessibilityHidden(true)
     }
 
-    private func displayWave(origin: CGFloat, elapsed: TimeInterval, tint: Color, protectedTop: CGFloat,
+    /// One broad, soft wave with sparks in it, after Orc's.
+    private func displayWave(origin: CGPoint, island: CGSize, menuBar: CGFloat, elapsed: TimeInterval, tint: Color,
                              seed: Double) -> some View {
         Canvas { context, size in
-            let duration = 1.25
-            let progress = min(1, elapsed / duration)
-            let intensity = min(1, elapsed / 0.10) * min(1, max(0, (duration - elapsed) / 0.28))
-            let screen = Path(CGRect(origin: .zero, size: size))
-            context.clip(to: Path(CGRect(x: 0, y: protectedTop, width: size.width,
-                                         height: max(0, size.height - protectedTop))))
-
+            let progress = elapsed / IslandWaveShape.duration
+            guard progress > 0, progress < 1 else { return }
+            // Far enough to pass the lower part of the screen before it is gone.
+            let reach = min(hypot(max(origin.x, size.width - origin.x), size.height), size.height * 1.15)
+            let radii = IslandWaveShape.radii(progress: progress, island: island, reach: reach)
+            let strength = min(1, progress / 0.08) * pow(1 - progress, 0.75)
+            let front = wavefront(origin: origin, radii: radii, phase: seed + elapsed * 1.8, progress: progress)
             context.drawLayer { layer in
-                let fronts = (0..<2).map {
-                    wavefront(in: size, origin: origin, progress: progress, elapsed: elapsed, seed: seed, index: $0)
-                }
+                var haze = layer
+                haze.addFilter(.blur(radius: 34))
+                haze.stroke(front, with: .color(tint.opacity(0.17 * strength)), lineWidth: 78 + 70 * progress)
                 var glow = layer
-                glow.addFilter(.blur(radius: 19))
-                for (index, front) in fronts.enumerated() {
-                    glow.stroke(front, with: .color(tint.opacity(index == 0 ? 0.105 : 0.058)),
-                                lineWidth: index == 0 ? 49 : 33)
-                }
+                glow.addFilter(.blur(radius: 15))
+                glow.stroke(front, with: .color(tint.opacity(0.15 * strength)), lineWidth: 24)
+                // A faint crest that is brighter in some places than others, and drifts.
                 var crest = layer
-                crest.addFilter(.blur(radius: 5))
-                for (index, front) in fronts.enumerated() {
-                    let colors: [Color] = [.clear, tint.opacity(0.20), tint.opacity(0.06),
-                                           tint.opacity(0.25), tint.opacity(0.09), tint.opacity(0.19), .clear]
-                    let drift = sin(seed + elapsed * 1.3 + Double(index)) * size.width * 0.13
-                    crest.stroke(front, with: .linearGradient(
-                        Gradient(colors: colors),
-                        startPoint: CGPoint(x: drift - size.width * 0.24, y: 0),
-                        endPoint: CGPoint(x: drift + size.width * 1.24, y: 0)),
-                        lineWidth: index == 0 ? 3 : 2)
-                }
+                crest.addFilter(.blur(radius: 14))
+                let drift = sin(seed + elapsed * 1.3) * size.width * 0.13
+                crest.stroke(front, with: .linearGradient(
+                    Gradient(colors: [tint.opacity(0.05), tint.opacity(0.30), tint.opacity(0.09), tint.opacity(0.34),
+                                      tint.opacity(0.11), tint.opacity(0.26), tint.opacity(0.05)]),
+                    startPoint: CGPoint(x: drift, y: 0), endPoint: CGPoint(x: drift + size.width, y: 0)), lineWidth: 14)
 
-                for index in 0..<23 {
-                    let phase = seed + Double(index) * 2.39996
-                    let fraction = (Double(index) + 0.5 + 0.42 * sin(phase)) / 23
-                    let drift = sin(phase * 1.9) * elapsed * 15
-                    let x = size.width * fraction + drift
-                    let y = waveHeight(at: fraction, in: size, origin: origin, progress: progress,
-                                       elapsed: elapsed, seed: seed, band: 0) - 17 - 35 * abs(cos(phase))
-                    let radius = 0.65 + 0.75 * abs(sin(phase))
-                    let opacity = 0.10 + 0.25 * pow(max(0, sin(phase + elapsed * 3)), 2)
-                    layer.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius,
-                                                       width: radius * 2, height: radius * 2)),
-                               with: .color(tint.opacity(opacity)))
+                // Sparks scattered through the wave, twinkling and drifting a little ahead of it.
+                for spark in 0..<72 {
+                    let own = seed + Double(spark) * 2.39996
+                    let angle = Double.pi * (Double(spark) + 0.5 + 0.9 * sin(own * 1.7)) / 72
+                    let off = CGFloat(-62 + 112 * (0.5 + 0.5 * sin(own * 3.1))) + CGFloat(elapsed * 16 * abs(cos(own)))
+                    let x = origin.x + (radii.width + off) * cos(angle)
+                    let y = origin.y + (radii.height + off) * sin(angle)
+                    let radius = 0.9 + 1.5 * abs(sin(own))
+                    let twinkle = 0.34 + 0.62 * pow(max(0, sin(own + elapsed * 4)), 2)
+                    layer.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)),
+                               with: .color(tint.opacity(twinkle * strength)))
                 }
-
+                // Over the menu bar the wave is only a hint: its words stay readable.
                 layer.blendMode = .destinationIn
-                let fadeEnd = min(1, 50 / max(1, size.height - protectedTop))
-                layer.fill(screen, with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black.opacity(intensity), location: fadeEnd),
-                        .init(color: .black.opacity(intensity), location: 1)
-                    ]),
-                    startPoint: CGPoint(x: 0, y: protectedTop),
-                    endPoint: CGPoint(x: 0, y: size.height)))
+                let edge = min(1, (menuBar + 40) / max(1, size.height))
+                layer.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+                    Gradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .black, location: edge),
+                                     .init(color: .black, location: 1)]),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
             }
         }
     }
 
-    private func wavefront(in size: CGSize, origin: CGFloat, progress: Double, elapsed: TimeInterval,
-                           seed: Double, index: Int) -> Path {
-        Path { path in
-            for step in 0...96 {
-                let fraction = Double(step) / 96
-                let y = waveHeight(at: fraction, in: size, origin: origin, progress: progress,
-                                   elapsed: elapsed, seed: seed, band: Double(index))
-                let point = CGPoint(x: size.width * fraction, y: y)
+    /// The wave around the island, alive but still round: a slight ripple that grows with it.
+    private func wavefront(origin: CGPoint, radii: CGSize, phase: Double, progress: Double) -> Path {
+        let ripple = min(11, radii.height * 0.024) * min(1, progress * 3)
+        return Path { path in
+            for step in 0...180 {
+                let angle = Double(step) / 180 * 2 * .pi
+                let wobble = ripple * CGFloat(sin(angle * 7 + phase) + 0.45 * sin(angle * 13 - phase * 1.4))
+                let point = CGPoint(x: origin.x + (radii.width + wobble) * cos(angle),
+                                    y: origin.y + (radii.height + wobble) * sin(angle))
                 if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
             }
+            path.closeSubpath()
         }
-    }
-
-    private func waveHeight(at fraction: Double, in size: CGSize, origin: CGFloat, progress: Double,
-                            elapsed: TimeInterval, seed: Double, band: Double) -> CGFloat {
-        let travel = size.height * 1.42 * (1 - pow(1 - progress, 1.35))
-        let spread = max(1, max(origin, size.width - origin))
-        let lateral = (size.width * fraction - origin) / spread
-        let amplitude = min(size.height * 0.033, 35) * min(1, progress * 4)
-        let phase = seed * 0.79 + band * 0.68
-        let sweep = size.height * 0.12 * pow(abs(lateral), 1.5)
-        let drift = sin(phase * 0.6) * lateral * size.height * 0.045
-        let movement = sin(fraction * 8.9 + phase + elapsed * 1.8)
-            + 0.40 * sin(fraction * 18 + phase * 1.8 - elapsed * 1.3)
-            + 0.18 * sin(fraction * 31 + phase * 0.4 + elapsed * 1.1)
-        return travel - sweep + drift + amplitude * movement - band * (27 + 22 * progress)
     }
 }

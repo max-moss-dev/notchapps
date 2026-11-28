@@ -90,8 +90,15 @@ struct ClaudeMiniAppsTests {
     }
 
     @Test @MainActor func nothingFliesWhileTheIslandIsOff() {
-        let content = IslandContent(title: "Saved")
-        #expect(!IslandFlight.intoNotch(from: CGRect(x: 0, y: 0, width: 300, height: 64), content: content))
+        #expect(!ClaudeArtifactFlight.play(options: ["title": "Saved"], fallbackTitle: "Claude"))
+    }
+
+    @Test @MainActor func aLandedCountdownStaysUntilItRunsOut() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        var content = IslandContent(title: "Focus")
+        #expect(ClaudeArtifactFlight.noticeDuration(content, now: now) == ClaudeArtifactFlight.noticeSeconds)
+        content.endsAt = now.addingTimeInterval(600)
+        #expect(ClaudeArtifactFlight.noticeDuration(content, now: now) == 600 + ClaudeArtifactFlight.noticeSeconds)
     }
 
     @Test func installedPageIsAnIslandAppWithItsOwnIDAndNoNativePermissions() throws {

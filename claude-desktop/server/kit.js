@@ -167,7 +167,7 @@ const notch = notchKit({ appId: 'claude-my-app', initial: { running: false }, on
 draw(notch.save({ ...notch.state, running: true }, { flight: { title: 'Started', icon: 'timer' } }));
 
 ## Rules
-- Fly only where the user asked for it, from a click handler: the card starts at the pointer. It never changes the notch.
+- Fly only where the user asked for it, from a click handler: the card starts at the pointer and lands in the notch. The status the paired miniapp publishes (island.update) appears as the card arrives; without one the card shows there for a few seconds, or counts down to its endsAt.
 - flight: title, subtitle, icon (SF Symbol name), tint (#RRGGBB), trailing (12 characters), endsAt (Unix ms countdown).
 - Save only on user actions, always the complete state (at most 16 KB of JSON). The kit adds "ts"; the newest wins.
 - Never save from a timer or on load. Derive time-based changes while drawing: for a countdown store the deadline

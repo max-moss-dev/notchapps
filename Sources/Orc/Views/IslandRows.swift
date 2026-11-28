@@ -358,7 +358,6 @@ struct IslandActivityRow: View {
             service.close(store: store)
             return
         }
-        service.focus(activity.appID, explicit: true)
         withAnimation(IslandMotion.swipe) { service.launch(activity.appID, store: store) }
     }
 

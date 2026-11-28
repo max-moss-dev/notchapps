@@ -55,11 +55,10 @@ struct IslandView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            IslandHoverGlow(light: reduceMotion || (phase != .idle && phase != .compact) ? .zero : service.hoverLight, shape: outline)
+            IslandHoverGlow(light: reduceMotion ? .zero : service.hoverLight, shape: outline, still: reduceMotion)
                 .frame(width: size.width + IslandGeometry.flare * 2, height: size.height)
                 .offset(x: shift)
                 .opacity(hidden || (phase != .idle && phase != .compact) ? 0 : 1)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: service.hoverLight)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             if geometry.hasNotch {
@@ -70,7 +69,8 @@ struct IslandView: View {
             islandBody
             VStack(spacing: 0) {
                 topStrip
-                    .frame(width: size.width, height: min(size.height, headerHeight))
+                    // Idle, the hero's row is the whole pill, so it stays in its middle while the pill changes.
+                    .frame(width: size.width, height: phase == .idle ? size.height : min(size.height, headerHeight))
                 ZStack(alignment: .top) {
                     VStack(spacing: 0) {
                         if let session = service.openSessionBanner {
@@ -109,22 +109,26 @@ struct IslandView: View {
                     }
                 }
                 .frame(width: size.width, height: contentHeight, alignment: .top)
+                // A right click on an empty spot under the header offers the settings too.
+                .background { if phase == .open { IslandRightClick { IslandMenuPanel.show(appID: nil, store: store) } } }
                 .clipped()
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(IslandShape(radius: radius, floating: geometry.floating))
-            // Any empty spot of the open island pulls it larger, and a double click there brings it back to normal.
+            // Any empty spot of the open island pulls it larger; a double click there pins it or lets it go, and on a
+            // larger island brings back the normal size.
             // Buttons, rows and sliders keep their own clicks: these gestures come after theirs.
             .contentShape(IslandShape(radius: radius, floating: geometry.floating))
             .gesture(bodyDrag, including: phase == .open ? .all : .subviews)
-            .gesture(TapGesture(count: 2).onEnded { withAnimation(IslandMotion.snap) { service.resetSize() } },
-                     including: phase == .open && service.bigView ? .all : .subviews)
+            .gesture(TapGesture(count: 2).onEnded { service.doubleClick(store: store) },
+                     including: phase == .open ? .all : .subviews)
             .opacity(hidden ? 0 : 1)
             .offset(x: shift)
-            if phase == .open {
-                IslandResizeHandles(store: store, service: service)
-                    .frame(width: size.width, height: size.height)
-            }
+            // Always here, so that its bar grows out with the island instead of appearing where the island will end.
+            IslandResizeHandles(store: store, service: service, open: phase == .open)
+                .frame(width: size.width, height: size.height)
+                .offset(x: shift)
+                .opacity(hidden ? 0 : 1)
         }
         .frame(width: geometry.windowFrame.width, height: geometry.windowFrame.height - geometry.topInset, alignment: .top)
         .padding(.top, geometry.topInset)
@@ -215,7 +219,7 @@ struct IslandView: View {
         }
         // Closed, a click opens. Open, the row's empty spots belong to the island's drag and double click.
         .modifier(IslandStripTaps(enabled: phase != .open, single: openIsland))
-        .islandMenu(appID: nil, store: store, extra: [.init(title: "Settings…", icon: "gearshape") { service.openSettings(store: store) }])
+        .islandMenu(appID: nil, store: store)
     }
 
     /// Nothing runs. Without a notch the island is the hero's home; it looks at the pointer, and grows to say hello
@@ -228,6 +232,8 @@ struct IslandView: View {
                 if mascot {
                     IslandMascot(mood: hover ? .happy : .calm)
                         .frame(width: hover ? 44 : geometry.stripHeight * 1.5, height: hover ? 36 : geometry.stripHeight - 2)
+                        // A little quicker than the pill, and without a bounce: the shrinking pill never cuts its feet.
+                        .animation(.spring(response: 0.26, dampingFraction: 1), value: hover)
                 } else if !hover {
                     Capsule().fill(IslandLamp.warm.opacity(0.35)).frame(width: 22, height: 3)
                 }
@@ -254,13 +260,14 @@ struct IslandView: View {
         let rows = !service.overviewActivities.isEmpty
         let title = settings ? "Settings" : app?.name ?? (page == .launcher ? "Apps" : "Activity")
         let running = service.swipePages(in: store)
-        // The running pages show in the header; one page that is already on screen needs no switcher.
-        let switcher = !settings && !running.isEmpty && running != [page]
+        // The way to all apps and the running pages share one place in the header. The launcher with nothing running
+        // has nowhere else to go.
+        let switcher = !settings && (page != .launcher || !running.isEmpty)
         let canGoBack = settings || id != nil || (page == .launcher && rows)
         return HStack(spacing: 0) {
             HStack(spacing: 2) {
                 if canGoBack {
-                    IslandHeaderButton(title: "Back", icon: "chevron.left", accent: .back) {
+                    IslandHeaderButton(title: "Back", icon: "chevron.left") {
                         if settings {
                             withAnimation(IslandMotion.swipe) { service.showingSettings = false }
                         } else {
@@ -270,7 +277,7 @@ struct IslandView: View {
                 }
                 // Under a notch the middle is the camera: the switcher takes the title's place on the left.
                 if switcher && geometry.hasNotch {
-                    IslandRunningStrip(pages: running, current: page, service: service, store: store)
+                    IslandRunningStrip(pages: [.launcher] + running, current: page, service: service, store: store)
                         .padding(.leading, canGoBack ? 7 : 0)
                 } else {
                 Text(title)
@@ -294,26 +301,30 @@ struct IslandView: View {
             if geometry.hasNotch {
                 Color.clear.frame(width: geometry.notch.width).allowsHitTesting(false)
             } else if switcher {
-                IslandRunningStrip(pages: running, current: page, service: service, store: store)
+                IslandRunningStrip(pages: [.launcher] + running, current: page, service: service, store: store)
                     .layoutPriority(1)
             }
 
-            HStack(spacing: 7) {
-                if page != .launcher, !settings {
-                    IslandHeaderButton(title: "Browse apps", icon: "square.grid.2x2.fill", accent: .apps) { go(.launcher) }
-                }
-                if let id {
-                    IslandHeaderButton(title: "Close \(app?.name ?? "the app")", icon: "xmark", accent: .close) {
-                        withAnimation(IslandMotion.swipe) { service.closeApp(id, store: store) }
+            HStack(spacing: 3) {
+                // The settings hold the island by themselves, so they show no pin.
+                if !settings {
+                    IslandHeaderButton(title: service.pinned ? "Unpin" : "Pin open",
+                                       icon: "pin.fill", selected: service.pinned, lean: 45) {
+                        withAnimation(IslandMotion.swipe) { service.setPinned(!service.pinned, store: store) }
                     }
                 }
-                IslandHeaderButton(title: service.pinned ? "Unpin" : "Pin open",
-                                   icon: "pin.fill", accent: .pin, selected: service.pinned) {
-                    withAnimation(IslandMotion.swipe) { service.setPinned(!service.pinned, store: store) }
-                }
                 IslandHeaderButton(title: settings ? "Close settings" : "Settings",
-                                   icon: settings ? "xmark" : "gearshape.fill", accent: .settings) {
+                                   icon: settings ? "xmark" : "slider.horizontal.3",
+                                   size: settings ? IslandHeaderButton.closeSize : IslandHeaderButton.size) {
                     withAnimation(IslandMotion.swipe) { service.showingSettings.toggle() }
+                }
+                // Closing the app is always the outermost control, a little apart and a little larger.
+                if let id {
+                    IslandHeaderButton(title: "Close \(app?.name ?? "the app")", icon: "xmark", kind: .close,
+                                       size: IslandHeaderButton.closeSize) {
+                        withAnimation(IslandMotion.swipe) { service.closeApp(id, store: store) }
+                    }
+                    .padding(.leading, 4)
                 }
             }
             .padding(.trailing, 12)
@@ -439,6 +450,12 @@ struct IslandView: View {
                     case .claude: IslandClaudeApp(service: service, store: store)
                     case .media: IslandMediaApp(service: service, store: store)
                     case .files: IslandFilesShelf(app: app, service: service, store: store, visible: visible)
+                    case .notes: IslandNotesApp(service: service, store: store)
+                    case .tasks: IslandTasksApp(service: service, store: store)
+                    case .calendar: IslandCalendarApp(service: service, store: store)
+                    case .clipboard: IslandClipboardApp(service: service, store: store)
+                    case .recorder: IslandRecorderApp(service: service, store: store)
+                    case .mirror: IslandMirrorApp(service: service, store: store)
                     }
                 }
                 .frame(width: width, height: height, alignment: .top)
@@ -468,8 +485,8 @@ struct IslandStripTaps: ViewModifier {
     }
 }
 
-/// The running pages, in the header: the processes and the apps that run now, the one on screen lit in its colour.
-/// A click goes to a page; a sideways swipe moves between the same ones.
+/// The header's switcher: all apps first, then the processes and the apps that run now, the one on screen lit. A click
+/// goes to a page; a sideways swipe moves between the running ones.
 struct IslandRunningStrip: View {
     let pages: [IslandService.Page]
     let current: IslandService.Page
@@ -479,7 +496,7 @@ struct IslandRunningStrip: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(pages.prefix(7), id: \.self) { page in
+            ForEach(Self.shown(pages, current: current), id: \.self) { page in
                 item(page)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
@@ -492,31 +509,44 @@ struct IslandRunningStrip: View {
         .accessibilityLabel("Running apps")
     }
 
+    static let most = 7
+
+    /// At most `most` of the pages: the way to all apps first, then a run of the others that holds the one on screen.
+    static func shown(_ pages: [IslandService.Page], current: IslandService.Page) -> [IslandService.Page] {
+        guard pages.count > most, let first = pages.first else { return pages }
+        let rest = Array(pages.dropFirst())
+        let room = most - 1
+        let index = rest.firstIndex(of: current) ?? 0
+        let start = min(max(0, index - room + 1), rest.count - room)
+        return [first] + rest[start..<start + room]
+    }
+
     private func item(_ page: IslandService.Page) -> some View {
         let app = page.appID.flatMap { store.miniApp(with: $0) }
         let glyph = app.map { IslandAppGlyph(app: $0) }
-        let tint = glyph?.colors.first ?? IslandLamp.glow
+        let launcher = page == .launcher
+        let tint = glyph?.colors.first ?? (launcher ? IslandLamp.cream : IslandLamp.glow)
         let selected = page == current
-        let name = app?.name ?? "Activity"
+        let name = launcher ? "Browse apps" : app?.name ?? "Activity"
         return Button {
             withAnimation(IslandMotion.swipe) { service.select(page, store: store) }
         } label: {
             Group {
                 if let app, let glyph {
                     IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: false,
-                                       since: Date(), colored: true)
+                                       since: Date(), colored: true, symbolSize: 12)
                         .frame(width: 15, height: 15)
                 } else {
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 11.5, weight: .bold)).foregroundStyle(IslandLamp.glow)
+                    Image(systemName: launcher ? "square.grid.2x2.fill" : "waveform.path.ecg")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(launcher ? IslandLamp.cream : IslandLamp.glow)
                 }
             }
             .opacity(selected ? 1 : 0.7)
-            .frame(width: 30, height: 22)
+            .frame(width: pages.count > 5 ? 24 : 30, height: 22)
             .background {
                 if selected {
-                    Capsule().fill(tint.opacity(0.30))
-                        .overlay(Capsule().strokeBorder(tint.opacity(0.55), lineWidth: 0.8))
+                    Capsule().fill(tint.opacity(launcher ? 0.13 : 0.2))
                         .matchedGeometryEffect(id: "page", in: selection)
                 }
             }

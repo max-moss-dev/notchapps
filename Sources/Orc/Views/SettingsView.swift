@@ -150,9 +150,9 @@ struct SettingsView: View {
                     }
                     .font(.system(size: 13))
                 }
-                note(IslandService.shared.openMode(in: store) == .click
-                     ? "Click mode: the island stays open when the pointer leaves, until you click outside it."
-                     : "How the island opens to its full view. It closes the moment the pointer leaves it, unless it is pinned: the pin button in the open island keeps it open until you unpin it.")
+                note(IslandService.shared.openMode(in: store).closesOnLeave
+                     ? "Opened by hovering, the island closes when the pointer leaves it, unless it is pinned."
+                     : "Opened by a click, the island stays when the pointer leaves, until you click outside it. The pin keeps it open then too.")
             }
             section("Title in the closed island") {
                 WrapLayout {

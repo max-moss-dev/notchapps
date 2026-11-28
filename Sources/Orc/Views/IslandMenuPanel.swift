@@ -18,17 +18,17 @@ final class IslandMenuPanel {
         var run: () -> Void
     }
 
-    /// The app's menu (open, keep in the island, close...), with `extra` entries as a last group.
-    static func show(appID: UUID?, store: AppStore = .shared, reload: (() -> Void)? = nil, extra: [Entry] = []) {
-        var groups: [[Entry]] = []
-        var title: String?
-        if let appID {
-            title = store.miniApp(with: appID)?.name
-            groups = IslandAppMenu.groups(for: appID, store: store).map { $0.map { Entry(title: $0.title, icon: $0.icon, enabled: $0.enabled, run: $0.run) } }
-        }
-        if !extra.isEmpty { groups.append(extra) }
-        shared.present(title: title, groups: groups, at: NSEvent.mouseLocation)
+    /// The app's menu (keep in the island, close..., settings); without an app, the settings alone.
+    static func show(appID: UUID?, store: AppStore = .shared) {
+        let items = appID.map { IslandAppMenu.groups(for: $0, store: store) } ?? [[IslandAppMenu.settingsItem(store: store)]]
+        let groups = items.map { $0.map { Entry(title: $0.title, icon: $0.icon, enabled: $0.enabled, run: $0.run) } }
+        shared.present(title: appID.flatMap { store.miniApp(with: $0)?.name }, groups: groups, at: NSEvent.mouseLocation)
     }
+
+    var isShown: Bool { panel != nil }
+
+    /// Whether the point is on the open menu: a click there is not a click away from the island.
+    func contains(_ point: NSPoint) -> Bool { panel?.frame.contains(point) == true }
 
     func present(title: String?, groups: [[Entry]], at point: NSPoint) {
         close()

@@ -37,53 +37,52 @@ enum ClaudeLook {
     static let soft = Color(red: 0.95, green: 0.66, blue: 0.52)
 }
 
+/// A quiet round control: a soft cream symbol that brightens under the pointer, on a faint plate. Nothing glows: the
+/// header must not compete with the page under it.
 struct IslandHeaderButton: View {
-    /// Each control has its own colour, like the switches in Settings.
-    enum Accent {
-        case back, apps, pin, settings, add, close
+    enum Kind {
+        case plain, add, close
 
-        var colors: [Color] {
+        /// The symbol's colour under the pointer.
+        var lit: Color {
             switch self {
-            case .back: [Color(white: 0.62), Color(white: 0.40)]
-            case .apps: [Color(red: 0.70, green: 0.64, blue: 1.0), Color(red: 0.45, green: 0.36, blue: 0.93)]
-            case .pin: [Color(red: 1.0, green: 0.80, blue: 0.42), Color(red: 0.95, green: 0.54, blue: 0.20)]
-            case .settings: [Color(red: 0.55, green: 0.86, blue: 0.98), Color(red: 0.20, green: 0.55, blue: 0.86)]
-            case .add: [Color(red: 0.62, green: 0.92, blue: 0.62), Color(red: 0.20, green: 0.68, blue: 0.42)]
-            case .close: [Color(red: 1.0, green: 0.58, blue: 0.54), Color(red: 0.90, green: 0.26, blue: 0.28)]
+            case .plain: IslandLamp.cream
+            case .add: Color(red: 0.62, green: 0.88, blue: 0.64)
+            case .close: Color(red: 1.0, green: 0.55, blue: 0.52)
             }
         }
     }
 
+    static let size: CGFloat = 23
+    /// Closing is a little larger than the other controls.
+    static let closeSize: CGFloat = 25
+
     let title: String
     let icon: String
-    var accent = Accent.back
+    var kind = Kind.plain
     var selected = false
+    /// How far the symbol leans while the control is off; switched on, it stands upright.
+    var lean: Double = 0
+    var size = IslandHeaderButton.size
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        let lit = selected || hovering
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 11.5, weight: .bold))
-                .foregroundStyle(lit ? AnyShapeStyle(Color.white) : AnyShapeStyle(accent.colors[0]))
-                .shadow(color: .black.opacity(lit ? 0.28 : 0), radius: 1, y: 0.5)
-                .frame(width: 26, height: 26)
-                .background {
-                    // At rest a tint of the control's colour; lit, the colour itself.
-                    Circle().fill(lit ? AnyShapeStyle(LinearGradient(colors: accent.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                      : AnyShapeStyle(accent.colors[1].opacity(0.20)))
-                }
-                .overlay(Circle().strokeBorder(Color.white.opacity(lit ? 0.22 : 0.07), lineWidth: 0.6))
-                .shadow(color: accent.colors[0].opacity(lit ? 0.55 : 0), radius: 7)
-                .scaleEffect(hovering ? 1.08 : 1)
+                .font(.system(size: size == Self.size ? 10.5 : 11.5, weight: .semibold))
+                // One colour that changes: swapping one kind of fill for another blinks.
+                .foregroundColor(hovering ? kind.lit : IslandLamp.cream.opacity(selected ? 0.95 : 0.5))
+                .rotationEffect(.degrees(selected ? 0 : lean))
+                .frame(width: size, height: size)
+                .background(Circle().fill(hovering ? kind.lit.opacity(0.13) : IslandLamp.cream.opacity(selected ? 0.13 : 0)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .animation(.spring(response: 0.28, dampingFraction: 0.7), value: hovering)
-        .animation(.spring(response: 0.28, dampingFraction: 0.7), value: selected)
+        .animation(.easeOut(duration: 0.16), value: hovering)
+        .animation(.spring(response: 0.36, dampingFraction: 0.7), value: selected)
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -579,8 +578,8 @@ struct IslandMark: View {
 
 extension View {
     /// Right-click shows the island's own menu (`IslandMenuPanel`) instead of the system one.
-    func islandMenu(appID: UUID?, store: AppStore, extra: [IslandMenuPanel.Entry] = []) -> some View {
-        overlay { IslandRightClick { IslandMenuPanel.show(appID: appID, store: store, extra: extra) } }
+    func islandMenu(appID: UUID?, store: AppStore) -> some View {
+        overlay { IslandRightClick { IslandMenuPanel.show(appID: appID, store: store) } }
     }
 }
 

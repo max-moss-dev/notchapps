@@ -2,10 +2,13 @@ import AppKit
 import SwiftUI
 
 /// The edges of the open island that can be dragged: left, right, bottom and the two bottom corners. A drag makes it
-/// larger (or smaller again, down to its normal size) and pins it; a double click brings the normal size back.
+/// larger (or smaller again, down to its normal size) without pinning it; a double click on a larger island brings the
+/// normal size back, else pins it or lets it go.
 struct IslandResizeHandles: View {
     @ObservedObject var store: AppStore
     @ObservedObject var service: IslandService
+    /// Only the open island can be pulled: closed, there is no bar and nothing takes the pointer.
+    let open: Bool
     @State private var hovered: IslandResizeEdge?
 
     private static let thickness: CGFloat = 8
@@ -22,7 +25,15 @@ struct IslandResizeHandles: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .animation(IslandLamp.hover, value: hovered)
                 .animation(IslandMotion.snap, value: service.magnetHeld)
+                .opacity(open ? 1 : 0)
                 .allowsHitTesting(false)
+            if open { edges }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var edges: some View {
+        ZStack {
             ForEach([IslandResizeEdge.left, .right], id: \.self) { edge in
                 handle(edge)
                     .frame(width: Self.thickness)
@@ -47,14 +58,13 @@ struct IslandResizeHandles: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .bottomLeft ? .bottomLeading : .bottomTrailing)
             }
         }
-        .accessibilityHidden(true)
     }
 
     private func handle(_ edge: IslandResizeEdge) -> some View {
         IslandResizeCatcher(edge: edge,
                             hover: { hovered = $0 ? edge : (hovered == edge ? nil : hovered) },
                             drag: { IslandController.shared.startResize(edge, from: $0, store: store) },
-                            reset: { withAnimation(IslandMotion.snap) { service.resetSize() } })
+                            doubleClick: { service.doubleClick(store: store) })
     }
 
     private struct CornerMark: Shape {
@@ -147,7 +157,7 @@ private struct IslandResizeCatcher: NSViewRepresentable {
     let edge: IslandResizeEdge
     let hover: (Bool) -> Void
     let drag: (NSPoint) -> Void
-    let reset: () -> Void
+    let doubleClick: () -> Void
 
     func makeNSView(context: Context) -> CatcherView {
         let view = CatcherView()
@@ -180,8 +190,10 @@ private struct IslandResizeCatcher: NSViewRepresentable {
             NSCursor.arrow.set()
         }
 
+        override func rightMouseDown(with event: NSEvent) { IslandMenuPanel.show(appID: nil) }
+
         override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 { owner?.reset(); start = nil; return }
+            if event.clickCount == 2 { owner?.doubleClick(); start = nil; return }
             start = NSEvent.mouseLocation
             dragging = false
         }
@@ -189,7 +201,7 @@ private struct IslandResizeCatcher: NSViewRepresentable {
         override func mouseDragged(with event: NSEvent) {
             guard let start, let owner else { return }
             let point = NSEvent.mouseLocation
-            // A click that barely moves is not a resize: it must not pin the island.
+            // A click that barely moves is not a resize.
             if !dragging {
                 guard hypot(point.x - start.x, point.y - start.y) > 3 else { return }
                 dragging = true

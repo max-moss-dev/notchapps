@@ -2,11 +2,13 @@
 
 An Artifact opened in Claude Desktop, in its panel or as the app installed from it, can do two things:
 
-1. **Fly a card into the notch** on a press. This is an animation only: it needs no miniapp and changes nothing in
-   the island.
+1. **Fly a card into the notch** on a press. The notch shows the news as the card lands: the status the paired
+   miniapp publishes for that press, else the card itself as a short notice (a countdown stays until `endsAt`). It
+   needs no miniapp.
 2. **Share live state with a NotchApps miniapp**, so Start or Pause pressed on either side shows on the other.
 
-Built and fixed on 2026-11-27 (extension 1.3.0).
+Built and fixed on 2026-11-27 (extension 1.3.0). Since 2026-11-28 (1.4.1) the notch shows a flight's news as its card
+lands.
 
 ## How it works
 
@@ -24,7 +26,7 @@ flowchart LR
     D --> G
     G --> S[(Data/ID/artifact-sync.json)]
     G -->|artifactSync event| M
-    G -->|only when asked| F[ClaudeArtifactFlight → IslandFlight.intoNotch]
+    G -->|only when asked| F[ClaudeArtifactFlight → IslandFlight.land]
 ```
 
 | File | Part |
@@ -34,8 +36,8 @@ flowchart LR
 | `claude-desktop/server/kit.js` | `notchKit`, the browser code Artifacts paste, and its guide |
 | `Sources/Orc/Services/ClaudeNotchBridge.swift` | Shared state and flights for the extension and miniapp pages |
 | `Sources/Orc/Services/ClaudeMiniApps.swift` | The stored snapshot, its revision and which write wins |
-| `Sources/Orc/Services/ClaudeArtifactFlight.swift` | Where a flight starts and what the card shows |
-| `Sources/Orc/Services/IslandFlight.swift` | `intoNotch`: the animation |
+| `Sources/Orc/Services/ClaudeArtifactFlight.swift` | Where a flight starts, what the card shows, and what waits for it to land |
+| `Sources/Orc/Services/IslandFlight.swift` | `land`: the animation, ending where the held status shows |
 | `claude-desktop/examples/xpomodoro/` | A complete Artifact and miniapp pair |
 
 ## The contract
