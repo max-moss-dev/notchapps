@@ -16,35 +16,17 @@ private func temporaryFolder() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("native-apps-\(UUID().uuidString)", isDirectory: true)
 }
 
-@MainActor
-@Suite struct NotesTests {
-    @Test func notesAreKeptAndADeletedOneComesBack() {
+@Suite struct NativeAppFileTests {
+    @Test func aFileIsForTheUserOnlyAndAnUnreadableOneIsSetAsideNotOverwritten() throws {
         let folder = temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let file = NativeAppFile<[IslandNote]>("notes.json", folder: folder)
-        let notes = NotesStore(file: file)
-        notes.add()
-        notes.add()
-        #expect(notes.notes.count == 1)
-        notes.write("\n  Buy milk\nand bread", to: notes.notes[0].id)
-        notes.save()
-        #expect(NotesStore(file: file).notes.first?.title == "Buy milk")
-        let id = notes.notes[0].id
-        notes.delete(id)
-        #expect(notes.notes.isEmpty && notes.removed != nil)
-        notes.undoDelete()
-        #expect(notes.currentID == id && NotesStore(file: file).notes.count == 1)
-        let mode = try? FileManager.default.attributesOfItem(atPath: file.url.path)[.posixPermissions] as? Int
+        let file = NativeAppFile<[String]>("list.json", folder: folder)
+        file.save(["kept"])
+        #expect(file.load() == ["kept"])
+        let mode = try FileManager.default.attributesOfItem(atPath: file.url.path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
-    }
-
-    @Test func anUnreadableFileIsSetAsideNotOverwritten() throws {
-        let folder = temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = NativeAppFile<[IslandNote]>("notes.json", folder: folder)
         try Data("not json".utf8).write(to: file.url)
-        #expect(NotesStore(file: file).notes.isEmpty)
+        #expect(file.load() == nil)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         #expect(names.count == 1 && names[0].contains("unreadable"))
     }
@@ -228,12 +210,12 @@ private func temporaryFolder() -> URL {
         let service = IslandService(geometry: flat)
         let claudeMade = bundledFixture("claude-fixture")
         #expect(store.canHideFromLauncher(claudeMade))
-        let bundled = bundledFixture("notepad")
-        #expect(store.canHideFromLauncher(bundled) && bundled.nativeApp == .notes)
+        let bundled = bundledFixture("mirror")
+        #expect(store.canHideFromLauncher(bundled) && bundled.nativeApp == .mirror)
         defer { store.setHiddenFromLauncher(bundled, hidden: false) }
         store.setHiddenFromLauncher(bundled, hidden: true)
         #expect(store.isHiddenFromLauncher(bundled))
-        #expect(!service.launcherApps(in: store).contains { $0.runtimeID == "notepad" })
+        #expect(!service.launcherApps(in: store).contains { $0.runtimeID == "mirror" })
         store.setHiddenFromLauncher(bundled, hidden: false)
         #expect(!store.isHiddenFromLauncher(bundled))
     }

@@ -55,7 +55,6 @@ the file shelf and its landing pad come from Orc (`../orc`).
 | Claude | Live and recent sessions; tokens, estimated API cost, plan limits, by day, model and project | `Services/ClaudeUsage.swift`, `Views/IslandClaudeApp.swift` |
 | Media | The system's now playing (private MediaRemote, answers up to macOS 15.3): cover, position, controls; the latest screen recordings | `Services/NowPlayingService.swift`, `Views/IslandMediaApp.swift` |
 | Files | The shelf: carry files, folders or links to the notch, drag them out again | `Services/ShelfStore.swift`, `Services/IslandHelipad.swift`, `Views/IslandFilesShelf.swift` |
-| Notes | A list of notes and an editor; a deleted note can be brought back at once | `Apps/NotesApp.swift` |
 | Tasks | A short list; one task runs at a time and the closed notch counts its whole time, with Pause and Done | `Apps/TasksApp.swift` |
 | Calendar | A month and a day's events from the macOS calendars; a countdown 10 minutes before a meeting, Join when it has a video link | `Apps/CalendarApp.swift` |
 | Clipboard | The last 60 copied texts, links, pictures and files; click to copy again, pause, clear | `Apps/ClipboardApp.swift` |
@@ -102,7 +101,8 @@ the plugin skill require this; no separate system integration is needed. Example
 ## Data
 
 `~/Library/Application Support/NotchApps/Files/` holds the shelf (copies; removing one moves it to the Trash).
-`NativeApps/` there holds notes, tasks and the clipboard history, readable by the user only; copies that apps mark as
+`NativeApps/` there holds tasks and the clipboard history, readable by the user only (a `notes.json` left by the removed
+Notes app stays as it was); copies that apps mark as
 secret or passing (password managers) are never kept.
 Claude transcripts under `~/.claude/projects` are read only.
 

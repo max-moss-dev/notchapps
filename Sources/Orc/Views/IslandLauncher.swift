@@ -235,7 +235,6 @@ enum IslandAppGlyph: Equatable {
         case .gauge: [Color(red: 0.45, green: 0.55, blue: 1.0), Color(red: 0.66, green: 0.36, blue: 0.96)]
         case .tinted(let app):
             switch app {
-            case .notes: Self.pair((1.0, 0.90, 0.50), (0.97, 0.72, 0.24))
             case .tasks: Self.pair((0.60, 0.93, 0.62), (0.18, 0.70, 0.46))
             case .calendar: Self.pair((1.0, 0.55, 0.50), (0.90, 0.28, 0.30))
             case .clipboard: Self.pair((0.55, 0.90, 0.95), (0.20, 0.64, 0.80))

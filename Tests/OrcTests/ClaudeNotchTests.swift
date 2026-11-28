@@ -423,7 +423,7 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         items[0].run()
         #expect(store.isHiddenFromLauncher(app))
         // An app that is not made by Claude can only be hidden.
-        if let bundled = store.allMiniApps.first(where: { $0.runtimeID == "notepad" || $0.runtimeID == "media" }) {
+        if let bundled = store.allMiniApps.first(where: { $0.runtimeID == "media" }) {
             #expect(IslandAppMenu.items(for: bundled.id, store: store).map(\.title) == ["Hide"])
         }
         #expect(IslandAppMenu.items(for: UUID(), store: store).isEmpty)

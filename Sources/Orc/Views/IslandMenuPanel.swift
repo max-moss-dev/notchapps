@@ -85,8 +85,8 @@ private final class MenuPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onEscape?() }
 }
 
-/// A small piece of the notch: the same black warming to ember at the bottom, a warm hairline and lamp glow, cream
-/// rounded type, and each row's symbol on a round plate like the island's own controls.
+/// A small piece of the notch: neutral dark with only a hint of the island's ember at the bottom, cream rounded type, and
+/// each row's symbol on a round plate like the island's own controls.
 private struct IslandMenuView: View {
     let items: [IslandAppMenu.Item]
     let finish: (() -> Void) -> Void
@@ -102,14 +102,13 @@ private struct IslandMenuView: View {
         .padding(6)
         .frame(width: 138)
         .background {
-            shape.fill(Color.black)
-                .overlay(shape.fill(LinearGradient(stops: [.init(color: .clear, location: 0.3),
-                                                           .init(color: IslandLamp.ember.opacity(0.7), location: 1)],
+            shape.fill(Color(white: 0.05))
+                .overlay(shape.fill(LinearGradient(stops: [.init(color: .clear, location: 0.55),
+                                                           .init(color: IslandLamp.ember.opacity(0.18), location: 1)],
                                                    startPoint: .top, endPoint: .bottom)))
-                .overlay(shape.strokeBorder(IslandLamp.warm.opacity(0.14), lineWidth: 0.8))
+                .overlay(shape.strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8))
         }
         .shadow(color: .black.opacity(0.5), radius: 12, y: 5)
-        .shadow(color: IslandLamp.glow.opacity(0.14), radius: 12, y: 4)
         // Grows out of the pointer, as the island grows out of the notch.
         .scaleEffect(appeared ? 1 : 0.86, anchor: .topLeading)
         .onAppear { withAnimation(IslandMotion.open) { appeared = true } }
@@ -132,12 +131,12 @@ private struct IslandMenuRow: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(hovering ? lit : IslandLamp.cream.opacity(0.7))
                     .frame(width: 24, height: 24)
-                    .background(Circle().fill(lit.opacity(hovering ? 0.18 : 0.08)))
+                    .background(Circle().fill(hovering ? lit.opacity(0.16) : Color.white.opacity(0.07)))
                 Text(item.title).font(IslandLamp.title(12.5)).foregroundColor(hovering ? lit : IslandLamp.cream.opacity(0.85))
                 Spacer(minLength: 0)
             }
             .padding(.leading, 5).frame(height: 34)
-            .background(Capsule().fill(lit.opacity(hovering ? 0.1 : 0)))
+            .background(Capsule().fill(hovering ? (item.destructive ? lit.opacity(0.1) : Color.white.opacity(0.09)) : .clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
