@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The launcher behind + in the open island: every island app as a tile. A tile opens the app's island page (or card)
 /// right here, to start something. Apps already running something are not offered.
-/// Right-click a tile (`IslandAppMenu`): a bundled app can be hidden and brought back from the "Hidden" tile; an app made
-/// by Claude can be deleted.
+/// Right-click a tile (`IslandAppMenu`): any app can be hidden and brought back from the "Hidden" tile; an app made by
+/// Claude can also be deleted.
 struct IslandLauncher: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
@@ -40,7 +40,8 @@ struct IslandLauncher: View {
                             withAnimation(OrcMotion.snappy) { service.showsHiddenApps.toggle() }
                         }
                         if service.showsHiddenApps {
-                            ForEach(hidden, id: \.id) { app in
+                            // Ids of their own: under the app's id the grid kept showing, and pressing, the app's old tile.
+                            ForEach(hidden, id: \.restoreTileID) { app in
                                 IslandRestoreTile(app: app) { hide(app, false) }
                             }
                         }
@@ -61,6 +62,10 @@ struct IslandLauncher: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 18)
     }
+}
+
+private extension MiniAppDefinition {
+    var restoreTileID: String { "hidden-\(id.uuidString)" }
 }
 
 /// The last tile while apps are hidden: how many, and a click shows them to be brought back.

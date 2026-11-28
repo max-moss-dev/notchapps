@@ -74,18 +74,19 @@ on every Space and over full-screen apps. Settings → Apps turns it off.
 - **Header**: left, on an app (or the launcher) with a list behind it, a back arrow with "N running"; on the list, the
   running apps' icons. Right: + (launcher); on an app's page also pin and ✕ (close it in the island) in place of the
   gear; on the list and the launcher the gear.
-- **Close** (✕, the row's red ✕, the tile's menu): the process leaves the island completely, its page too,
+- **Close** (✕, the row's red ✕): the process leaves the island completely, its page too,
   until it starts again or the app is opened again (from the launcher, or its tab in Orc), which brings it back.
 - **Tracked apps** (`islandTrackedApps`, `AppStore.setIslandTracked`): a tracked app hears `await orc.island.tracked()`
   and `orc.island.on('track', ({ tracked }) => …)` and keeps its status up even when idle (Memory & CPU does); closing
   it untracks it. The right-click menu no longer offers Keep in / Remove from the island; the feature stays for now.
-- **Right-click**: only a launcher tile has a menu (`IslandAppMenu`, drawn by `IslandMenuPanel`): the app's name, Close
-  (hides its process until it starts again; Dismiss for something waiting), Hide from / Show in Apps (bundled apps),
-  Delete app (apps made by Claude: the tile goes at once and the files move to the Trash in the background), Settings….
-  The notch row, the header, rows,
-  cards, app pages and empty spots show nothing; a web page that handles `contextmenu` can still show a menu of its
-  own, and the file thumbnails of Files and Screenshot keep their file menus. Launcher tiles have no buttons of their
-  own under the pointer: hiding and deleting are in this menu only.
+- **Right-click**: only a launcher tile has a menu (`IslandAppMenu`, drawn by `IslandMenuPanel`), with two items:
+  Hide (the tile moves under the "Hidden" tile, where a click brings it back) and Delete (apps made by Claude only: the
+  tile goes at once and the files move to the Trash in the background). The notch row, the header, rows, cards, app
+  pages and empty spots show nothing; a web page that handles `contextmenu` can still show a menu of its own, and the
+  file thumbnails of Files and Screenshot keep their file menus. While the menu is open the island leaves it the
+  keyboard.
+- **Settings in the island**: closed by the header's ✕, Esc, or a swipe sideways or up (up only once the settings cannot
+  scroll further, or from the header).
 - **Click outside**: closes the open island at once, in every open mode (the pin keeps it open).
 - **Closing**: the island (and the hover preview) stays a moment after the pointer leaves it and its margin, 0.4 s by
   default (Settings in the island → Closes: At once / 0.4 / 0.8 / 1.5 s, `islandCloseDelay`).

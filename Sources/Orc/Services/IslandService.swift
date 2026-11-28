@@ -1902,9 +1902,10 @@ final class IslandController {
 
     /// A sideways two-finger swipe over the open island moves between the apps list and what runs, one page per gesture.
     /// A downward swipe anywhere on the island opens the apps list, and a swipe down (or up) there goes back. Content
-    /// that can scroll that way keeps the swipe, unless it starts in the header. Returns true when the event was used.
+    /// that can scroll that way keeps the swipe, unless it starts in the header. Over the settings a swipe sideways or
+    /// up closes them. Returns true when the event was used.
     private func handleScroll(_ event: NSEvent, store: AppStore) -> Bool {
-        guard let panel, event.window === panel, service.isOpen, !service.showingSettings, !service.resizing else { return false }
+        guard let panel, event.window === panel, service.isOpen, !service.resizing else { return false }
         let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
         let fromTop = panel.frame.height - event.locationInWindow.y - service.geometry.topInset
         let inHeader = fromTop <= service.geometry.headerHeight
@@ -1914,7 +1915,7 @@ final class IslandController {
             // A mouse wheel turned sideways (or with Shift): one page per notch, with a short pause between switches.
             guard abs(dx) > 0, Date().timeIntervalSince(lastWheelSwitch) > 0.35 else { return false }
             lastWheelSwitch = Date()
-            switchPage(dx < 0 ? 1 : -1, store: store)
+            if service.showingSettings { closeSettings() } else { switchPage(dx < 0 ? 1 : -1, store: store) }
             return true
         }
         if event.phase == .began || event.phase == .mayBegin {
@@ -1932,10 +1933,10 @@ final class IslandController {
         // The first clear movement decides: a mostly vertical gesture scrolls the page.
         if swipeAxis == nil, max(abs(dx), abs(dy)) > 2 {
             // An open reply takes sideways swipes itself.
-            let ownsSideways = !inHeader && service.expandedID != nil
+            let ownsSideways = !inHeader && service.expandedID != nil && !service.showingSettings
             swipeAxis = abs(dx) > abs(dy) * 1.2 && !ownsSideways ? .horizontal : .vertical
             // Asked once, as the gesture starts: a list scrolled to its end does not hand the same swipe on.
-            if swipeAxis == .vertical, page != .launcher, !inHeader {
+            if swipeAxis == .vertical, page != .launcher || service.showingSettings, !inHeader {
                 let gesture = swipeGesture
                 contentCanScroll(event) { [weak self] scrolls in
                     guard let self, self.swipeGesture == gesture else { return }
@@ -1946,6 +1947,13 @@ final class IslandController {
         if swipeAxis == .vertical {
             // Finger direction, whatever the natural scrolling setting is: positive is down.
             swipeDownTravel += event.isDirectionInvertedFromDevice ? dy : -dy
+            if service.showingSettings {
+                if !swipeFired, swipeDownTravel < -36, inHeader || swipeContentScrolls == false {
+                    swipeFired = true
+                    closeSettings()
+                }
+                return swipeFired
+            }
             if page == .launcher {
                 // Down (as it came) or up on the apps list: back to where it was opened from, wherever the pointer is.
                 if !swipeFired, swipeDownTravel > 48 || swipeDownTravel < -36, !service.swipePages(in: store).isEmpty {
@@ -1959,6 +1967,14 @@ final class IslandController {
                 withAnimation(IslandMotion.swipe) { service.select(.launcher, store: store) }
             }
             return swipeFired
+        }
+        if swipeAxis == .horizontal, service.showingSettings {
+            swipeTravel += event.isDirectionInvertedFromDevice ? dx : -dx
+            if !swipeFired, abs(swipeTravel) > 30 {
+                swipeFired = true
+                closeSettings()
+            }
+            return true
         }
         guard swipeAxis == .horizontal, !service.swipePages(in: store).isEmpty else { return false }
         // Finger direction, whatever the natural scrolling setting is.
@@ -1983,6 +1999,18 @@ final class IslandController {
         guard fresh, event.scrollingDeltaY != 0, now.timeIntervalSince(lastWheelSwitch) > 0.35 else { return false }
         let down = (event.isDirectionInvertedFromDevice ? event.scrollingDeltaY : -event.scrollingDeltaY) > 0
         let page = service.displayedPage(in: store)
+        if service.showingSettings {
+            guard !down else { return false }
+            var used = false
+            let close = { [weak self] in
+                guard let self, self.service.showingSettings else { return }
+                self.lastWheelSwitch = Date()
+                self.closeSettings()
+                used = true
+            }
+            if inHeader { close() } else { contentCanScroll(event) { if !$0 { close() } } }
+            return used
+        }
         if page == .launcher {
             guard !service.swipePages(in: store).isEmpty else { return false }
             lastWheelSwitch = now
@@ -2009,6 +2037,13 @@ final class IslandController {
         let hit = root.hitTest(root.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
         // A positive delta moves the content down, towards its top.
         IslandScrollProbe.canScroll(from: hit, at: event.locationInWindow, towardTop: event.scrollingDeltaY > 0, answer: answer)
+    }
+
+    /// Back from the settings to the page under them. The island shrinks with it, maybe from under the pointer: it
+    /// stays open.
+    private func closeSettings() {
+        service.waitsForPointer = true
+        withAnimation(IslandMotion.swipe) { service.showingSettings = false }
     }
 
     private func settleDrag() {
@@ -2186,7 +2221,10 @@ final class IslandController {
 
         // Hovering, hover effects and the pointer only work in the key window, so the open island takes key status (the
         // app in front stays in front). Moving away gives the keyboard back.
-        if service.pointerHitRect(in: store).contains(point) && hasContent && service.isOpen { takeFocus() }
+        // Not while its menu is open over it: a menu that lost the keyboard would spend the press on getting it back.
+        if service.pointerHitRect(in: store).contains(point) && hasContent && service.isOpen && !IslandMenuPanel.shared.isShown {
+            takeFocus()
+        }
         if inside && hasContent && !service.isOpen {
             // Click mode opens from the island's own tap; hover modes wait the mode's delay. A held button is a drag.
             if NSEvent.pressedMouseButtons == 0, let delay = service.openMode(in: store).delay(pause: store.settings.islandOpenDelay) {

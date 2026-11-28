@@ -22,7 +22,8 @@ the file shelf and its landing pad come from Orc (`../orc`).
 - **Double click** on an empty spot or an edge of the open island: on an island dragged larger it brings back the normal
   open size and takes the pin off; otherwise it pins the island or lets it go (not on the settings). The island stays
   open either way.
-- **Right click** opens a menu only on a launcher tile; the rest of the notch has none.
+- **Right click** opens a menu only on a launcher tile (Hide, and Delete for apps made by Claude); the rest of the
+  notch has none. A swipe sideways or up closes the settings in the notch.
 - **Running apps:** an app runs once it is opened from the launcher, or when something outside starts it (a Claude
   session, media, a timer or any live status). A sideways swipe follows the header: the apps list, the Activity page
   (listed while something is going on), then the running apps. Going left from the first of them opens the apps list;
@@ -65,7 +66,7 @@ the file shelf and its landing pad come from Orc (`../orc`).
 All but the last are drawn natively (`Models/NativeApps.swift`, sources under `Sources/Orc/`); their folders in `Apps/`
 only list them.
 
-**Hiding:** a crossed eye on a bundled app's tile (or "Hide from Apps" in its menu) takes it off the launcher; the
+**Hiding:** "Hide" in the right-click menu of an app's tile takes it off the launcher; the
 "Hidden" tile lists them with a plus to bring each back. A hidden app still runs when something happens in it.
 
 **Permissions** are asked only from a button: calendars, camera, microphone, screen recording. With ad-hoc signing
@@ -89,9 +90,9 @@ At login, Hotkey. "More…" opens the detailed window.
 
 ## Apps made by Claude
 
-"Delete app" in the right-click menu of its launcher tile removes the tile at once, without another question, and moves
+"Delete" in the right-click menu of its launcher tile removes the tile at once, without another question, and moves
 the app and its data to the Trash in the background; if that fails the tile comes back with the reason under the tiles.
-Bundled apps cannot be deleted.
+Bundled apps cannot be deleted; every tile's menu can hide it.
 
 The notch knows about a page's timer only when the page publishes it with `notch.island.update({title, endsAt,
 duration, actions})` and ends it with `notch.island.end()`. The extension's instructions (1.4.0), the artifact kit and

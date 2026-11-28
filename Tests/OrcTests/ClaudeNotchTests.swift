@@ -203,11 +203,6 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         #expect(IslandWaveShape.duration < IslandAlarmCue.lightDuration)
     }
 
-    @MainActor @Test func everyTileMenuEndsWithSettings() {
-        let groups = IslandAppMenu.groups(for: UUID(), store: AppStore.shared)
-        #expect(groups.last?.map(\.title) == ["Settings…"])
-    }
-
     @MainActor @Test func aCountdownDrawsItsOwnRing() {
         let now = Date(timeIntervalSince1970: 10_000)
         var content = IslandContent(title: "Focus")
@@ -407,6 +402,32 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
     }
 
     private struct Refused: Error {}
+
+    @MainActor @Test func theTileMenuHasOnlyHideAndDelete() throws {
+        let store = AppStore.shared
+        let id = "claude-menu-test-\(UUID().uuidString.prefix(8).lowercased())"
+        let folder = PersistenceStore().stateURL.deletingLastPathComponent()
+            .appendingPathComponent("\(ClaudeMiniApps.directoryName)/\(id)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            store.reloadRuntimeMiniApps(announceInChat: false)
+        }
+        let page = "<!-- notchapps-name \(Data("Menu test".utf8).base64EncodedString()) -->\n<p>test</p>"
+        try page.write(to: folder.appendingPathComponent(ClaudeMiniApps.entryName), atomically: true, encoding: .utf8)
+        store.reloadRuntimeMiniApps(announceInChat: false)
+        let app = try #require(store.allMiniApps.first { $0.runtimeID == id })
+        let items = IslandAppMenu.items(for: app.id, store: store)
+        #expect(items.map(\.title) == ["Hide", "Delete"] && items.map(\.icon) == ["eye.slash", "trash"])
+        defer { store.setHiddenFromLauncher(app, hidden: false) }
+        items[0].run()
+        #expect(store.isHiddenFromLauncher(app))
+        // An app that is not made by Claude can only be hidden.
+        if let bundled = store.allMiniApps.first(where: { $0.runtimeID == "notepad" || $0.runtimeID == "media" }) {
+            #expect(IslandAppMenu.items(for: bundled.id, store: store).map(\.title) == ["Hide"])
+        }
+        #expect(IslandAppMenu.items(for: UUID(), store: store).isEmpty)
+    }
 
     @MainActor @Test func theAppGoesAtOnceAndComesBackWhenItCannotBeTrashed() async throws {
         let store = AppStore.shared

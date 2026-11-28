@@ -134,19 +134,21 @@ final class AppStore: ObservableObject {
                 try trash(folder)
                 if FileManager.default.fileExists(atPath: data.path) { try trash(data) }
             }.value
-            forgetIslandSettings(of: app.id)
+            forgetIslandSettings(of: app)
         }
     }
 
-    private func forgetIslandSettings(of appID: UUID) {
+    private func forgetIslandSettings(of app: MiniAppDefinition) {
         var updated = settings
         func without(_ list: [String]?) -> [String]? {
-            let rest = (list ?? []).filter { $0 != appID.uuidString }
+            let rest = (list ?? []).filter { $0 != app.id.uuidString && $0 != app.runtimeID }
             return rest.isEmpty ? nil : rest
         }
         updated.islandHiddenApps = without(updated.islandHiddenApps)
         updated.islandTrackedApps = without(updated.islandTrackedApps)
         updated.islandQuietApps = without(updated.islandQuietApps)
+        // Installed again later, it is on the launcher again.
+        updated.launcherHiddenApps = without(updated.launcherHiddenApps)
         if updated != settings { settings = updated }
     }
 
@@ -175,9 +177,9 @@ final class AppStore: ObservableObject {
     }
 
     /// Shows or hides an app in the island; its status and island page go with it.
-    /// Bundled apps can be taken off the launcher and brought back; apps made by Claude are deleted instead.
+    /// Any app can be taken off the launcher and brought back from its "Hidden" tile.
     func canHideFromLauncher(_ app: MiniAppDefinition) -> Bool {
-        app.runtimeID.map(NativeApp.launcherOrder.contains) ?? false
+        app.runtimeID != nil
     }
 
     func isHiddenFromLauncher(_ app: MiniAppDefinition) -> Bool {
