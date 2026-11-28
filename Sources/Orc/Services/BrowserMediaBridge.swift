@@ -234,7 +234,7 @@ final class BrowserMediaBridge {
     nonisolated static func hostManifest(hostPath: String) -> Data? {
         try? JSONSerialization.data(withJSONObject: [
             "name": hostName,
-            "description": "NotchApps browser media",
+            "description": "Chubi browser media",
             "path": hostPath,
             "type": "stdio",
             "allowed_origins": ["chrome-extension://\(extensionID)/"],

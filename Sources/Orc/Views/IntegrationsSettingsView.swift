@@ -15,7 +15,7 @@ struct IntegrationsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if let extensionURL = Bundle.main.url(forResource: "NotchApps", withExtension: "mcpb") {
+            if let extensionURL = Bundle.main.url(forResource: AppIdentity.name, withExtension: "mcpb") {
                 ClaudeDesktopExtensionCard(extensionURL: extensionURL)
             }
             ForEach(IntegrationCategory.allCases, id: \.self) { category in
@@ -83,7 +83,7 @@ struct IntegrationsSettingsView: View {
             Button("Allow access…") {
                 Task {
                     do { try await integration.authorize(); registry.setError(nil, for: integration.id) }
-                    catch { registry.setError("Access was not granted. Allow \(integration.name) for NotchApps in System Settings → Privacy & Security.", for: integration.id) }
+                    catch { registry.setError("Access was not granted. Allow \(integration.name) for Chubi in System Settings → Privacy & Security.", for: integration.id) }
                     refresh += 1
                     IntegrationRunner.shared.refreshAll()
                 }

@@ -1,12 +1,12 @@
 {
   "name": "notchapps-local",
-  "description": "Claude Code integration for the macOS NotchApps launcher.",
-  "owner": { "name": "NotchApps" },
+  "description": "Claude Code integration for the macOS Chubi launcher.",
+  "owner": { "name": "Chubi" },
   "plugins": [
     {
       "name": "notchapps",
       "source": "./claude-plugin",
-      "description": "Create custom NotchApps miniapps from Claude Code."
+      "description": "Create custom Chubi miniapps from Claude Code."
     }
   ]
 }

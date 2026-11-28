@@ -1,4 +1,4 @@
-// Google Meet: tells NotchApps when this tab is in a call (joined, not the lobby), so the Time app can log meeting time.
+// Google Meet: tells Chubi when this tab is in a call (joined, not the lobby), so the Time app can log meeting time.
 (() => {
   if (window.top !== window || window.__notchappsMeet) return;
   window.__notchappsMeet = true;

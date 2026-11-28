@@ -220,8 +220,8 @@ enum OrcShortcuts {
             Item(title: "Terminal", keys: ["⌃", "`"]),
             Item(title: "Logs", keys: ["⌘", "⇧", "L"]),
         ]),
-        Group(title: "Orc", items: [
-            Item(title: "Show or hide Orc", keys: ["⌃", "⌥", "Space"]),
+        Group(title: AppIdentity.name, items: [
+            Item(title: "Show or hide Chubi", keys: ["⌃", "⌥", "Space"]),
             Item(title: "Keyboard shortcuts", keys: ["⌘", "/"]),
         ]),
     ]
@@ -241,7 +241,7 @@ struct ShortcutTab: Identifiable {
     var count: Int { groups.reduce(0) { $0 + $1.items.count } }
 
     static func orc() -> ShortcutTab {
-        ShortcutTab(id: orcID, title: "Orc", icon: "keyboard", groups: OrcShortcuts.groups)
+        ShortcutTab(id: orcID, title: AppIdentity.name, icon: "keyboard", groups: OrcShortcuts.groups)
     }
 
     /// An app's tab; nil when it lists none and is not `keepEmpty` (the app in front keeps its tab so the way to add shortcuts shows).

@@ -2,14 +2,14 @@
 // (it flies in from the block, like a song or a Productive timer does). The running block is highlighted in the page with
 // a clock after its text; click the clock, the button again, or Stop in the notch to end it. One timer per tab.
 //
-// Check it is running: the <html> element gets data-notchapps-notion="ready" and the console says "NotchApps: Notion play
+// Check it is running: the <html> element gets data-notchapps-notion="ready" and the console says "Chubi: Notion play
 // button ready". Hover a block: data-notchapps-notion-block shows the id it picked.
 (() => {
   if (window.top !== window || window.__notchappsNotion) return;
   window.__notchappsNotion = true;
   const root = document.documentElement;
   root.setAttribute('data-notchapps-notion', 'ready');
-  try { console.info('NotchApps: Notion play button ready'); } catch { }
+  try { console.info('Chubi: Notion play button ready'); } catch { }
 
   const BUTTON_ID = 'notchapps-notion-play';
   const CLOCK_ID = 'notchapps-notion-clock';
@@ -185,9 +185,9 @@
     startTimer(block.id, block.title, visible(row));
   }
 
-  // MARK: The widget (an Embed block with the task list, served by NotchApps on 127.0.0.1)
+  // MARK: The widget (an Embed block with the task list, served by Chubi on 127.0.0.1)
 
-  // The iframe a message came from, when it is NotchApps' widget.
+  // The iframe a message came from, when it is Chubi's widget.
   function widgetFrame(source) {
     for (const frame of document.querySelectorAll('iframe')) {
       if (frame.contentWindow !== source) continue;

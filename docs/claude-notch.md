@@ -1,7 +1,26 @@
 # The Claude notch (2026-11-28)
 
-NotchApps is a notch app for Claude first; everything else is secondary. The look, the waves, the Claude session hooks,
+Chubi is a notch app for Claude first; everything else is secondary. The look, the waves, the Claude session hooks,
 the file shelf and its landing pad come from Orc (`../orc`).
+
+## Name
+
+The app is **Chubi** (Чубі) since 2026-11-28; before that it was NotchApps. The icon is a round blob with a forelock:
+`Assets/Chubi.svg` (`Chubi-small.svg` at 16 and 32 px), rendered by `script/generate_app_icon.sh`; the menu bar glyph is
+`Views/ChubiGlyph.swift`.
+
+These keep the old name, because permissions, data or published pages hang on them:
+
+| What | Value |
+| --- | --- |
+| Bundle ID | `app.notchapps.mac` (ad-hoc signature requirement pinned to it) |
+| Data and logs | `~/Library/Application Support/NotchApps/`, `~/Library/Logs/NotchApps/` |
+| Recordings and screenshots | Movies → NotchApps, Pictures → NotchApps |
+| Links | `notchapps://…`, auth server `auth.notchapps.xyz` |
+| Claude Desktop connector | name `notchapps`, shown as NotchApps; Artifacts call `host:NotchApps` |
+| Claude Code plugin | `notchapps` (`/notchapps:create-app`) |
+| Browser extension | native host `app.notchapps.media`, `NotchAppsMediaHost`, `__notchapps*` messages (shown as Chubi) |
+| Swift code | module `Orc`, `NOTCHAPPS_*` variables |
 
 ## The island
 

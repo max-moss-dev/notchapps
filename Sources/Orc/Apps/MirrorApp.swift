@@ -73,7 +73,7 @@ struct IslandMirrorApp: View {
                 }
             default:
                 NativeAppNotice(icon: "video.slash.fill", colors: Self.colors, title: "No access to the camera",
-                                detail: "Switch NotchApps on in System Settings → Privacy & Security → Camera.",
+                                detail: "Switch Chubi on in System Settings → Privacy & Security → Camera.",
                                 action: "Open System Settings") {
                     service.close(store: store)
                     PrivacyPane.open("Privacy_Camera")

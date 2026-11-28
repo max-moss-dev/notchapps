@@ -1,4 +1,4 @@
-// The tested browser code an Artifact copies to talk to NotchApps. Served to Claude by get_notch_artifact_kit.
+// The tested browser code an Artifact copies to talk to Chubi. Served to Claude by get_notch_artifact_kit.
 // `notchKit` must stay self-contained: its source text is pasted into pages as it is.
 
 function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStatus = () => {} } = {}) {
@@ -54,7 +54,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
     return 'offline';
   };
 
-  // Writes: only the newest snapshot waits, and it is retried until NotchApps has it.
+  // Writes: only the newest snapshot waits, and it is retried until Chubi has it.
   let waiting = null, writing = false;
   async function pump() {
     if (writing || !appId) return;
@@ -98,7 +98,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
         revision = result && result.revision;
         const remote = result && result.state;
         adopt(remote);
-        // Changed here while NotchApps was unreachable (or never saved): send it.
+        // Changed here while Chubi was unreachable (or never saved): send it.
         if (state.ts > 0 && !writing && !waiting && (!valid(remote) || remote.ts < state.ts)) waiting = { state, at: 0 };
         if (waiting) pump();
         setStatus('ok');
@@ -149,7 +149,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
   };
 }
 
-const guide = `# NotchApps from an Artifact
+const guide = `# Chubi from an Artifact
 
 Paste the function below into the page's script, unchanged. Declare the connector when publishing:
 
@@ -160,7 +160,7 @@ capabilities: {"mcp": {"servers": [{"server": "host:NotchApps", "tools": [<only 
 const notch = notchKit();
 button.addEventListener('click', () => notch.fly({ title: 'Saved', subtitle: 'Note 3', icon: 'checkmark', tint: '#34C759' }));
 
-## 2. State shared with a NotchApps miniapp: tools "read_notch_app_sync", "write_notch_app_sync"
+## 2. State shared with a Chubi miniapp: tools "read_notch_app_sync", "write_notch_app_sync"
 
 const notch = notchKit({ appId: 'claude-my-app', initial: { running: false }, onState: draw, onStatus: showStatus });
 // On a user action (flight is optional and never needs fly_to_notch):

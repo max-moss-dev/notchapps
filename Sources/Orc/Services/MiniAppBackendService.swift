@@ -80,7 +80,7 @@ final class MiniAppBackendService {
                   abs(process.started - started) < 5 else { continue }
             kill(pid, SIGTERM)
             stopped.append(pid)
-            LogStore.shared.record(.info, source: "backend", app: runtimeID, "Stopped a backend left running by an earlier Orc (pid \(pid))")
+            LogStore.shared.record(.info, source: "backend", app: runtimeID, "Stopped a backend left running by an earlier Chubi (pid \(pid))")
         }
         guard !stopped.isEmpty else { return }
         try? await Task.sleep(nanoseconds: 500_000_000)
@@ -322,7 +322,7 @@ final class MiniAppBackendService {
         var allowed: Bool?
         let answer = await IslandService.shared.ask(
             title: "Allow “\(app.name)” to run its backend?",
-            body: "Runs \(backend.entry) with \((executable as NSString).lastPathComponent) in a sandbox: it reads its own folder, writes its data folder and can use the network. Orc asks again when the app's files change.",
+            body: "Runs \(backend.entry) with \((executable as NSString).lastPathComponent) in a sandbox: it reads its own folder, writes its data folder and can use the network. Chubi asks again when the app's files change.",
             icon: "lock.shield.fill", appID: app.id,
             actions: [.init(id: "allow", title: "Allow", icon: "checkmark"),
                       .init(id: "deny", title: "Don’t Allow", icon: "xmark"),
@@ -347,7 +347,7 @@ final class MiniAppBackendService {
         Command: \(command)
         Folder: \(folder.path)
 
-        Orc asks again whenever the app's files change.
+        Chubi asks again whenever the app's files change.
         """
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Don’t Allow")

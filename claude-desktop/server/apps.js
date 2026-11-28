@@ -23,7 +23,7 @@ async function realDirectory(path, create) {
     if (error.code !== 'EEXIST') throw error;
   });
   try {
-    if (!(await lstat(path)).isDirectory()) throw new Error('NotchApps app folders must be real directories.');
+    if (!(await lstat(path)).isDirectory()) throw new Error('Chubi app folders must be real directories.');
     return true;
   } catch (error) {
     if (error.code === 'ENOENT') return false;

@@ -1,6 +1,6 @@
-# Releasing Orc
+# Releasing Chubi
 
-Orc is ad-hoc signed (no Apple Developer ID) and updates itself through Sparkle 2 with EdDSA-signed
+Chubi is ad-hoc signed (no Apple Developer ID) and updates itself through Sparkle 2 with EdDSA-signed
 updates hosted on GitHub Releases of a public repo (default `max-moss-dev/orc-releases`, override with
 `ORC_RELEASES_REPO`). Feed: `https://github.com/<repo>/releases/latest/download/appcast.xml`.
 The appcast holds the latest release only.
@@ -21,20 +21,20 @@ Until the key exists, Sparkle is inactive: Info.plist has no `SUFeedURL`/`SUPubl
 
 1. Bump `VERSION` (for example `0.1.1`) and commit. The build number is the git commit count.
 2. `script/release.sh` is a dry run: universal build (arm64 + x86_64, minimum macOS 13.0), ad-hoc signed
-   bundle in `dist/release/Orc.app`, `dist/release/Orc-<VERSION>.dmg`, and, with the key present,
+   bundle in `dist/release/Chubi.app`, `dist/release/Chubi-<VERSION>.dmg`, and, with the key present,
    `dist/release/appcast.xml`. Nothing is uploaded.
 3. `script/release.sh --publish` additionally runs `gh release create v<VERSION>` in the releases repo
    with the DMG and `appcast.xml`.
 
 ## First install on a Mac without Developer ID
 
-1. Download the DMG from the releases page, open it, drag Orc to Applications.
-2. Clear the quarantine flag: `xattr -dr com.apple.quarantine /Applications/Orc.app`, or open Orc once and
+1. Download the DMG from the releases page, open it, drag Chubi to Applications.
+2. Clear the quarantine flag: `xattr -dr com.apple.quarantine /Applications/Chubi.app`, or open Chubi once and
    use System Settings > Privacy & Security > Open Anyway.
 
 ## Updates afterwards
 
-Orc checks once a day (Settings > Updates has a toggle and a "Check for Updates…" button; the app menu
+Chubi checks once a day (Settings > Updates has a toggle and a "Check for Updates…" button; the app menu
 has the same item). Sparkle downloads the DMG, verifies the EdDSA signature against the key in the app,
 replaces the app and relaunches. Updates downloaded by Sparkle are not quarantined, so no further
 Gatekeeper steps are needed.

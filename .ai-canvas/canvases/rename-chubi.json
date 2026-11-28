@@ -1,0 +1,57 @@
+{
+  "id": "rename-chubi",
+  "title": "Перейменування на Chubi",
+  "type": "tasks",
+  "icon": "smiley",
+  "order": 7,
+  "description": "NotchApps → Chubi (Чубі): нова назва та логотип",
+  "data": {
+    "summary": "Апка тепер Chubi. Bundle ID, теки з даними та інші ідентифікатори лишились старі (див. docs/claude-notch.md, розділ Name).",
+    "showProgress": true,
+    "links": [
+      {
+        "label": "Chat: rename to Chubi and new logo",
+        "url": "vscode://anthropic.claude-code/open?session=c8edb876-1312-480d-8ba9-662342e8fb50",
+        "kind": "chat"
+      }
+    ],
+    "groups": [
+      {
+        "id": "next",
+        "title": "Next",
+        "tasks": []
+      },
+      {
+        "id": "review",
+        "title": "In review",
+        "review": true,
+        "tasks": [
+          {
+            "id": "logo",
+            "title": "Логотип Chubi",
+            "done": true,
+            "note": "Кругла істота з чубчиком на фіолетовому тлі: `Assets/Chubi.svg` (для 16 і 32 px окремий `Chubi-small.svg`), іконка `Chubi.icns`, перегляд `Assets/ChubiIcon.png`, значок у меню-барі (`Views/ChubiGlyph.swift`) та іконка розширення браузера. Перегенерувати: `script/generate_app_icon.sh`."
+          },
+          {
+            "id": "rename",
+            "title": "Назва в апці",
+            "done": true,
+            "note": "Назва Chubi у `Chubi.app`, меню, налаштуваннях, запитах дозволів, розширенні браузера, плагіні Claude та документації. Старими лишились bundle ID `app.notchapps.mac`, теки NotchApps, посилання `notchapps://` і назва конектора Claude Desktop (`host:NotchApps`); повний список у `docs/claude-notch.md`, розділ Name."
+          },
+          {
+            "id": "build",
+            "title": "Збірка і запуск",
+            "done": true,
+            "note": "259 Swift-тестів і 24 тести конектора пройшли. Chubi запущено з `dist/Chubi.app`, дозвіл Screen Recording зберігся. `build_and_run.sh` зупиняє стару NotchApps. Стару копію в інших теках збірки не видалено."
+          }
+        ]
+      },
+      {
+        "id": "done",
+        "title": "Done",
+        "done": true,
+        "tasks": []
+      }
+    ]
+  }
+}

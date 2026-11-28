@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Chubi for 16 and 32 px: a bigger body, one forelock and plain eyes, so the face still reads. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#9180F8"/>
+      <stop offset="1" stop-color="#523CCB"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#sky)"/>
+  <g fill="#FFF8EF">
+    <path d="M 420 390
+             C 372 262, 440 130, 580 116
+             C 702 106, 800 184, 800 320
+             C 746 258, 672 232, 628 258
+             C 590 282, 586 330, 616 390
+             Z"/>
+    <ellipse cx="512" cy="598" rx="342" ry="282"/>
+  </g>
+  <ellipse cx="388" cy="580" rx="68" ry="92" fill="#2B1D52"/>
+  <ellipse cx="636" cy="580" rx="68" ry="92" fill="#2B1D52"/>
+</svg>

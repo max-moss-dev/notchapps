@@ -31,7 +31,7 @@ The card lifts from the app's frontmost window (else a small card at the top cen
 
 - Event or timer sources conform to `StatusIntegration` (`start`/`stop`; see `SpotifyIntegration`, `BrowserMusicIntegration`).
 - A `TaskIntegration` sets `flyBundleIDs` and a task new since the last poll flies in (the first poll never does).
-- Browser media comes through the NotchApps extension (`browser-extension/`, `BrowserMediaBridge`); see its README.
+- Browser media comes through the Chubi extension (`browser-extension/`, `BrowserMediaBridge`); see its README.
 
 ## Claude artifacts
 

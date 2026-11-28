@@ -16,7 +16,7 @@ final class ArtifactTimerIntegration: StatusIntegration {
     var id: String { Self.id }
     let name = "Claude artifact timer"
     let icon = "sparkles.rectangle.stack"
-    let summary = "A timer button on a Claude artifact (a task list, say) starts a timer in the notch, and the card flies in from the button. Needs the NotchApps browser extension."
+    let summary = "A timer button on a Claude artifact (a task list, say) starts a timer in the notch, and the card flies in from the button. Needs the Chubi browser extension."
     let category = IntegrationCategory.tasks
     let auth = IntegrationAuth.permission
     var isAuthorized: Bool { true }
@@ -74,7 +74,7 @@ final class ArtifactTimerIntegration: StatusIntegration {
     }
 
     var setup: IntegrationSetup? {
-        IntegrationSetup(note: "Needs the NotchApps browser extension (version 0.11 or later, reload it in chrome://extensions). An artifact starts a timer by posting a message to claude.ai; see docs/integrations.md, Claude artifacts.", button: nil, run: nil)
+        IntegrationSetup(note: "Needs the Chubi browser extension (version 0.11 or later, reload it in chrome://extensions). An artifact starts a timer by posting a message to claude.ai; see docs/integrations.md, Claude artifacts.", button: nil, run: nil)
     }
 
     func start() {

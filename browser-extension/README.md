@@ -1,4 +1,4 @@
-# NotchApps browser extension
+# Chubi browser extension
 
 Shows what plays in the browser (YouTube Music, YouTube, and any site that publishes a Media Session) in the notch, with
 Play/Pause, Next and Previous buttons. One Manifest V3 extension for Chrome, Dia, Arc, Brave, Edge and Vivaldi.
@@ -21,7 +21,7 @@ origin. The private key is not kept; the Web Store gives its own ID (see the boa
 
 ## Install (development)
 
-1. Run NotchApps once (it registers the host), switch on Settings → Integrations → Music and video in the browser.
+1. Run Chubi once (it registers the host), switch on Settings → Integrations → Music and video in the browser.
 2. Open `chrome://extensions` (`dia://extensions`, `arc://extensions`, …), turn on Developer mode, Load unpacked,
    pick `browser-extension/chromium` (or Settings → Show extension folder).
 3. Reload the tabs that were already open.

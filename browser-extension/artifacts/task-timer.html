@@ -110,7 +110,7 @@
     </div>
   </header>
 
-  <div class="link" id="link" data-state="wait" role="status">Looking for the NotchApps extension…</div>
+  <div class="link" id="link" data-state="wait" role="status">Looking for the Chubi extension…</div>
 
   <form id="addForm" autocomplete="off">
     <input type="text" id="newTask" placeholder="Add a task" aria-label="New task" maxlength="120">
@@ -166,7 +166,7 @@
   }
   const elapsed = () => (running ? (Date.now() - running.at) / 1000 : 0);
 
-  // MARK: NotchApps extension (messages to the top window; answers come back as { __notchapps: 'artifactState' })
+  // MARK: Chubi extension (messages to the top window; answers come back as { __notchapps: 'artifactState' })
 
   function post(message) {
     const targets = new Set([window.top, window.parent]);
@@ -176,10 +176,10 @@
   function setLink(state, extra) {
     const el = $('link');
     el.dataset.state = state;
-    el.textContent = state === 'on' ? 'Connected to NotchApps through the browser extension. Timers start in the notch.'
-      : state === 'desktop' ? 'Connected to NotchApps through the desktop app. Timers start in the notch; Stop in the notch will not stop the clock here.'
-      : state === 'off' ? 'No extension or desktop app found. Timer buttons open NotchApps through a link, which some viewers block.'
-      : 'Looking for NotchApps…';
+    el.textContent = state === 'on' ? 'Connected to Chubi through the browser extension. Timers start in the notch.'
+      : state === 'desktop' ? 'Connected to Chubi through the desktop app. Timers start in the notch; Stop in the notch will not stop the clock here.'
+      : state === 'off' ? 'No extension or desktop app found. Timer buttons open Chubi through a link, which some viewers block.'
+      : 'Looking for Chubi…';
     if (extra) el.append(extra);
   }
 
@@ -227,7 +227,7 @@
   }
 
   // Without the extension the timer button is a link (notchapps://timer/...) that the browser or the Claude app hands to
-  // NotchApps; with it, the click is intercepted and the message above carries the button's position for the fly-in.
+  // Chubi; with it, the click is intercepted and the message above carries the button's position for the fly-in.
   function startHref(task) { return 'notchapps://timer/start?title=' + encodeURIComponent(task.title); }
   const STOP_HREF = 'notchapps://timer/stop';
 

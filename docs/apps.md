@@ -1,6 +1,6 @@
 # Apps
 
-NotchApps ships built-in apps inside the app bundle. Each app is one island page in the notch. Claude Desktop and
+Chubi ships built-in apps inside the app bundle. Each app is one island page in the notch. Claude Desktop and
 Claude Code can also write and install custom island pages on request.
 
 | Folder | Name | What it does |
@@ -14,21 +14,21 @@ How the notch looks and behaves: [claude-notch.md](claude-notch.md).
 
 ## Custom apps from Claude Desktop
 
-Install `NotchApps.mcpb` in **Claude Desktop → Settings → Desktop app → Extensions → Manage → Advanced settings →
+Install `Chubi.mcpb` in **Claude Desktop → Settings → Desktop app → Extensions → Manage → Advanced settings →
 Install Extension…**. In the older layout, start in **Settings → Extensions**. Open a chat and ask Claude to
-create a miniapp in NotchApps. Enable the NotchApps tools in the chat if prompted. A NotchApps build with the
+create a miniapp in Chubi. Enable the NotchApps tools (the connector keeps the earlier name) in the chat if prompted. A Chubi build with the
 custom app loader shows successful installs in its launcher.
 
-The bundled extension is available in **NotchApps → Settings → Integrations → Claude Desktop**.
+The bundled extension is available in **Chubi → Settings → Integrations → Claude Desktop**.
 Drag the file onto Claude Desktop’s extension drop zone or click **Open in Claude…**.
 
 Build the bundle with `bash script/build_claude_desktop.sh`. It packages the server and its dependencies in
-`dist/NotchApps.mcpb`. The authoring tools read and save custom miniapps in NotchApps' local `ClaudeApps` directory.
+`dist/Chubi.mcpb`. The authoring tools read and save custom miniapps in Chubi's local `ClaudeApps` directory.
 
 ### Artifacts and the notch
 
-An Artifact opened in Claude Desktop (its panel or the app installed from it) reaches NotchApps through the
-extension. NotchApps must be running. Claude gets the working browser code from `get_notch_artifact_kit`; ask it to
+An Artifact opened in Claude Desktop (its panel or the app installed from it) reaches Chubi through the
+extension. Chubi must be running. Claude gets the working browser code from `get_notch_artifact_kit`; ask it to
 fly on the presses you name, or to share state with a miniapp.
 
 | Tool | What it does |
@@ -56,10 +56,10 @@ How it works, the protocol, build and test commands and troubleshooting: [claude
 
 ## Custom apps from Claude Code
 
-On the Mac that runs NotchApps, point Claude Code at the plugin inside the app bundle.
+On the Mac that runs Chubi, point Claude Code at the plugin inside the app bundle.
 
 ```sh
-claude --plugin-dir "/Applications/NotchApps.app/Contents/Resources/ClaudePlugin"
+claude --plugin-dir "/Applications/Chubi.app/Contents/Resources/ClaudePlugin"
 ```
 
 From a development checkout, use the plugin directory in the source tree.
@@ -68,7 +68,7 @@ From a development checkout, use the plugin directory in the source tree.
 claude --plugin-dir "$PWD/claude-plugin"
 ```
 
-Ask Claude to build or update an app for NotchApps in plain language, or invoke `/notchapps:create-app`.
+Ask Claude to build or update an app for Chubi in plain language, or invoke `/notchapps:create-app`.
 For ongoing use across sessions, install the plugin from this checkout.
 
 ```sh
@@ -77,7 +77,7 @@ claude plugin install notchapps@notchapps-local
 ```
 
 The plugin uses Python 3 to install a self-contained HTML page under
-`~/Library/Application Support/NotchApps/ClaudeApps/<id>/`. A compatible NotchApps build picks it up
+`~/Library/Application Support/NotchApps/ClaudeApps/<id>/`. A compatible Chubi build picks it up
 in the launcher without a restart. An update keeps the ID and its local data. The app can show native notch
 status and actions, and uses per-app storage. Published browser Artifacts use their existing integration.
 
@@ -87,7 +87,7 @@ Pomodoro's local storage, and Notes' `notes.json`, whose open to-dos Tasks impor
 ## Where things are
 
 - Source: `Apps/<folder>/` in this repo: `manifest.json`, `island.html`, `css/`, `js/`.
-- Bundle: `script/lib/bundle.sh` copies `Apps/` to `NotchApps.app/Contents/Resources/Apps/` (read only).
+- Bundle: `script/lib/bundle.sh` copies `Apps/` to `Chubi.app/Contents/Resources/Apps/` (read only).
 - Data: `~/Library/Application Support/NotchApps/Data/<folder>/` (`notch.getAppState` / `setAppState` write `state.json`
   there). Local storage is per app (`WKWebsiteDataStore(forIdentifier:)` from the manifest id).
 - Loader: `AppStore.reloadRuntimeMiniApps`, `AppStore.appsRootURL`.
@@ -120,7 +120,7 @@ the manifest's `permissions`.
 ## Working on an app
 
 ```bash
-NOTCHAPPS_APPS_DIR="$PWD/Apps" dist/NotchApps.app/Contents/MacOS/NotchApps
+NOTCHAPPS_APPS_DIR="$PWD/Apps" dist/Chubi.app/Contents/MacOS/Chubi
 ```
 
 With `NOTCHAPPS_APPS_DIR` set, apps load from that folder and reload when a file changes. `node --check` every script;

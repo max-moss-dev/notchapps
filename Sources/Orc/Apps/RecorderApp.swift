@@ -357,7 +357,7 @@ struct IslandRecorderApp: View {
                 }
                 if library.recordings.isEmpty {
                     NativeAppNotice(icon: "film", colors: [Self.red, Self.red], title: "No recordings yet",
-                                    detail: "Videos are saved in Movies → NotchApps and show here and in Media.")
+                                    detail: "Videos are saved in Movies → \(AppIdentity.folderName) and show here and in Media.")
                 } else {
                     IslandRecordingsStrip(service: service, store: store)
                 }

@@ -26,7 +26,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let allowed = [.authorized, .provisional].contains(settings.authorizationStatus) && settings.alertStyle != .none
             LogStore.shared.record(allowed ? .info : .warn, source: "host",
-                                   "Notifications: permission \(settings.authorizationStatus.rawValue), alert style \(settings.alertStyle.rawValue)\(allowed ? "" : "; macOS will not show Orc's banners, so Orc shows them inside its window")")
+                                   "Notifications: permission \(settings.authorizationStatus.rawValue), alert style \(settings.alertStyle.rawValue)\(allowed ? "" : "; macOS will not show Chubi's banners, so Chubi shows them inside its window")")
             DispatchQueue.main.async { self.canShowBanners = allowed }
         }
     }

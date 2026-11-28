@@ -158,7 +158,7 @@ struct IslandCalendarApp: View {
                                 action: "Allow calendar access") { feed.request() }
             case .denied:
                 NativeAppNotice(icon: "calendar.badge.exclamationmark", colors: Self.colors, title: "No access to calendars",
-                                detail: "Switch NotchApps on in System Settings → Privacy & Security → Calendars.",
+                                detail: "Switch Chubi on in System Settings → Privacy & Security → Calendars.",
                                 action: "Open System Settings") {
                     service.close(store: store)
                     PrivacyPane.open("Privacy_Calendars")

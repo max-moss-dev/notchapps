@@ -139,7 +139,7 @@ final class DeliveryServer: ObservableObject {
             parameters.allowLocalEndpointReuse = true
             let listener = try requested.flatMap(NWEndpoint.Port.init(rawValue:)).map { try NWListener(using: parameters, on: $0) }
                 ?? NWListener(using: parameters)
-            listener.service = NWListener.Service(name: Host.current().localizedName ?? "Orc", type: "_orc._tcp",
+            listener.service = NWListener.Service(name: Host.current().localizedName ?? AppIdentity.name, type: "_orc._tcp",
                                                   txtRecord: NWTXTRecord(["v": "1"]))
             listener.newConnectionHandler = { [weak self] connection in
                 MainActor.assumeIsolated { self?.accept(connection) }
@@ -314,7 +314,7 @@ final class DeliveryServer: ObservableObject {
         }
         guard let device = device(for: request) else {
             let wantsPage = request.method == "GET" && (request.header("accept") ?? "").contains("text/html")
-            return wantsPage ? .redirect("/pair") : .error("unauthorized", "Pair this device in Orc first", status: 401)
+            return wantsPage ? .redirect("/pair") : .error("unauthorized", "Pair this device in Chubi first", status: 401)
         }
         touch(device.id)
         let parts = request.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
@@ -367,7 +367,7 @@ final class DeliveryServer: ObservableObject {
         let body = request.jsonBody
         guard let pairing, pairing.expiresAt > now, let code = body["code"] as? String, code == pairing.code else {
             failedPairs[request.remoteHost, default: []].append(now)
-            return .error("invalid_code", "The code is wrong or expired. Start pairing again in Orc.", status: 403)
+            return .error("invalid_code", "The code is wrong or expired. Start pairing again in Chubi.", status: 403)
         }
         self.pairing = nil
         let token = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
@@ -652,7 +652,7 @@ final class DeliveryServer: ObservableObject {
                 for socket in sockets.values where socket.openedApp == appID {
                     send(["type": "reload", "appId": appID.uuidString, "version": version], to: socket)
                 }
-                appendLog(device: "Orc", app: app.name, level: "reload", text: "Files changed, reloading devices")
+                appendLog(device: AppIdentity.name, app: app.name, level: "reload", text: "Files changed, reloading devices")
             }
             versions[appID] = version
         }

@@ -3,10 +3,13 @@
 
 # Swift product (target and module stay "Orc" for now); the bundle and its executable are APP_NAME.
 PRODUCT_NAME="Orc"
-APP_NAME="NotchApps"
+APP_NAME="Chubi"
+# The app's earlier name: build_and_run.sh stops and removes a copy still called that.
+LEGACY_APP_NAME="NotchApps"
+# Kept across the rename on purpose: macOS permissions and settings are tied to it.
 BUNDLE_ID="app.notchapps.mac"
 MIN_SYSTEM_VERSION="13.0"
-# No update feed until NotchApps has its own releases repo: Orc's feed would replace this app with Orc.
+# No update feed until Chubi has its own releases repo: Orc's feed would replace this app with Orc.
 RELEASES_REPO="${NOTCHAPPS_RELEASES_REPO:-}"
 FEED_URL="https://github.com/$RELEASES_REPO/releases/latest/download/appcast.xml"
 SPARKLE_KEY_FILE="$ROOT_DIR/script/sparkle_public_key.txt"
@@ -72,8 +75,10 @@ write_info_plist() {
   </array>
   <key>CFBundleName</key>
   <string>$APP_NAME</string>
+  <key>CFBundleDisplayName</key>
+  <string>$APP_NAME</string>
   <key>CFBundleIconFile</key>
-  <string>Orc.icns</string>
+  <string>$APP_NAME.icns</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -87,11 +92,11 @@ write_info_plist() {
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>NotchApps reads the title of YouTube and YouTube Music tabs in your browser to show the song in the notch.</string>
+  <string>$APP_NAME reads the title of YouTube and YouTube Music tabs in your browser to show the song in the notch.</string>
   <key>NSRemindersUsageDescription</key>
-  <string>NotchApps shows the reminders that are due in the notch and marks them done when you press Done.</string>
+  <string>$APP_NAME shows the reminders that are due in the notch and marks them done when you press Done.</string>
   <key>NSRemindersFullAccessUsageDescription</key>
-  <string>NotchApps shows the reminders that are due in the notch and marks them done when you press Done.</string>
+  <string>$APP_NAME shows the reminders that are due in the notch and marks them done when you press Done.</string>
   <key>NSCameraUsageDescription</key>
   <string>Mirror shows the camera in the notch while its page is open; mini apps use it only when you start them.</string>
   <key>NSMicrophoneUsageDescription</key>
@@ -111,7 +116,7 @@ PLIST
 }
 
 # assemble_bundle <app_bundle> <built_binary>
-# Lays out Orc.app (Info.plist, icon, binary, Sparkle.framework) and ad-hoc signs it inside-out, with a designated
+# Lays out Chubi.app (Info.plist, icon, binary, Sparkle.framework) and ad-hoc signs it inside-out, with a designated
 # requirement fixed to the bundle id so privacy grants survive rebuilds.
 assemble_bundle() (
   local bundle="$1" binary="$2"
@@ -123,11 +128,11 @@ assemble_bundle() (
   local extension_stage
   extension_stage="$(mktemp -d "${TMPDIR:-/tmp}/notchapps-extension.XXXXXXXX")" || return 1
   trap 'rm -rf "$extension_stage"' EXIT
-  bash "$ROOT_DIR/script/build_claude_desktop.sh" "$extension_stage/NotchApps.mcpb" || return 1
+  bash "$ROOT_DIR/script/build_claude_desktop.sh" "$extension_stage/$APP_NAME.mcpb" || return 1
 
   rm -rf "$bundle"
   mkdir -p "$contents/MacOS" "$contents/Resources" "$contents/Frameworks"
-  cp "$ROOT_DIR/Assets/Orc.icns" "$contents/Resources/Orc.icns"
+  cp "$ROOT_DIR/Assets/$APP_NAME.icns" "$contents/Resources/$APP_NAME.icns"
   cp "$binary" "$contents/MacOS/$APP_NAME"
   chmod +x "$contents/MacOS/$APP_NAME"
   # The browser extension's native messaging host, built by the same `swift build` next to the app's binary.
@@ -137,8 +142,8 @@ assemble_bundle() (
   [[ -d "$ROOT_DIR/browser-extension/chromium" ]] && ditto "$ROOT_DIR/browser-extension/chromium" "$contents/Resources/BrowserExtension"
   # The Claude Code plugin also ships with the app for users without a source checkout.
   ditto "$ROOT_DIR/claude-plugin" "$contents/Resources/ClaudePlugin"
-  cp "$extension_stage/NotchApps.mcpb" "$contents/Resources/NotchApps.mcpb"
-  # The apps NotchApps ships (island pages), read only inside the bundle.
+  cp "$extension_stage/$APP_NAME.mcpb" "$contents/Resources/$APP_NAME.mcpb"
+  # The apps Chubi ships (island pages), read only inside the bundle.
   rm -rf "$contents/Resources/Apps"
   [[ -d "$ROOT_DIR/Apps" ]] && ditto "$ROOT_DIR/Apps" "$contents/Resources/Apps"
   write_info_plist "$contents/Info.plist"

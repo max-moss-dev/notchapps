@@ -186,7 +186,7 @@ enum NotionWidgetPage {
 
     function render() {
       const list = document.getElementById('list');
-      if (!data.connected) { list.innerHTML = '<div class="note">Connect Notion in NotchApps: Settings → Integrations → Notion.</div>'; return; }
+      if (!data.connected) { list.innerHTML = '<div class="note">Connect Notion in Chubi: Settings → Integrations → Notion.</div>'; return; }
       if (data.error) { list.innerHTML = '<div class="note"></div>'; list.firstChild.textContent = data.error; return; }
       if (!data.tasks.length) { list.innerHTML = '<div class="note">No open tasks.</div>'; return; }
       list.innerHTML = '';
@@ -217,7 +217,7 @@ enum NotionWidgetPage {
       api('/notion/stop', {}).then(() => setTimeout(refresh, 300));
     }
 
-    function refresh() { api('/notion/tasks').then(d => { data = d; render(); }).catch(() => { data = { connected: true, tasks: [], running: [], error: 'NotchApps is not running.' }; render(); }); }
+    function refresh() { api('/notion/tasks').then(d => { data = d; render(); }).catch(() => { data = { connected: true, tasks: [], running: [], error: 'Chubi is not running.' }; render(); }); }
     setInterval(() => { for (const c of document.querySelectorAll('.clock')) c.textContent = clock(Date.now() - Number(c.dataset.at)); }, 1000);
     setInterval(refresh, 5000);
     refresh();
