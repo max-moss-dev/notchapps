@@ -3,23 +3,12 @@ import SwiftUI
 /// The launcher behind + in the open island: every island app as a tile. A tile opens the app's island page (or card)
 /// right here, to start something. Apps already running something are not offered.
 /// Right-click a tile (`IslandAppMenu`): a bundled app can be hidden and brought back from the "Hidden" tile; an app made
-/// by Claude can be deleted, confirmed on its own tile (`IslandDeleteTile`).
+/// by Claude can be deleted.
 struct IslandLauncher: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
     /// For the count of what was copied since the Clipboard page was last open.
     @ObservedObject private var clipboard = ClipboardHistory.shared
-
-    @State private var problem: String?
-
-    private func delete(_ app: MiniAppDefinition) {
-        do {
-            try withAnimation(OrcMotion.snappy) { try store.deleteClaudeApp(app) }
-            service.deleteCandidate = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
 
     private func hide(_ app: MiniAppDefinition, _ hidden: Bool) {
         withAnimation(OrcMotion.snappy) {
@@ -32,7 +21,7 @@ struct IslandLauncher: View {
         let apps = service.launcherApps(in: store)
         let hidden = service.hiddenLauncherApps(in: store)
         let running = Set(service.runningApps(in: store).map(\.id))
-        Group {
+        VStack(spacing: 0) {
             if apps.isEmpty && hidden.isEmpty {
                 Text("No apps in the island")
                     .font(.system(size: 12)).foregroundStyle(IslandLamp.cream.opacity(0.45))
@@ -40,17 +29,11 @@ struct IslandLauncher: View {
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: IslandGeometry.launcherColumns), spacing: 6) {
                     ForEach(apps, id: \.id) { app in
-                        if service.deleteCandidate == app.id {
-                            IslandDeleteTile(name: app.name, problem: problem,
-                                             confirm: { delete(app) },
-                                             cancel: { withAnimation(OrcMotion.snappy) { service.deleteCandidate = nil } })
-                        } else {
-                            IslandLauncherTile(app: app, running: running.contains(app.id),
-                                               badge: app.nativeApp == .clipboard ? clipboard.unseenCount : 0) {
-                                withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
-                            }
-                            .islandMenu(appID: app.id, store: store)
+                        IslandLauncherTile(app: app, running: running.contains(app.id),
+                                           badge: app.nativeApp == .clipboard ? clipboard.unseenCount : 0) {
+                            withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                         }
+                        .islandMenu(appID: app.id, store: store)
                     }
                     if !hidden.isEmpty {
                         IslandHiddenTile(count: hidden.count, open: service.showsHiddenApps) {
@@ -65,8 +48,14 @@ struct IslandLauncher: View {
                 }
                 // The tiles keep their size, centred, however wide the island is.
                 .frame(maxWidth: 440)
-                // Delete is asked from the right-click menu: an earlier failure is not this request's.
-                .onChangeCompat(of: service.deleteCandidate) { _ in problem = nil }
+            }
+            if let problem = service.deleteProblem {
+                Text(problem)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 1, green: 0.55, blue: 0.5))
+                    .lineLimit(1)
+                    .frame(height: IslandGeometry.launcherProblem)
+                    .help(problem)
             }
         }
         .frame(maxWidth: .infinity)
@@ -200,43 +189,6 @@ struct IslandLauncherTile: View {
             if inside { hoverStart = Date() }
             hovering = inside
         }
-    }
-}
-
-/// The tile of an app about to be deleted: it asks once, in its own place.
-struct IslandDeleteTile: View {
-    let name: String
-    var problem: String?
-    let confirm: () -> Void
-    let cancel: () -> Void
-
-    var body: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 8) {
-                circle("trash.fill", Color(red: 0.93, green: 0.30, blue: 0.30), "Move \(name) to the Trash", confirm)
-                circle("arrow.uturn.backward", Color.white.opacity(0.18), "Keep \(name)", cancel)
-            }
-            .frame(height: 38)
-            Text(problem ?? "Delete?")
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(Color(red: 1, green: 0.55, blue: 0.5))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, minHeight: IslandGeometry.launcherTile)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(red: 0.93, green: 0.30, blue: 0.30).opacity(0.13)))
-        .help(problem ?? "\(name) goes to the Trash with what it saved")
-    }
-
-    private func circle(_ icon: String, _ color: Color, _ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(color))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .accessibilityLabel(title)
     }
 }
 

@@ -127,7 +127,6 @@ struct NativeIslandCard: View {
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12)
         .contentShape(Rectangle())
         .onTapGesture { service.openApp(app.id, store: store) }
-        .contextMenu { IslandAppContextMenu(appID: app.id, store: store) }
     }
 }
 
@@ -329,15 +328,6 @@ struct IslandActivityRow: View {
         // A soft highlight under the pointer says the row can be clicked (it opens the app's page).
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(IslandLamp.warm.opacity(hovering ? 0.07 : 0)).padding(.horizontal, -8))
         .contentShape(Rectangle())
-        .contextMenu {
-            if !activity.waits {
-                Button {
-                    withAnimation(OrcMotion.snappy) { service.dismiss(activity) }
-                } label: {
-                    Label("Hide activity", systemImage: "eye.slash")
-                }
-            }
-        }
         .onHover { hovering = $0 }
         .animation(IslandLamp.hover, value: hovering)
     }

@@ -190,7 +190,8 @@ private struct IslandResizeCatcher: NSViewRepresentable {
             NSCursor.arrow.set()
         }
 
-        override func rightMouseDown(with event: NSEvent) { IslandMenuPanel.show(appID: nil) }
+        // The edges have no menu, and the press goes no further.
+        override func rightMouseDown(with event: NSEvent) {}
 
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2 { owner?.doubleClick(); start = nil; return }

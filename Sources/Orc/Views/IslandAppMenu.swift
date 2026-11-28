@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// What the right-click menu of an app in the island offers, in one place for the SwiftUI views (rows, header icons,
-/// tiles, native cards) and the island's web pages (`OrcWebView.islandAppID`).
+/// What the right-click menu of an app's tile on the launcher offers.
 @MainActor
 enum IslandAppMenu {
     struct Item {
@@ -12,7 +11,7 @@ enum IslandAppMenu {
         var run: () -> Void
     }
 
-    /// The island's settings, offered by every right-click menu in the island.
+    /// The island's settings, at the end of every tile's menu.
     static func settingsItem(store: AppStore) -> Item {
         Item(title: "Settings…", icon: "slider.horizontal.3") {
             withAnimation(IslandMotion.open) { IslandService.shared.openSettings(store: store) }
@@ -34,14 +33,11 @@ enum IslandAppMenu {
         }
         var delete: [Item] = []
         if let app = store.miniApp(with: appID), store.isDeletable(app) {
-            // The launcher asks once more on the app's tile: an alert would open behind the island.
-            delete.append(Item(title: "Delete app…", icon: "trash") {
-                withAnimation(IslandMotion.swipe) {
-                    if !service.isOpen { service.setOpen(true, store: store, at: .launcher) }
-                    service.setPinned(true, store: store)
-                    service.select(.launcher, store: store)
-                    service.deleteCandidate = appID
-                }
+            // No second question: the app goes to the Trash, where it can be taken back.
+            delete.append(Item(title: "Delete app", icon: "trash") {
+                // The pointer is on the menu, maybe off the island: it stays open to show the tile go.
+                service.waitsForPointer = true
+                withAnimation(OrcMotion.snappy) { service.delete(app, store: store) }
             })
         }
         var hide: [Item] = []
@@ -52,60 +48,5 @@ enum IslandAppMenu {
             })
         }
         return [close, hide, delete, [settingsItem(store: store)]].filter { !$0.isEmpty }
-    }
-
-    /// The same menu for an AppKit view (the island's web pages), with the app's name and icon on top.
-    static func fill(_ menu: NSMenu, appID: UUID, reload: (() -> Void)?) {
-        menu.removeAllItems()
-        if let app = AppStore.shared.miniApp(with: appID) {
-            let title = NSMenuItem(title: app.name, action: nil, keyEquivalent: "")
-            title.image = NSImage(systemSymbolName: app.icon.isEmpty ? "app.dashed" : app.icon, accessibilityDescription: nil)
-            title.isEnabled = false
-            menu.addItem(title)
-            menu.addItem(.separator())
-        }
-        var groups = groups(for: appID)
-        if let reload { groups.insert([Item(title: "Reload", icon: "arrow.clockwise", run: reload)], at: 1) }
-        for (index, group) in groups.enumerated() {
-            if index > 0 { menu.addItem(.separator()) }
-            for item in group { menu.addItem(ClosureMenuItem(item)) }
-        }
-    }
-}
-
-/// A menu item that runs a closure.
-final class ClosureMenuItem: NSMenuItem {
-    private let run: () -> Void
-
-    @MainActor init(_ item: IslandAppMenu.Item) {
-        run = item.run
-        super.init(title: item.title, action: #selector(fire), keyEquivalent: "")
-        target = self
-        image = NSImage(systemSymbolName: item.icon, accessibilityDescription: nil)
-        isEnabled = item.enabled
-    }
-
-    required init(coder: NSCoder) { fatalError("not used") }
-
-    @objc private func fire() { run() }
-}
-
-/// The island app menu as a SwiftUI context menu: the app's name on top, then each group with icons.
-struct IslandAppContextMenu: View {
-    let appID: UUID
-    @ObservedObject var store: AppStore
-
-    var body: some View {
-        if let app = store.miniApp(with: appID) {
-            Label(app.name, systemImage: app.icon.isEmpty ? "app.dashed" : app.icon).labelStyle(.titleAndIcon).disabled(true)
-            Divider()
-        }
-        let groups = IslandAppMenu.groups(for: appID, store: store)
-        ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-            if index > 0 { Divider() }
-            ForEach(Array(group.enumerated()), id: \.offset) { _, item in
-                Button(action: item.run) { Label(item.title, systemImage: item.icon).labelStyle(.titleAndIcon) }.disabled(!item.enabled)
-            }
-        }
     }
 }

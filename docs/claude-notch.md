@@ -22,12 +22,15 @@ the file shelf and its landing pad come from Orc (`../orc`).
 - **Double click** on an empty spot or an edge of the open island: on an island dragged larger it brings back the normal
   open size and takes the pin off; otherwise it pins the island or lets it go (not on the settings). The island stays
   open either way.
-- **Right click** anywhere on the notch offers Settings…, below the app's own items where there is an app.
+- **Right click** opens a menu only on a launcher tile; the rest of the notch has none.
 - **Running apps:** an app runs once it is opened from the launcher, or when something outside starts it (a Claude
-  session, media, a timer or any live status). A sideways swipe moves only between the running apps and the Activity
-  page (listed while something is going on); from the launcher it enters the first or the last of them, a swipe down
-  opens the launcher. The round close button ends the app on screen: its activities are dismissed and it leaves the
-  swipe. The launcher marks the running apps and dims the others.
+  session, media, a timer or any live status). A sideways swipe follows the header: the apps list, the Activity page
+  (listed while something is going on), then the running apps. Going left from the first of them opens the apps list;
+  going right from the list enters the first. A swipe down anywhere on the island opens the list too, unless the content
+  under the pointer can scroll that way (a swipe that starts in the header always counts); swiping down (or up) on the
+  list returns to the page it was opened from. A mouse wheel does the same, with the first notch of a turn. The round
+  close button ends the app on screen: its activities are dismissed and it leaves the swipe. The launcher marks the
+  running apps and dims the others.
 - **Size of a page:** each app opens at the least room it needs. Native pages report their content height within limits
   per app (`IslandGeometry.nativeHeight`); web pages are measured by the host unless they call `notch.island.resize`.
 - **Resizing** (`Views/IslandResizeHandles.swift`): drag an edge, a bottom corner or any empty spot, inside web pages
@@ -86,8 +89,9 @@ At login, Hotkey. "More…" opens the detailed window.
 
 ## Apps made by Claude
 
-A red cross on the tile in the launcher (on hover), or "Delete app…" in the app's menu, asks once and moves the app and
-its data to the Trash. Bundled apps cannot be deleted.
+"Delete app" in the right-click menu of its launcher tile removes the tile at once, without another question, and moves
+the app and its data to the Trash in the background; if that fails the tile comes back with the reason under the tiles.
+Bundled apps cannot be deleted.
 
 The notch knows about a page's timer only when the page publishes it with `notch.island.update({title, endsAt,
 duration, actions})` and ends it with `notch.island.end()`. The extension's instructions (1.4.0), the artifact kit and

@@ -18,11 +18,11 @@ final class IslandMenuPanel {
         var run: () -> Void
     }
 
-    /// The app's menu (close, hide, delete, settings); without an app, the settings alone.
-    static func show(appID: UUID?, store: AppStore = .shared) {
-        let items = appID.map { IslandAppMenu.groups(for: $0, store: store) } ?? [[IslandAppMenu.settingsItem(store: store)]]
+    /// The app's menu (close, hide, delete, settings).
+    static func show(appID: UUID, store: AppStore = .shared) {
+        let items = IslandAppMenu.groups(for: appID, store: store)
         let groups = items.map { $0.map { Entry(title: $0.title, icon: $0.icon, enabled: $0.enabled, run: $0.run) } }
-        shared.present(title: appID.flatMap { store.miniApp(with: $0)?.name }, groups: groups, at: NSEvent.mouseLocation)
+        shared.present(title: store.miniApp(with: appID)?.name, groups: groups, at: NSEvent.mouseLocation)
     }
 
     var isShown: Bool { panel != nil }
