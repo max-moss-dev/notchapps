@@ -211,6 +211,11 @@ struct IslandView: View {
                 hudRow(hud)
             } else if phase == .compact || phase == .preview, let first = service.compactActivity {
                 compactRow(first)
+            } else if phase == .banner, recordingStop != nil {
+                // An announcement leaves the row empty: a running recording keeps its Stop there.
+                IslandRecordingStop(strip: geometry.stripHeight) { stopRecording() }
+                    .padding(.trailing, IslandGeometry.earPadding)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 Color.clear
             }
@@ -340,9 +345,20 @@ struct IslandView: View {
         if phase == .preview, geometry.hasNotch { let ear = service.previewEar(in: store); ears = (ear, ear) }
         return IslandCompactFace(activity: shown, app: store.miniApp(with: shown.appID), notch: geometry.notch, ears: ears,
                                  title: service.compactTitle(for: shown.content, in: store), floating: geometry.floating,
-                                 strip: geometry.stripHeight)
+                                 strip: geometry.stripHeight, stop: recordingStop)
             .id(shown.id)
             .transition(IslandMotion.ears)
+    }
+
+    /// The closed island's Stop, while a screen recording runs.
+    private var recordingStop: (() -> Void)? {
+        service.recordingActivity(in: store) == nil ? nil : { stopRecording() }
+    }
+
+    private func stopRecording() {
+        service.stopRecording(store: store)
+        // The press made the island's panel take the keyboard; the island stays closed, so it goes straight back.
+        IslandController.shared.returnFocusIfClosed()
     }
 
     /// A system change in the notch row itself, like the macOS overlay moved into the notch: symbol and name on the

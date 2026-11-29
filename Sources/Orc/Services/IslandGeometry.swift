@@ -25,6 +25,8 @@ struct IslandGeometry: Equatable {
     /// Cover art in the open media card, and the card's height (top padding, cover, gap, line, gap, controls, bottom).
     static let mediaArtwork: CGFloat = 64
     static let mediaCardHeight: CGFloat = 8 + 64 + 12 + 14 + 12 + 44 + 10
+    /// The room of a recording's Stop in the closed island: its round button with a little air to press on.
+    static let recordingStop: CGFloat = 20
     static var equalizerWidth: CGFloat { equalizerBar * 5 + equalizerGap * 4 }
     /// The outward curves where the notch island's top meets the menu bar, like the notch's own shoulders.
     static let flare: CGFloat = 12

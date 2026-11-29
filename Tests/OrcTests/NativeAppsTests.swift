@@ -242,6 +242,54 @@ private func temporaryFolder() -> URL {
 }
 
 @MainActor
+@Suite struct BrightnessHUDTests {
+    @Test func automaticBrightnessStaysQuiet() {
+        // Read on the owner's Mac with automatic brightness on and nobody touching it, one look every 0.3 s.
+        let drift: [Float] = [0.75, 0.749, 0.7441, 0.7383, 0.7354, 0.7295, 0.7266, 0.7207, 0.7168, 0.7139, 0.709, 0.7051,
+                              0.6807, 0.6738, 0.668, 0.6621, 0.6553, 0.6504, 0.6445, 0.6396, 0.6338, 0.6289, 0.624,
+                              0.6182, 0.6104, 0.6045, 0.5977, 0.5928, 0.5869, 0.5811, 0.5762, 0.5732]
+        // (0.7051 → 0.6807 is the gap between the two readings, not one step.)
+        for (last, value) in zip(drift, drift.dropFirst()) where last != 0.7051 {
+            #expect(!SystemHUD.showsBrightness(from: last, to: value), "\(last) → \(value)")
+        }
+    }
+
+    @Test func aPressOfABrightnessKeyShows() {
+        #expect(SystemHUD.showsBrightness(from: 0.5, to: 0.5625))
+        #expect(SystemHUD.showsBrightness(from: 0.5, to: 0.4375))
+        #expect(SystemHUD.showsBrightness(from: 0.5, to: 0.5156))
+    }
+}
+
+@Suite struct RecordingStopTests {
+    private func activity(_ appID: UUID, key: String, actions: [String] = ["stop"]) -> IslandService.Activity {
+        var content = IslandContent(icon: "record.circle.fill", title: "Recording")
+        content.startedAt = Date()
+        content.actions = actions.map { .init(id: $0, title: $0) }
+        return IslandService.Activity(appID: appID, key: key, content: content, updatedAt: Date())
+    }
+
+    @Test func onlyTheRecordersRunningRecordingGetsAStop() {
+        let recorder = UUID(), other = UUID()
+        let rows = [activity(other, key: ScreenRecorder.activityKey), activity(recorder, key: "else"),
+                    activity(recorder, key: ScreenRecorder.activityKey)]
+        #expect(IslandService.recording(in: rows, recorder: recorder)?.id == rows[2].id)
+        #expect(IslandService.recording(in: Array(rows.prefix(2)), recorder: recorder) == nil)
+        #expect(IslandService.recording(in: rows, recorder: nil) == nil)
+        #expect(IslandService.recording(in: [activity(recorder, key: ScreenRecorder.activityKey, actions: [])], recorder: recorder) == nil)
+    }
+
+    @MainActor @Test func theRightEarMakesRoomForTheStop() {
+        var content = IslandContent(title: "Song")
+        content.startedAt = Date().addingTimeInterval(-65)
+        let without = IslandService.ears(for: content), with = IslandService.ears(for: content, stop: true)
+        #expect(with.left == without.left)
+        #expect(with.right > without.right)
+        #expect(with.right >= IslandGeometry.notchGap + IslandService.valueWidth(content) + IslandGeometry.chipSpacing
+                + IslandGeometry.recordingStop + IslandGeometry.earPadding)
+    }
+}
+
 @Suite struct RunningStripTests {
     @Test func aLongRowKeepsTheWayToAllAppsAndThePageOnScreen() {
         let apps = (0..<9).map { _ in IslandService.Page.app(UUID()) }

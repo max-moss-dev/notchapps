@@ -502,11 +502,33 @@ final class IslandService: ObservableObject {
     /// and still runs (ambient ones only when nothing else does). No app has a place of its own ahead of the others.
     private var miniActivity: Activity? {
         let live = live
+        // A screen recording holds the closed island while it runs, so its time stands beside its Stop.
+        if let recording = recordingActivity(in: .shared), live.contains(where: { $0.id == recording.id }) { return recording }
         if AppStore.shared.settings.islandMiniFollowsOpened ?? true, let leftAppID, let own = process(of: leftAppID, in: live) {
             return own
         }
         // Newest first, so the last one has been running the longest.
         return Self.preferPlaying(live.last { $0.content.level != .ambient } ?? live.last, in: live)
+    }
+
+    /// The screen recording that runs, if one does. The closed island shows a Stop for it whatever else it shows,
+    /// even after the recording's row was closed: closing a row does not stop the recording.
+    func recordingActivity(in store: AppStore) -> Activity? {
+        Self.recording(in: activities, recorder: app(.recorder, in: store)?.id)
+    }
+
+    nonisolated static func recording(in activities: [Activity], recorder: UUID?) -> Activity? {
+        guard let recorder else { return nil }
+        return activities.first {
+            $0.appID == recorder && $0.key == ScreenRecorder.activityKey && $0.content.actions.contains { $0.id == "stop" }
+        }
+    }
+
+    /// The closed island's Stop was pressed.
+    func stopRecording(store: AppStore) {
+        guard let recording = recordingActivity(in: store),
+              let stop = recording.content.actions.first(where: { $0.id == "stop" }) else { return }
+        sendAction(stop, to: recording.appID, key: recording.key, store: store)
     }
 
     /// The app's own running process; the Claude app's are the sessions of the coding agents.
@@ -1104,7 +1126,7 @@ final class IslandService: ObservableObject {
         let holder = compactActivity
         guard current != .banner, isShown(activity), holder == nil || holder?.appID == appID else { return now }
         let size = compactSize(for: held.content, in: store)
-        let ears = Self.ears(for: held.content)
+        let ears = ears(showing: held.content, in: store)
         let shift = geometry.hasNotch ? (ears.right - ears.left) / 2 : 0
         return FlightLanding(rect: geometry.screenRect(for: size).offsetBy(dx: shift, dy: 0),
                              radius: radius(for: .compact), activity: activity)
@@ -1325,13 +1347,21 @@ final class IslandService: ObservableObject {
     /// the activity's mark left of the camera, its value right of it.
     func compactEars(in store: AppStore) -> (left: CGFloat, right: CGFloat) {
         guard let content = compactActivity?.content else { return (IslandGeometry.earWidth, IslandGeometry.earWidth) }
-        return Self.ears(for: content)
+        return ears(showing: content, in: store)
     }
 
-    static func ears(for content: IslandContent) -> (left: CGFloat, right: CGFloat) {
+    /// The ears for `content` as the closed island draws it now: with the Stop while a recording runs.
+    func ears(showing content: IslandContent, in store: AppStore) -> (left: CGFloat, right: CGFloat) {
+        Self.ears(for: content, stop: recordingActivity(in: store) != nil)
+    }
+
+    /// `stop`: the right ear also holds a recording's Stop, after the value.
+    static func ears(for content: IslandContent, stop: Bool = false) -> (left: CGFloat, right: CGFloat) {
         let pad = IslandGeometry.earPadding, gap = IslandGeometry.notchGap
         let left = pad + Self.glyphWidth(content) + gap
-        let right = gap + Self.valueWidth(content) + pad
+        let value = Self.valueWidth(content)
+        let button = stop ? IslandGeometry.recordingStop + (value > 0 ? IslandGeometry.chipSpacing : 0) : 0
+        let right = gap + value + button + pad
         return (max(IslandGeometry.earWidth, ceil(left)), max(IslandGeometry.earWidth, ceil(right)))
     }
 
@@ -1346,7 +1376,7 @@ final class IslandService: ObservableObject {
 
     /// The closed island showing `content`.
     func compactSize(for content: IslandContent, in store: AppStore) -> CGSize {
-        let ears = Self.ears(for: content)
+        let ears = ears(showing: content, in: store)
         guard geometry.floating else { return CGSize(width: geometry.notch.width + ears.left + ears.right, height: geometry.stripHeight) }
         let middle = compactTitle(for: content, in: store)?.width ?? 14
         return CGSize(width: ears.left + middle + ears.right, height: geometry.stripHeight)
@@ -2300,6 +2330,14 @@ final class IslandController {
         if !NSApp.isActive { appBeforeFocus = NSWorkspace.shared.frontmostApplication }
         else if let key = NSApp.keyWindow, key !== panel { windowBeforeFocus = key }
         panel.makeKey()
+    }
+
+    /// A control of the closed island took a press: the keyboard goes back to where it was.
+    func returnFocusIfClosed() {
+        guard !service.isOpen, let panel, panel.isKeyWindow else { return }
+        // The panel never activates the app, so the app in front is still the one that had the keyboard.
+        if !NSApp.isActive { appBeforeFocus = NSWorkspace.shared.frontmostApplication }
+        returnFocus()
     }
 
     /// Hands the keyboard back when the island closes. Without this an island opened over another window kept it.

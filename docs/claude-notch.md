@@ -31,6 +31,11 @@ These keep the old name, because permissions, data or published pages hang on th
 - **Closed with activity:** mark, short title (floating only) and value. What waits for the user comes first; else the
   process of the app the island was closed on; if that app runs nothing, the process that started first. No app,
   Claude included, goes ahead of the others.
+- **While the screen is recorded:** the closed island shows the recording (a question or an alarm still goes first) and a
+  round red Stop at its right end; pressing it stops without opening the island. Whatever else holds the row, and during
+  an announcement, the Stop stays. A recording announces nothing and sends no wave.
+- **Brightness bar:** only for a deliberate change (a key, a slider). Automatic brightness creeps in small steps and
+  stays out of the notch (`SystemHUD.brightnessStep`).
 - **Open:** a header, then the page. Left: back and the page's name. Middle (under a camera notch, left): the switcher,
   all apps first, then the running ones. Right: quiet one-colour buttons, pin, settings and, on an app page, a close
   button that is always the outermost and a little larger. The pin leans while off and stands upright when on; nothing
@@ -77,7 +82,7 @@ These keep the old name, because permissions, data or published pages hang on th
 | Tasks | A short list; one task runs at a time and the closed notch counts its whole time, with Pause and Done | `Apps/TasksApp.swift` |
 | Calendar | A month and a day's events from the macOS calendars; a countdown 10 minutes before a meeting, Join when it has a video link | `Apps/CalendarApp.swift` |
 | Clipboard | The last 60 copied texts, links, pictures and files; click to copy again, pause, clear | `Apps/ClipboardApp.swift` |
-| Recorder | Records the display under the pointer to Movies → NotchApps, microphone optional; time and Stop in the notch | `Apps/RecorderApp.swift` |
+| Recorder | Records the display under the pointer to Movies → NotchApps, microphone optional; while it runs the closed notch shows its time and a Stop | `Apps/RecorderApp.swift` |
 | Mirror | The camera, only while the page is on screen | `Apps/MirrorApp.swift` |
 | Memory & CPU | Unchanged web page | `Apps/running-apps` |
 
