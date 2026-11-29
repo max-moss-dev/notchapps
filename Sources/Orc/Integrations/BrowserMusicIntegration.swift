@@ -84,7 +84,7 @@ final class BrowserMusicIntegration: StatusIntegration {
     func authorize() async throws {
         for browser in Self.browsers where Self.isRunning(browser) {
             let (_, error) = Self.run("tell application \"\(browser.appName)\" to return name")
-            if error == -1743 { throw IntegrationError.server("Allow NotchApps to control \(browser.appName) in System Settings → Privacy & Security → Automation.") }
+            if error == -1743 { throw IntegrationError.server("Allow Chubi to control \(browser.appName) in System Settings → Privacy & Security → Automation.") }
         }
     }
 
@@ -170,7 +170,7 @@ final class BrowserMusicIntegration: StatusIntegration {
             return IntegrationSetup(note: "Browser extension connected.", button: nil, run: nil)
         }
         return IntegrationSetup(
-            note: "For play, pause and next, add the NotchApps extension: open chrome://extensions (dia://extensions, arc://extensions), turn on Developer mode, Load unpacked, and pick the folder.",
+            note: "For play, pause and next, add the Chubi extension: open chrome://extensions (dia://extensions, arc://extensions), turn on Developer mode, Load unpacked, and pick the folder.",
             button: "Show extension folder",
             run: {
                 let folder = Bundle.main.resourceURL?.appendingPathComponent("BrowserExtension")

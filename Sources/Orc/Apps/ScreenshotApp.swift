@@ -222,7 +222,7 @@ struct IslandScreenshotApp: View {
                 }
             } else {
                 NativeAppNotice(icon: "camera.viewfinder", colors: [Self.teal, Self.teal], title: "No screenshots yet",
-                                detail: "Screenshots are saved in Pictures → NotchApps and copied to the clipboard.")
+                                detail: "Screenshots are saved in Pictures → \(AppIdentity.folderName) and copied to the clipboard.")
             }
         }
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)

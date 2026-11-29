@@ -64,5 +64,14 @@ import Testing
         #expect(!RivalNotchApps.yields(owner: "alcove", running: ["Orc"]))
         #expect(!RivalNotchApps.yields(owner: nil, running: ["Orc"]))
         #expect(!RivalNotchApps.yields(owner: "notchapps", running: ["Orc"]))
+        #expect(!RivalNotchApps.yields(owner: "chubi", running: ["Orc"]))
+    }
+
+    @Test func choicesAreSentUnderTheNewName() {
+        // Nobody chose: this app, older than any real choice.
+        #expect(RivalNotchApps.current(owner: nil, at: nil) == ("chubi", 1))
+        // A choice made while the app was called NotchApps is renamed and wins over the old copy of itself.
+        #expect(RivalNotchApps.current(owner: "notchapps", at: 500) == ("chubi", 501))
+        #expect(RivalNotchApps.current(owner: "orc", at: 500) == ("orc", 500))
     }
 }

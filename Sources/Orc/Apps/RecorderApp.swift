@@ -236,6 +236,8 @@ final class ScreenRecorder: NSObject, ObservableObject {
         guard let since else { service.end(appID: app.id, key: Self.activityKey, announceStop: false); return }
         var content = IslandContent(icon: "record.circle.fill", title: "Recording", subtitle: subject, tint: "#FF4D5E")
         content.startedAt = since
+        // No announcement or wave: they would be in the video, and the closed island shows the Stop at once.
+        content.quiet = true
         content.actions = [.init(id: "stop", title: "Stop", icon: "stop.fill")]
         service.update(app, key: Self.activityKey, content: content)
     }
@@ -357,7 +359,7 @@ struct IslandRecorderApp: View {
                 }
                 if library.recordings.isEmpty {
                     NativeAppNotice(icon: "film", colors: [Self.red, Self.red], title: "No recordings yet",
-                                    detail: "Videos are saved in Movies → NotchApps and show here and in Media.")
+                                    detail: "Videos are saved in Movies → \(AppIdentity.folderName) and show here and in Media.")
                 } else {
                     IslandRecordingsStrip(service: service, store: store)
                 }

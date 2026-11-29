@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a universal, ad-hoc signed Orc.app, wraps it in a DMG and (when a Sparkle key exists)
+# Builds a universal, ad-hoc signed Chubi.app, wraps it in a DMG and (when a Sparkle key exists)
 # signs it and writes appcast.xml. Default is a dry run: nothing is uploaded.
 set -euo pipefail
 
@@ -71,7 +71,7 @@ if [[ $ALLOW_DIRTY -eq 0 && -n "$(git -C "$ROOT_DIR" status --porcelain)" ]]; th
   exit 1
 fi
 
-echo "==> Orc $VERSION (build $BUILD), repo $RELEASES_REPO"
+echo "==> $APP_NAME $VERSION (build $BUILD), repo $RELEASES_REPO"
 cd "$ROOT_DIR"
 resolve_sdk_args
 BUILD_ARGS=(-c release --arch arm64 --arch x86_64 ${SDK_ARGS[@]+"${SDK_ARGS[@]}"})
@@ -139,7 +139,7 @@ echo "appcast: $APPCAST"
 
 if [[ $PUBLISH -eq 1 ]]; then
   echo "==> Publishing v$VERSION to $RELEASES_REPO"
-  gh release create "v$VERSION" "$DMG" "$APPCAST" --repo "$RELEASES_REPO" --title "Orc $VERSION" --notes "Orc $VERSION"
+  gh release create "v$VERSION" "$DMG" "$APPCAST" --repo "$RELEASES_REPO" --title "$APP_NAME $VERSION" --notes "$APP_NAME $VERSION"
 else
   echo "Dry run: nothing uploaded. Re-run with --publish to create the GitHub release."
 fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install self-contained island pages into the local NotchApps launcher."""
+"""Install self-contained island pages into the local Chubi launcher."""
 
 import argparse
 import base64
@@ -99,14 +99,14 @@ def main():
     args = parser.parse_args()
 
     if os.uname().sysname != "Darwin":
-        parser.error("Run this on the Mac that runs NotchApps.")
+        parser.error("Run this on the Mac that runs Chubi.")
     root = Path.home() / "Library" / "Application Support" / "NotchApps" / "ClaudeApps"
     try:
         result = installed_apps(root) if args.command == "list" else install(
             root, args.id, args.name, args.html, args.update
         )
     except (OSError, ValueError) as error:
-        parser.exit(1, f"NotchApps: {error}\n")
+        parser.exit(1, f"Chubi: {error}\n")
     print(json.dumps(result, ensure_ascii=False))
 
 

@@ -114,7 +114,7 @@ final class ProductiveTimerIntegration: StatusIntegration {
             return IntegrationSetup(note: "Browser extension connected. Open Productive in the browser and start a timer.", button: nil, run: nil)
         }
         return IntegrationSetup(
-            note: "Add the NotchApps browser extension (chrome://extensions → Developer mode → Load unpacked), then keep a Productive tab open.",
+            note: "Add the Chubi browser extension (chrome://extensions → Developer mode → Load unpacked), then keep a Productive tab open.",
             button: "Show extension folder",
             run: {
                 let folder = Bundle.main.resourceURL?.appendingPathComponent("BrowserExtension")

@@ -5,7 +5,7 @@ An Artifact opened in Claude Desktop, in its panel or as the app installed from 
 1. **Fly a card into the notch** on a press. The notch shows the news as the card lands: the status the paired
    miniapp publishes for that press, else the card itself as a short notice (a countdown stays until `endsAt`). It
    needs no miniapp.
-2. **Share live state with a NotchApps miniapp**, so Start or Pause pressed on either side shows on the other.
+2. **Share live state with a Chubi miniapp**, so Start or Pause pressed on either side shows on the other.
 
 Built and fixed on 2026-11-27 (extension 1.3.0). Since 2026-11-28 (1.4.1) the notch shows a flight's news as its card
 lands.
@@ -130,7 +130,7 @@ Extension, kit and example tests (run `npm ci` in `claude-desktop` once):
 npm test --prefix claude-desktop
 ```
 
-App bundle in `dist/NotchApps.app`:
+App bundle in `dist/Chubi.app`:
 
 ```bash
 bash script/build_and_run.sh --bundle
@@ -139,7 +139,7 @@ bash script/build_and_run.sh --bundle
 Extension bundle (it runs the extension tests first); open the file with Claude Desktop to install it:
 
 ```bash
-bash script/build_claude_desktop.sh dist/NotchApps-1.3.0.mcpb
+bash script/build_claude_desktop.sh dist/Chubi-1.3.0.mcpb
 ```
 
 After an update, close and reopen open Artifacts and installed Artifact apps: a view keeps its old page until then,
@@ -173,9 +173,9 @@ Claude's own permission prompts. Check these by hand:
 | `~/Library/Logs/NotchApps/orc.log` | The app's log (test runs write here too) |
 | `~/Library/Application Support/NotchApps/Data/<id>/artifact-sync.json` | The saved state |
 
-- **The page says it cannot reach the notch:** open NotchApps; check the extension version in Claude Desktop.
+- **The page says it cannot reach the notch:** open Chubi; check the extension version in Claude Desktop.
 - **No sound, or no volume overlay:** macOS `coreaudiod` may be stuck. `sudo killall coreaudiod`, then reopen
-  NotchApps.
+  Chubi.
 - **No flight:** the island must be on and Reduce Motion off; at most three cards are in the air at once.
 
 ## What was wrong before, and what changed

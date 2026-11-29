@@ -1,4 +1,4 @@
-// The example Artifact and miniapp, run side by side against one shared state, as NotchApps keeps it.
+// The example Artifact and miniapp, run side by side against one shared state, as Chubi keeps it.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

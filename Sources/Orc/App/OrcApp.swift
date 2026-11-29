@@ -19,7 +19,7 @@ struct OrcApp: App {
         MenuBarExtra {
             MenuBarView(store: store, updater: updater)
         } label: {
-            Label(AppIdentity.name, systemImage: "capsule.tophalf.filled")
+            Image(nsImage: ChubiGlyph.menuBar)
         }
         .menuBarExtraStyle(.menu)
 
@@ -33,7 +33,7 @@ struct OrcApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Prompts go to CLIs over a pipe; a CLI that quits before reading it must fail that write, not end Orc.
+        // Prompts go to CLIs over a pipe; a CLI that quits before reading it must fail that write, not end the app.
         signal(SIGPIPE, SIG_IGN)
         AppLog.install()
         ScreenCapturePermission.logAtLaunch()
@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CursorWatch.install()
         // The notch is the app: no Dock icon, no main window. Settings switch to .regular while open.
         NSApp.setActivationPolicy(.accessory)
-        if let iconURL = Bundle.main.url(forResource: "Orc", withExtension: "icns"),
+        if let iconURL = Bundle.main.url(forResource: AppIdentity.name, withExtension: "icns"),
            let icon = NSImage(contentsOf: iconURL) {
             NSApp.applicationIconImage = icon
         }

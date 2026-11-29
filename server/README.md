@@ -1,4 +1,4 @@
-# NotchApps auth server
+# Chubi auth server
 
 A Cloudflare Worker that lets users "Sign in with Todoist, Linear, …" without pasting API keys. It keeps each service's client secret, swaps the code for a token, and hands the token to the app once. Tokens are not stored beyond a 120 s handoff and are never logged.
 

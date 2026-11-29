@@ -158,7 +158,7 @@ test('a refused permission is not retried on its own, and the next press saves',
   page.close();
 });
 
-test('a press made while NotchApps was unreachable is sent when it answers again', async () => {
+test('a press made while Chubi was unreachable is sent when it answers again', async () => {
   let down = true;
   const page = browser({ fail: () => down ? { code: 'server_not_connected' } : null });
   const notch = notchKit({ appId: 'claude-offline' });

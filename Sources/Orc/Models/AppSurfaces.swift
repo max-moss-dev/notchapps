@@ -12,7 +12,7 @@ enum SurfaceZone: String, Codable, CaseIterable, Sendable {
     /// One line for Settings.
     var blurb: String {
         switch self {
-        case .main: "The app's own screen: a tab in Orc, the full screen on a phone."
+        case .main: "The app's own screen: a tab in Chubi, the full screen on a phone."
         case .island: "Live status around the camera: the notch on a Mac, the Dynamic Island on an iPhone."
         }
     }

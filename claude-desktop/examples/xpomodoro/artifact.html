@@ -106,7 +106,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
     return 'offline';
   };
 
-  // Writes: only the newest snapshot waits, and it is retried until NotchApps has it.
+  // Writes: only the newest snapshot waits, and it is retried until Chubi has it.
   let waiting = null, writing = false;
   async function pump() {
     if (writing || !appId) return;
@@ -150,7 +150,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
         revision = result && result.revision;
         const remote = result && result.state;
         adopt(remote);
-        // Changed here while NotchApps was unreachable (or never saved): send it.
+        // Changed here while Chubi was unreachable (or never saved): send it.
         if (state.ts > 0 && !writing && !waiting && (!valid(remote) || remote.ts < state.ts)) waiting = { state, at: 0 };
         if (waiting) pump();
         setStatus('ok');

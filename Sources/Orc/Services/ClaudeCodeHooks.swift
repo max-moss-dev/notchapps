@@ -321,7 +321,7 @@ final class ClaudeCodeHooks {
             let answer = await askPermission(source: source, key: ask, content: question, payload: payload)
             switch answer {
             case "allow": return Self.decision(["behavior": "allow"])
-            case "deny": return Self.decision(["behavior": "deny", "message": "The user denied this from the NotchApps island."])
+            case "deny": return Self.decision(["behavior": "deny", "message": "The user denied this from the Chubi island."])
             default: return ""
             }
         case "Notification":

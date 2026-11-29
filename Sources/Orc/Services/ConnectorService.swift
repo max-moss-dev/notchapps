@@ -177,7 +177,7 @@ final class ConnectorService: ObservableObject {
         let what = spec.access == .write
             ? "It can read your \(spec.id.title) data, log time, start and stop timers and change a task's status."
             : "It can read your \(spec.id.title) data. It cannot change anything."
-        alert.informativeText = [spec.reason, what, "NotchApps keeps the token; the app never sees it. You can revoke this in Settings → Integrations."]
+        alert.informativeText = [spec.reason, what, "Chubi keeps the token; the app never sees it. You can revoke this in Settings → Integrations."]
             .compactMap { $0 }.joined(separator: "\n\n")
         alert.addButton(withTitle: "Don't Allow")
         alert.addButton(withTitle: "Allow")

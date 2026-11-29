@@ -509,7 +509,7 @@ enum ChatRole: String, Codable, Sendable {
     var displayName: String {
         switch self {
         case .user: "User"
-        case .assistant: "Orc"
+        case .assistant: AppIdentity.name
         case .worker: "Worker"
         case .system: "System"
         }

@@ -186,12 +186,21 @@ final class SystemHUD {
         return unsafeBitCast(symbol, to: GetBrightness.self)
     }()
 
+    /// The smallest change between two looks, 0.3 s apart, that means somebody is setting the brightness: a key moves
+    /// it by 1/16 (1/64 with ⌥⇧). Automatic brightness creeps by under one percent at a time; showing that made the
+    /// closed island, and the hero in it, open and shut over and over while nobody touched anything.
+    nonisolated static let brightnessStep: Float = 0.012
+
+    nonisolated static func showsBrightness(from last: Float, to value: Float) -> Bool {
+        abs(value - last) >= brightnessStep
+    }
+
     private func pollBrightness() {
         guard Self.enabled(.brightness), let getBrightness else { return }
         var value: Float = 0
         guard getBrightness(CGMainDisplayID(), &value) == 0 else { return }
         defer { lastBrightness = value }
-        guard let last = lastBrightness, abs(last - value) > 0.004 else { return }
+        guard let last = lastBrightness, Self.showsBrightness(from: last, to: value) else { return }
         show(IslandHUD(kind: .brightness, icon: value < 0.34 ? "sun.min.fill" : "sun.max.fill", label: "Display", level: Double(value),
                        text: "\(Int((value * 100).rounded()))%"))
     }

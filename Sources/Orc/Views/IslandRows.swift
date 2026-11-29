@@ -418,6 +418,8 @@ struct IslandCompactFace: View {
     var floating = false
     var strip: CGFloat = 32
     var frozen = false
+    /// Given while a screen recording runs: its Stop ends the right ear.
+    var stop: (() -> Void)? = nil
 
     @ObservedObject private var artwork = IslandArtworkStore.shared
 
@@ -451,10 +453,10 @@ struct IslandCompactFace: View {
             } else {
                 Color.clear.frame(width: notch.width)
             }
-            Group {
+            HStack(spacing: IslandGeometry.chipSpacing) {
                 if content.style == .media {
                     IslandEqualizer(playing: content.playing ?? true, tint: artwork.tint(for: content), frozen: frozen)
-                } else {
+                } else if IslandService.valueWidth(content) > 0 {
                     HStack(spacing: IslandGeometry.chipSpacing) {
                         if content.hasProgress {
                             IslandLiveProgress(content: content, frozen: frozen) { progress in
@@ -469,18 +471,50 @@ struct IslandCompactFace: View {
                         }
                     }
                 }
+                if let stop { IslandRecordingStop(strip: strip, stop: stop) }
             }
             .padding(.trailing, IslandGeometry.earPadding)
             .frame(width: ears.right, alignment: .trailing)
         }
         .frame(height: strip)
-        .accessibilityElement(children: .combine)
+        // With a Stop the face keeps its parts apart, so the button can be reached by itself.
+        .accessibilityElement(children: stop == nil ? .combine : .contain)
         .accessibilityLabel(content.title.isEmpty ? app?.name ?? "Activity" : content.title)
     }
 
     private func timeLabel(_ value: String) -> some View {
         Text(value).font(.system(size: 12, weight: .semibold).monospacedDigit())
             .foregroundStyle(IslandLamp.cream).lineLimit(1).fixedSize()
+    }
+}
+
+/// The Stop of a running screen recording in the closed island. It takes its own click: the island does not open.
+struct IslandRecordingStop: View {
+    var strip: CGFloat = 32
+    let stop: () -> Void
+    @State private var hovering = false
+
+    private static let red = Color(red: 0.98, green: 0.30, blue: 0.38)
+
+    var body: some View {
+        let side = min(16, strip - 5)
+        Button(action: stop) {
+            Image(systemName: "stop.fill")
+                .font(.system(size: side * 0.45, weight: .black))
+                .foregroundStyle(.white)
+                .frame(width: side, height: side)
+                .background(Circle().fill(Self.red.opacity(hovering ? 1 : 0.85)))
+                .scaleEffect(hovering ? 1.1 : 1)
+                // The whole height of the row takes the press, not only the circle.
+                .frame(width: IslandGeometry.recordingStop, height: strip)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .animation(IslandLamp.hover, value: hovering)
+        .help("Stop recording")
+        .accessibilityLabel("Stop recording")
     }
 }
 
@@ -581,9 +615,11 @@ struct IslandFlightFace: View {
                 Color.black.frame(height: geometry.stripHeight)
                 IslandBanner(activity: activity, app: app, frozen: true)
             } else {
-                IslandCompactFace(activity: activity, app: app, notch: geometry.notch, ears: IslandService.ears(for: activity.content),
+                IslandCompactFace(activity: activity, app: app, notch: geometry.notch,
+                                  ears: service.ears(showing: activity.content, in: .shared),
                                   title: service.compactTitle(for: activity.content, in: .shared), floating: geometry.floating,
-                                  strip: geometry.stripHeight, frozen: true)
+                                  strip: geometry.stripHeight, frozen: true,
+                                  stop: service.recordingActivity(in: .shared) == nil ? nil : {})
             }
         }
         .frame(width: size.width, height: top + size.height, alignment: .top)

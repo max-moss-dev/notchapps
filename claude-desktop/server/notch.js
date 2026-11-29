@@ -1,4 +1,4 @@
-// Shared state and flights go through the running NotchApps app (its user-only Unix socket). The app is the one
+// Shared state and flights go through the running Chubi app (its user-only Unix socket). The app is the one
 // writer: it orders writes, tells the miniapp's open pages at once and plays flights.
 const { createConnection } = require('node:net');
 const { join } = require('node:path');
@@ -22,7 +22,7 @@ function notchBridge(home, { timeout = 5000 } = {}) {
       const socket = createConnection(path);
       const fail = reason => {
         socket.destroy();
-        reject(new Error(`NotchApps is not running or did not answer (${reason}). Open NotchApps and try again.`));
+        reject(new Error(`Chubi is not running or did not answer (${reason}). Open Chubi and try again.`));
       };
       socket.setTimeout(timeout, () => fail('timeout'));
       socket.on('error', error => fail(error.code ?? error.message));
@@ -37,9 +37,9 @@ function notchBridge(home, { timeout = 5000 } = {}) {
         }
         if (reply.ok && isObject(reply.result)) return resolve(reply.result);
         if (/^(source must|unknown op)/.test(reply.error ?? '')) {
-          return reject(new Error('This NotchApps version is too old for live sync. Update and reopen NotchApps.'));
+          return reject(new Error('This Chubi version is too old for live sync. Update and reopen Chubi.'));
         }
-        reject(new Error(reply.error ?? 'NotchApps refused the request.'));
+        reject(new Error(reply.error ?? 'Chubi refused the request.'));
       });
     });
   }

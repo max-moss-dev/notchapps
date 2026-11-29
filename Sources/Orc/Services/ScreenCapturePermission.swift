@@ -56,5 +56,5 @@ enum ScreenCapturePermission {
         AppLog.info("Screen Recording requested at launch: \(granted ? "granted" : "waiting for the switch")", source: "permissions")
     }
 
-    static let deniedMessage = "Allow NotchApps under Screen Recording in System Settings, then try again."
+    static let deniedMessage = "Allow Chubi under Screen Recording in System Settings, then try again."
 }

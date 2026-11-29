@@ -21,24 +21,24 @@ const id = { type: 'string', maxLength: 64, pattern: appIDPattern, description: 
 const tools = [
   {
     name: 'list_notch_apps',
-    description: 'List custom NotchApps miniapps. Call before choosing an ID or looking for an existing app to update.',
+    description: 'List custom Chubi miniapps. Call before choosing an ID or looking for an existing app to update.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false }
   },
   {
     name: 'get_notch_app',
-    description: 'Read a previously installed NotchApps miniapp HTML by ID, so an edit can preserve its features and app-local state.',
+    description: 'Read a previously installed Chubi miniapp HTML by ID, so an edit can preserve its features and app-local state.',
     inputSchema: { type: 'object', properties: { id }, required: ['id'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false }
   },
   {
     name: 'save_notch_app',
-    description: 'Install a complete standalone HTML miniapp into the NotchApps launcher on this Mac. Use only after the user asks to install, create or update an app in NotchApps. Use create for a fresh ID or update for an explicitly requested edit to an existing app.',
+    description: 'Install a complete standalone HTML miniapp into the Chubi launcher on this Mac. Use only after the user asks to install, create or update an app in Chubi. Use create for a fresh ID or update for an explicitly requested edit to an existing app.',
     inputSchema: {
       type: 'object',
       properties: {
         id,
-        name: { type: 'string', minLength: 1, maxLength: 80, description: 'Display name in the NotchApps launcher.' },
+        name: { type: 'string', minLength: 1, maxLength: 80, description: 'Display name in the Chubi launcher.' },
         html: { type: 'string', description: 'Complete UTF-8 HTML with inline CSS and JavaScript. Begin with <!doctype html> and end with </html>.' },
         mode: { type: 'string', enum: ['create', 'update'] }
       },
@@ -49,7 +49,7 @@ const tools = [
   },
   {
     name: 'read_notch_app_sync',
-    description: 'Read the shared JSON state of a paired NotchApps miniapp on this Mac. Returns {state, revision}; state is null before the first write. With since (a revision) and wait (seconds, up to 25) the reply waits until the state changes.',
+    description: 'Read the shared JSON state of a paired Chubi miniapp on this Mac. Returns {state, revision}; state is null before the first write. With since (a revision) and wait (seconds, up to 25) the reply waits until the state changes.',
     inputSchema: {
       type: 'object',
       properties: { id, since: { type: 'string' }, wait: { type: 'number', minimum: 0, maximum: 25 } },
@@ -60,7 +60,7 @@ const tools = [
   },
   {
     name: 'write_notch_app_sync',
-    description: 'Save the complete shared JSON state of a paired NotchApps miniapp, in response to a user control. A state whose numeric ts is not newer than the saved one is not applied and the saved state is returned. flight (optional) also flies a card from the pointer into the notch when the write is applied.',
+    description: 'Save the complete shared JSON state of a paired Chubi miniapp, in response to a user control. A state whose numeric ts is not newer than the saved one is not applied and the saved state is returned. flight (optional) also flies a card from the pointer into the notch when the write is applied.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -82,20 +82,20 @@ const tools = [
   },
   {
     name: 'get_notch_artifact_kit',
-    description: 'Get the tested JavaScript and rules for an Artifact that flies cards into the notch or shares live state with a NotchApps miniapp. Call before writing or changing such an Artifact.',
+    description: 'Get the tested JavaScript and rules for an Artifact that flies cards into the notch or shares live state with a Chubi miniapp. Call before writing or changing such an Artifact.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false }
   }
 ];
 
 const instructions = [
-  'When requested, write a custom miniapp for NotchApps, including a companion for the current Claude Artifact. Use any available artifact source as context. Install only on request.',
+  'When requested, write a custom miniapp for Chubi, including a companion for the current Claude Artifact. Use any available artifact source as context. Install only on request.',
   'List apps first. Choose a unique ID for a new app. For updates, read the existing HTML and reuse its ID and local storage keys.',
   'Write standalone HTML with inline CSS and JavaScript, no network or external files, and no simulated macOS notch. Use a transparent page with legible light text, keyboard controls, and a responsive layout around 380px wide. Keep long content scrollable within 480px.',
   'Use window.notch?.island.resize(height) with a measured height of 60–480px. Read island.view() and subscribe to island.on("view", ({ big }) => ...) for expanded mode.',
   'Use window.notch?.island.update({title, subtitle, icon, tint, endsAt, actions}) for live status. endsAt is a Unix timestamp in milliseconds. For elapsed time use startedAt. Actions use {id,title,icon}; handle them with island.on("action", ({ id }) => ...). Call island.end() when status clears. Use localStorage for app-local data.',
   'A timer, countdown or anything else in progress must be published with island.update so the closed notch shows it: title, endsAt (Unix ms) and duration (seconds) draw a ring with the time left, playing:false marks a pause; call island.end() when nothing runs. A page that only draws its own timer shows nothing in the closed notch.',
-  'Call save_notch_app with the complete HTML. After success, tell the user the app name and where to open it in the NotchApps launcher.',
+  'Call save_notch_app with the complete HTML. After success, tell the user the app name and where to open it in the Chubi launcher.',
   'For an Artifact that should fly a card into the notch, or share live state with a miniapp, first call get_notch_artifact_kit and follow it: it holds the working code for both sides. Add flights only for the actions the user names.'
 ].join('\n');
 

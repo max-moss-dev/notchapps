@@ -240,7 +240,7 @@ final class IslandIngress {
     /// Orc is not running, so a hook never fails because of the island.
     static let commandScript = #"""
     #!/bin/bash
-    # orc-island: show processes in the Orc island (written by Orc; it is replaced on every start).
+    # orc-island: show processes in the Chubi island (written by Chubi; it is replaced on every start).
     #   orc-island hook <source> < hook-input.json   forward an agent hook event (Claude Code: source claude-code)
     #   orc-island send '<json>'                     send one message, see IslandIngress.swift for the fields
     SOCK="$HOME/Library/Application Support/\#(AppIdentity.folderName)/island.sock"

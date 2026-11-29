@@ -154,7 +154,7 @@ struct AppTestReport: Codable, Equatable {
             let quoted = request.count > 1200 ? String(request.prefix(1200)) + "…" : request
             text += "\nThe user's request (it outranks the tests):\n<request>\n\(quoted)\n</request>\n\n"
         }
-        text += "For each failure decide first: is the test still right after the user's request? If the test checks behaviour the user asked to change (a tooltip they asked to move, a layout or text they asked to replace), the test is outdated: rewrite it to check the new behaviour, or remove it, in the tests list of the same update, and say so in one line. Otherwise the code is wrong: fix the code, not the test. Then send the updated orc-miniapp block; Orc runs all tests again after the update.\n"
+        text += "For each failure decide first: is the test still right after the user's request? If the test checks behaviour the user asked to change (a tooltip they asked to move, a layout or text they asked to replace), the test is outdated: rewrite it to check the new behaviour, or remove it, in the tests list of the same update, and say so in one line. Otherwise the code is wrong: fix the code, not the test. Then send the updated orc-miniapp block; Chubi runs all tests again after the update.\n"
         text += "\nAll results:\n\(resultList)\n"
         for result in failed {
             text += "\nFAILED \(result.id) (\(result.title))"

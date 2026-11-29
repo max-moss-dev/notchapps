@@ -27,9 +27,9 @@ enum DeliveryPages {
     """
 
     static let pair = """
-    <!doctype html><html><head><meta charset="utf-8"><title>Pair with Orc</title>\(style)</head><body>
-    <h1>Pair with Orc</h1>
-    <p>On your Mac open Orc → Devices → Pair a device, then scan the QR code or type the 6-digit code.</p>
+    <!doctype html><html><head><meta charset="utf-8"><title>Pair with Chubi</title>\(style)</head><body>
+    <h1>Pair with Chubi</h1>
+    <p>On your Mac open Chubi → Devices → Pair a device, then scan the QR code or type the 6-digit code.</p>
     <form class="card" id="form">
       <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
       <button type="submit">Pair</button>
@@ -63,9 +63,9 @@ enum DeliveryPages {
     static func home(macName: String) -> String {
         let escaped = macName.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         return """
-        <!doctype html><html><head><meta charset="utf-8"><title>Orc</title>\(style)
+        <!doctype html><html><head><meta charset="utf-8"><title>Chubi</title>\(style)
         <script src="/orc-bridge.js"></script></head><body>
-        <h1>Orc</h1>
+        <h1>Chubi</h1>
         <p>Apps from \(escaped). They reload here when you change them on the Mac.</p>
         <div id="apps"></div>
         <script>
@@ -76,7 +76,7 @@ enum DeliveryPages {
                 <div class="glyph">${esc(a.name).slice(0, 1)}</div>
                 <div><div class="name">${esc(a.name)}</div><div class="details">${esc(a.details)}</div>
                 ${a.unavailable.length ? `<div class="warn">Not on this device: ${a.unavailable.map(esc).join(', ')}</div>` : ''}</div>
-              </a>`).join('') : '<div class="card details">No apps are enabled for devices yet. In Orc → Devices, turn on "Phones and browsers" for an app.</div>';
+              </a>`).join('') : '<div class="card details">No apps are enabled for devices yet. In Chubi → Devices, turn on "Phones and browsers" for an app.</div>';
           };
           fetch('/v1/apps').then(r => r.json()).then(b => window.orcRenderApps(b.apps || []));
         </script>
@@ -127,7 +127,7 @@ enum DeliveryPages {
           }
         };
         ws.onclose = () => {
-          for (const p of pending.values()) p.reject(fail('mac_offline', 'Orc on the Mac is not reachable'));
+          for (const p of pending.values()) p.reject(fail('mac_offline', 'Chubi on the Mac is not reachable'));
           pending.clear();
           setTimeout(connect, backoff);
           backoff = Math.min(backoff * 2, 10000);

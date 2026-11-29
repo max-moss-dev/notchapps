@@ -1,4 +1,4 @@
-# NotchApps: що має зробити Володимир
+# Chubi: що має зробити Володимир
 
 Оновлено 2026-11-12. Те, що не можу зробити я: акаунти, оплата, реєстрації, рішення. Усе інше робить агент (див. дошку `feature-notch-stage1`).
 
@@ -17,11 +17,11 @@
 - [ ] Пошта на `nevercodes.com`: `dev@` (власник усіх OAuth-апок), `support@`
 - [ ] Сайт nevercodes.com (проста сторінка компанії)
 - [ ] Прийняти сторінки `notchapps.xyz`: `/` , `/privacy`, `/terms`, `/support` (тексти готує агент; ти читаєш і підтверджуєш)
-- [ ] Логотип NotchApps 512×512 PNG (для екранів згоди)
+- [ ] Логотип Chubi 512×512 PNG (для екранів згоди; джерело: `Assets/ChubiIcon.png`)
 - [ ] Коротко описати, що робить застосунок (1-2 речення, для форм)
 
 ### Перший сервіс: Todoist
-- [ ] developer.todoist.com → App Management → створити апку "NotchApps"
+- [ ] developer.todoist.com → App Management → створити апку "Chubi"
 - [ ] Redirect URL: `https://auth.notchapps.xyz/callback/todoist`
 - [ ] `wrangler secret put TODOIST_CLIENT_ID` і `TODOIST_CLIENT_SECRET` (секрет у чат не писати)
 - [ ] `wrangler secret put STATE_SECRET` (довгий випадковий рядок)
@@ -50,10 +50,11 @@
 - [ ] Developer ID Application сертифікат (після акаунта)
 - [ ] Обрати платіжний сервіс: Paddle чи Lemon Squeezy, зареєструвати компанію
 - [ ] Визначити модель цін: разова / підписка / пакети, пробний період
-- [ ] Створити репозиторій на GitHub для NotchApps (agent додасть `origin`) і окремий для релізів (оновлення Sparkle)
+- [ ] Створити репозиторій на GitHub для Chubi (agent додасть `origin`) і окремий для релізів (оновлення Sparkle)
 
 ## Рішення, які потрібні від тебе
-- [ ] Остаточна назва продукту (зараз робоча: NotchApps)
+- [x] Остаточна назва продукту: Chubi (Чубі), раніше NotchApps
+- [ ] Домен: лишити `notchapps.xyz` (так зараз у коді) чи взяти домен під Chubi
 - [ ] Модель цін
 - [ ] Список перших 10 інтеграцій з тижнів 3-6 (за замовчуванням: Things, TickTick, To Do, Notion, Linear, Asana, ClickUp, Jira, Trello, Toggl)
 - [ ] Чи брати Spotify через локальний застосунок (рекомендую), бо в API ліміт 25 користувачів

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-destination="${1:-$root/dist/NotchApps.mcpb}"
+destination="${1:-$root/dist/Chubi.mcpb}"
 if [[ "$destination" != /* ]]; then
   destination="$PWD/$destination"
 fi
@@ -17,8 +17,8 @@ cd "$staging/bundle"
 npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund
 npm test
 
-zip -q -r -X "$staging/NotchApps.mcpb" manifest.json package.json server node_modules -x 'node_modules/.package-lock.json'
-unzip -tqq "$staging/NotchApps.mcpb"
+zip -q -r -X "$staging/Chubi.mcpb" manifest.json package.json server node_modules -x 'node_modules/.package-lock.json'
+unzip -tqq "$staging/Chubi.mcpb"
 mkdir -p "$(dirname "$destination")"
-mv "$staging/NotchApps.mcpb" "$destination"
+mv "$staging/Chubi.mcpb" "$destination"
 printf '%s\n' "$destination"
