@@ -296,8 +296,12 @@ final class IslandService: ObservableObject {
             }
         }
     }
-    /// The overview row open to read an agent's reply and answer it (`Activity.id`).
-    @Published var expandedID: String?
+    /// The session whose panel is open: an overview row (`Activity.id`) or a recent session (`recentID`).
+    @Published var expandedID: String? {
+        didSet { if expandedID != oldValue { panelHeight = 0 } }
+    }
+    /// How tall the open panel turned out, as it reports itself: the island grows by exactly that.
+    @Published private(set) var panelHeight: CGFloat = 0
     /// A file carried towards the island, or one just kept from it (`IslandHelipad.swift`).
     @Published var helipad: IslandHelipad?
 
@@ -705,6 +709,67 @@ final class IslandService: ObservableObject {
         select(page, store: store)
     }
 
+    // MARK: Task panels
+
+    nonisolated static let recentPrefix = "recent/"
+    nonisolated static func recentID(_ session: String) -> String { recentPrefix + session }
+
+    func reportPanelHeight(_ height: CGFloat, for id: String) {
+        let height = height.rounded(.up)
+        if id == expandedID, height != panelHeight { panelHeight = height }
+    }
+
+    /// Every row of an agent session opens a panel, whether it runs, waits or is over.
+    func opensPanel(_ activity: Activity) -> Bool {
+        activity.content.sessionDestination != nil || activity.content.fullText != nil
+            || IslandIngress.shared.agentSourceIDs.contains(activity.appID)
+    }
+
+    func togglePanel(_ id: String) { expandedID = expandedID == id ? nil : id }
+
+    /// Opens the island on the list of sessions with this one's panel open.
+    func showPanel(for activity: Activity, store: AppStore) {
+        stopAnnouncing()
+        if isOpen {
+            showingSettings = false
+            select(.overview, store: store)
+        } else {
+            setOpen(true, store: store, at: .overview)
+        }
+        expandedID = activity.id
+    }
+
+    /// Where the row's session runs. A permission question does not say, so it is asked of the session's other rows.
+    func sessionDestination(for activity: Activity) -> AgentSessionDestination? {
+        if let own = activity.content.sessionDestination { return own }
+        guard activity.key.hasPrefix("ask-") else { return nil }
+        let session = activity.key.dropFirst(4)
+        return activities.first {
+            $0.appID == activity.appID && $0.content.sessionDestination.map { $0.session == session } == true
+        }?.content.sessionDestination
+    }
+
+    func panelTask(for activity: Activity) -> SessionTask {
+        SessionTask(id: activity.id, content: activity.content, state: .of(activity),
+                   destination: sessionDestination(for: activity),
+                   dismiss: activity.waits ? { [weak self] in self?.dismiss(activity) } : nil)
+    }
+
+    /// A reply can be typed in the open panel: it keeps the keyboard and the sideways swipes.
+    var replyOpen: Bool {
+        guard let expandedID else { return false }
+        if expandedID.hasPrefix(Self.recentPrefix) { return true }
+        return activities.first { $0.id == expandedID }.map { panelTask(for: $0).canReply } ?? false
+    }
+
+    /// A panel's "Open in Claude". Gone to the session: its finished or waiting notice has done its job.
+    func openSession(_ destination: AgentSessionDestination, from activity: Activity?, store: AppStore) {
+        openAgentSession(destination, store: store)
+        if let activity, activity.waits || activity.content.level == .history {
+            end(appID: activity.appID, key: activity.key, announceStop: false)
+        }
+    }
+
     /// Goes to an agent session where it runs (the Claude app or a terminal); the island steps out of the way.
     func openAgentSession(_ destination: AgentSessionDestination, store: AppStore) {
         stopAnnouncing()
@@ -714,9 +779,6 @@ final class IslandService: ObservableObject {
 
     /// How a session is opened; a test puts its own here.
     var openDestination: @MainActor (AgentSessionDestination) -> Void = { $0.open() }
-
-    /// The action of an agent's row that goes to its session.
-    nonisolated static let openSessionAction = "open-agent-session"
 
     // MARK: Bridge
 
@@ -1180,15 +1242,6 @@ final class IslandService: ObservableObject {
 
     /// `key` names which of the app's activities the button was on; the page gets it as `activity`.
     func sendAction(_ action: IslandContent.Action, to appID: UUID, key: String = "main", store: AppStore) {
-        // An agent's session is opened by the notch itself: its source has no button of that name to answer.
-        if action.id == Self.openSessionAction,
-           let activity = activities.first(where: { $0.appID == appID && $0.key == key }),
-           let destination = activity.content.sessionDestination {
-            openAgentSession(destination, store: store)
-            // Gone to the session: its finished or waiting notice has done its job.
-            if activity.waits || activity.content.level == .history { end(appID: appID, key: key, announceStop: false) }
-            return
-        }
         unhide(appID)
         switch store.miniApp(with: appID)?.nativeApp {
         case .media:
@@ -1287,7 +1340,7 @@ final class IslandService: ObservableObject {
     func rowContents(_ rows: [Activity]) -> [IslandContent] {
         rows.map { row in
             var content = row.content
-            content.expanded = row.id == expandedID && content.fullText != nil
+            content.panelHeight = row.id == expandedID ? panelHeight : 0
             return content
         }
     }
@@ -2009,7 +2062,7 @@ final class IslandController {
         // The first clear movement decides: a mostly vertical gesture scrolls the page.
         if swipeAxis == nil, max(abs(dx), abs(dy)) > 2 {
             // An open reply takes sideways swipes itself.
-            let ownsSideways = !inHeader && service.expandedID != nil && !service.showingSettings
+            let ownsSideways = !inHeader && service.replyOpen && !service.showingSettings
             swipeAxis = abs(dx) > abs(dy) * 1.2 && !ownsSideways ? .horizontal : .vertical
             // Asked once, as the gesture starts: a list scrolled to its end does not hand the same swipe on.
             if swipeAxis == .vertical, page != .launcher || service.showingSettings, !inHeader {
@@ -2311,7 +2364,7 @@ final class IslandController {
             // except from a reply that is being typed.
             pendingToggle?.cancel()
             pendingToggle = nil
-            if service.expandedID == nil { returnFocus() }
+            if !service.replyOpen { returnFocus() }
         } else if !inside && service.isOpen && !menuOpen && !IslandMenuPanel.shared.isShown {
             // Closes a moment after the pointer leaves (unless it comes back).
             schedule(open: false, after: IslandService.closeDelay(in: store), store: store)

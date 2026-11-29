@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Native content for an island app without a page of its own: what it last sent with `orc.island.update`.
 struct NativeIslandCard: View {
@@ -145,7 +144,17 @@ struct IslandOverview: View {
             }
             .modifier(IslandMotion.Stagger(index: 0, shown: shown))
         } else {
-            ScrollView(.vertical, showsIndicators: false) { activityList(rows) }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) { activityList(rows) }
+                    .onChange(of: service.expandedID) { id in
+                        guard let id else { return }
+                        // Once the panel is measured and the island has grown, its row is brought into view.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            guard service.expandedID == id else { return }
+                            withAnimation(IslandMotion.swipe) { proxy.scrollTo(id) }
+                        }
+                    }
+            }
         }
     }
 
@@ -219,9 +228,35 @@ struct IslandActivityRow: View {
 
     var body: some View {
         Group {
-            if activity.content.alarm { alarmBody } else { rowBody }
+            if activity.content.alarm {
+                VStack(alignment: .leading, spacing: 0) {
+                    alarmBody
+                    panel
+                }
+            } else {
+                rowBody
+            }
         }
         .padding(.horizontal, 2)
+    }
+
+    /// A session's row opens a panel in place; any other row opens where it happens.
+    private var opensPanel: Bool { service.opensPanel(activity) }
+    private var open: Bool { service.expandedID == activity.id }
+
+    @ViewBuilder private var panel: some View {
+        if opensPanel && open {
+            IslandTaskPanel(task: service.panelTask(for: activity), activity: activity, service: service, store: store)
+                .id(activity.id)
+                .transition(.opacity)
+        }
+    }
+
+    /// The same mark on every session's row: the panel under it opens and closes.
+    private var disclosure: some View {
+        IslandRowButton(icon: open ? "chevron.up" : "chevron.down", title: open ? "Hide details" : "Details", small: true) {
+            withAnimation(IslandMotion.swipe) { service.togglePanel(activity.id) }
+        }
     }
 
     /// An alarm or a question is never cut short: full title and text, and buttons that say what they do.
@@ -243,7 +278,10 @@ struct IslandActivityRow: View {
                 IslandLiveText(content: content) { text in
                     Text(text).font(.system(size: 13, weight: .bold).monospacedDigit()).foregroundStyle(tint).lineLimit(1).fixedSize()
                 }
+                if opensPanel { disclosure }
             }
+            .contentShape(Rectangle())
+            .onTapGesture { if opensPanel { tapped() } }
             HStack(spacing: 6) {
                 ForEach(Array(content.actions.enumerated()), id: \.element.id) { index, action in
                     IslandAlarmButton(icon: action.icon, title: action.title, primary: index == 0, tint: tint) {
@@ -251,8 +289,11 @@ struct IslandActivityRow: View {
                     }
                 }
                 Spacer(minLength: 0)
-                IslandRowButton(icon: "xmark", title: "Dismiss", small: true) {
-                    withAnimation(OrcMotion.snappy) { service.dismiss(activity) }
+                // A session is dismissed from its panel, like every other.
+                if !opensPanel {
+                    IslandRowButton(icon: "xmark", title: "Dismiss", small: true) {
+                        withAnimation(OrcMotion.snappy) { service.dismiss(activity) }
+                    }
                 }
             }
         }
@@ -294,7 +335,9 @@ struct IslandActivityRow: View {
                             service.sendAction(action, to: activity.appID, key: activity.key, store: store)
                         }
                     }
-                    if activity.waits {
+                    if opensPanel {
+                        disclosure
+                    } else if activity.waits {
                         IslandRowButton(icon: "xmark", title: "Dismiss", small: true) {
                             withAnimation(OrcMotion.snappy) { service.dismiss(activity) }
                         }
@@ -303,13 +346,8 @@ struct IslandActivityRow: View {
             }
             .frame(height: prominent ? IslandGeometry.leadRow : IslandGeometry.overviewRow)
             .contentShape(Rectangle())
-            .onTapGesture { tapped(content) }
-            if service.expandedID == activity.id, content.fullText != nil {
-                IslandInlineReply(content: content, extra: IslandGeometry.replyExtra(options: !content.replyOptions.isEmpty)) {
-                    withAnimation(IslandMotion.swipe) { service.expandedID = nil }
-                }
-                .transition(.opacity)
-            }
+            .onTapGesture { tapped() }
+            panel
             if content.hasProgress {
                 IslandLiveProgress(content: content) { progress in
                     GeometryReader { proxy in
@@ -325,28 +363,17 @@ struct IslandActivityRow: View {
                 .padding(.bottom, IslandGeometry.overviewProgress - 2)
             }
         }
-        // A soft highlight under the pointer says the row can be clicked (it opens the app's page).
+        // A soft highlight under the pointer says the row can be clicked (it opens its panel or the app's page).
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(IslandLamp.warm.opacity(hovering ? 0.07 : 0)).padding(.horizontal, -8))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(IslandLamp.hover, value: hovering)
     }
 
-    /// A finished turn opens its reply; a session goes where it runs; anything else opens where it happens.
-    private func tapped(_ content: IslandContent) {
-        if content.fullText != nil {
-            withAnimation(IslandMotion.swipe) { service.expandedID = service.expandedID == activity.id ? nil : activity.id }
-            return
-        }
-        if let destination = content.sessionDestination, destination.mayOpenSession {
-            service.openAgentSession(destination, store: store)
-            return
-        }
-        // An agent's row with no session to reach is not an app: show the Claude app's sessions rather than nothing.
-        if IslandIngress.shared.agentSourceIDs.contains(activity.appID) {
-            if let claude = service.app(.claude, in: store) {
-                withAnimation(IslandMotion.swipe) { service.launch(claude.id, store: store) }
-            }
+    /// A session's row opens its panel, whatever its state; anything else opens where it happens.
+    private func tapped() {
+        if opensPanel {
+            withAnimation(IslandMotion.swipe) { service.togglePanel(activity.id) }
             return
         }
         // An integration's row opens where it happens (the browser tab, Spotify, the task) and the island closes.
@@ -524,7 +551,8 @@ struct IslandBanner: View {
     var frozen = false
     /// Answers a question from the banner itself.
     var answer: ((IslandContent.Action) -> Void)? = nil
-    var openSession: (() -> Void)? = nil
+    /// A banner over the open island says that a click shows the session's panel.
+    var disclosure = false
 
     @ObservedObject private var artwork = IslandArtworkStore.shared
 
@@ -559,8 +587,9 @@ struct IslandBanner: View {
             } else {
                 IslandLiveText(content: content) { valueLabel($0, tint: tint) }
             }
-            if let openSession {
-                IslandRowButton(icon: "arrow.up.right.square", title: "Open Session", perform: openSession)
+            if disclosure {
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(IslandLamp.cream.opacity(0.55))
             }
         }
         .padding(.horizontal, 16)
@@ -625,256 +654,5 @@ struct IslandFlightFace: View {
         .frame(width: size.width, height: top + size.height, alignment: .top)
         .background(Color.black)
         .environment(\.colorScheme, .dark)
-    }
-}
-
-
-/// The open row of a finished agent turn: its whole reply, the answers it offered as buttons, and a field to answer
-/// (text, pasted or dropped images).
-struct IslandInlineReply: View {
-    let content: IslandContent
-    let extra: CGFloat
-    let sent: () -> Void
-    @State private var draft = ""
-    @State private var images: [URL] = []
-    @State private var failed = false
-    @State private var note: String?
-
-    private var destination: AgentSessionDestination? { content.sessionDestination }
-    private var canReply: Bool { destination?.resumeCommand != nil }
-    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView {
-                Text(Self.markdown(content.fullText ?? ""))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(IslandLamp.cream.opacity(0.9))
-                    .lineSpacing(3)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 2)
-            }
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
-            if canReply {
-                if !content.replyOptions.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(Array(content.replyOptions.enumerated()), id: \.offset) { index, option in
-                            Button { send(option, withImages: false) } label: {
-                                Text(option).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                                    .padding(.horizontal, 12).frame(height: 30)
-                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(index == 0 ? IslandLamp.cream : IslandLamp.warm.opacity(0.14)))
-                                    .foregroundStyle(index == 0 ? IslandLamp.ink : IslandLamp.cream)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-                if !images.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(images, id: \.self) { url in
-                                ZStack(alignment: .topTrailing) {
-                                    if let image = NSImage(contentsOf: url) {
-                                        Image(nsImage: image).resizable().scaledToFill().frame(width: 40, height: 40)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    }
-                                    Button { images.removeAll { $0 == url } } label: {
-                                        Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(IslandLamp.cream, .black.opacity(0.7))
-                                    }
-                                    .buttonStyle(.plain).offset(x: 5, y: -5)
-                                }
-                                .padding(.top, 5).padding(.trailing, 5)
-                            }
-                        }
-                    }
-                    .frame(height: 50)
-                }
-                HStack(spacing: 8) {
-                    ZStack(alignment: .leading) {
-                        if draft.isEmpty {
-                            Text("Reply or paste an image…").font(.system(size: 12.5)).foregroundStyle(IslandLamp.cream.opacity(0.4)).allowsHitTesting(false)
-                        }
-                        IslandReplyField(text: $draft, onSubmit: { send(draft, withImages: true) }, onPasteImage: pasteImage)
-                    }
-                    .frame(height: 22)
-                    Button { send(draft, withImages: true) } label: {
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 22))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(canSend ? IslandLamp.cream : IslandLamp.warm.opacity(0.25))
-                    .disabled(!canSend)
-                }
-                .padding(.leading, 12).padding(.trailing, 5).frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(IslandLamp.warm.opacity(0.10)))
-                .onDrop(of: [.image, .fileURL], isTargeted: nil) { providers in attach(providers); return true }
-                if let note {
-                    Text(note).font(.system(size: 11)).foregroundStyle(IslandLamp.cream.opacity(0.6))
-                }
-                if failed {
-                    Text("Could not find the agent command.").font(.system(size: 11)).foregroundStyle(.red.opacity(0.9))
-                }
-            }
-        }
-        .padding(.leading, 42)
-        .padding(.trailing, 2)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-        .frame(height: extra, alignment: .top)
-    }
-
-    /// An image on the clipboard (and no text) is attached; false leaves the paste to the text field.
-    private func pasteImage() -> Bool {
-        let board = NSPasteboard.general
-        var added = false
-        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
-            for url in urls where UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
-                images.append(url); added = true
-            }
-        }
-        if !added, board.string(forType: .string) == nil, let image = (board.readObjects(forClasses: [NSImage.self]) as? [NSImage])?.first,
-           let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-            let url = Self.folder().appendingPathComponent("\(UUID().uuidString).png")
-            if (try? png.write(to: url)) != nil { images.append(url); added = true }
-        }
-        return added
-    }
-
-    /// Bold, italics, code and links rendered; line breaks and list dashes kept as written.
-    private static func markdown(_ text: String) -> AttributedString {
-        var options = AttributedString.MarkdownParsingOptions()
-        options.interpretedSyntax = .inlineOnlyPreservingWhitespace
-        guard var result = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
-        for run in result.runs where run.inlinePresentationIntent?.contains(.code) == true {
-            result[run.range].font = .system(size: 11.5, design: .monospaced)
-            result[run.range].backgroundColor = IslandLamp.warm.opacity(0.12)
-        }
-        return result
-    }
-
-    /// A copy in the island's own folder, so the agent can read it wherever the original sat.
-    private static func copy(of url: URL) -> URL {
-        let target = folder().appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
-        return (try? FileManager.default.copyItem(at: url, to: target)) != nil ? target : url
-    }
-
-    private static func folder() -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("orc-island-images", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    /// Pasted or dropped images (data or files) become files the agent can read.
-    private func attach(_ providers: [NSItemProvider]) {
-        for provider in providers {
-            if provider.canLoadObject(ofClass: NSImage.self) {
-                _ = provider.loadObject(ofClass: NSImage.self) { object, _ in
-                    guard let image = object as? NSImage, let tiff = image.tiffRepresentation,
-                          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
-                    let url = Self.folder().appendingPathComponent("\(UUID().uuidString).png")
-                    guard (try? png.write(to: url)) != nil else { return }
-                    DispatchQueue.main.async { images.append(url) }
-                }
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) { item, _ in
-                    guard let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil),
-                          UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true else { return }
-                    DispatchQueue.main.async { images.append(url) }
-                }
-            }
-        }
-    }
-
-    @MainActor private func send(_ text: String, withImages: Bool) {
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attached = withImages ? images : []
-        guard !typed.isEmpty || !attached.isEmpty, let destination else { return }
-        var message = typed.isEmpty ? "See the attached image." : typed
-        if !attached.isEmpty { message += "\n\n" + attached.map { "Image: \($0.path)" }.joined(separator: "\n") }
-        switch destination.send(message) {
-        case .started: sent()
-        case .handedToApp:
-            note = "Copied. Paste it into the session (⌘V)."
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { sent() }
-        case .failed: failed = true
-        }
-    }
-}
-
-
-/// A one-line text field that sends on Return and lets the owner take an image off the clipboard when pasting.
-private struct IslandReplyField: NSViewRepresentable {
-    @Binding var text: String
-    var onSubmit: () -> Void
-    var onPasteImage: () -> Bool
-
-    final class Field: NSTextView {
-        var onSubmit: () -> Void = {}
-        var onPasteImage: () -> Bool = { false }
-
-        override func paste(_ sender: Any?) {
-            if onPasteImage() { return }
-            pasteAsPlainText(sender)
-        }
-
-        override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "v" {
-                paste(nil)
-                return true
-            }
-            return super.performKeyEquivalent(with: event)
-        }
-
-        override func keyDown(with event: NSEvent) {
-            if event.keyCode == 36 || event.keyCode == 76, !event.modifierFlags.contains(.shift) { onSubmit() } else { super.keyDown(with: event) }
-        }
-    }
-
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: IslandReplyField
-        init(_ parent: IslandReplyField) { self.parent = parent }
-        func textDidChange(_ notification: Notification) {
-            guard let view = notification.object as? NSTextView else { return }
-            parent.text = view.string
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let view = Field(frame: NSRect(x: 0, y: 0, width: 300, height: 22))
-        view.delegate = context.coordinator
-        view.isRichText = false
-        view.allowsUndo = true
-        view.drawsBackground = false
-        view.font = .systemFont(ofSize: 12.5)
-        view.textColor = NSColor(IslandLamp.cream)
-        view.insertionPointColor = NSColor(IslandLamp.glow)
-        view.textContainerInset = NSSize(width: 0, height: 3)
-        // One line that scrolls sideways; the view must have a real size or it cannot be clicked.
-        view.minSize = NSSize(width: 0, height: 22)
-        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: 22)
-        view.isVerticallyResizable = false
-        view.isHorizontallyResizable = true
-        view.autoresizingMask = [.width]
-        view.textContainer?.widthTracksTextView = false
-        view.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: 22)
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = false
-        scroll.hasHorizontalScroller = false
-        scroll.documentView = view
-        return scroll
-    }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.parent = self
-        guard let view = scroll.documentView as? Field else { return }
-        view.onSubmit = onSubmit
-        view.onPasteImage = onPasteImage
-        if view.string != text { view.string = text }
     }
 }

@@ -41,17 +41,15 @@ struct IslandGeometry: Equatable {
     static func overviewHeight(_ rows: [IslandContent]) -> CGFloat {
         guard !rows.isEmpty else { return emptyHeight }
         let list = rows.enumerated().reduce(CGFloat(0)) { total, item in
-            if item.element.alarm { return total + alarmRow + 4 }
+            if item.element.alarm { return total + alarmRow + 4 + item.element.panelHeight }
             let row = item.offset == 0 ? leadRow : overviewRow
             return total + row + (item.element.hasProgress ? overviewProgress : 0)
-                + (item.element.expanded ? replyExtra(options: !item.element.replyOptions.isEmpty) : 0)
+                + item.element.panelHeight
         }
         return list + overviewSpacing * CGFloat(rows.count - 1) + overviewPadding * 2
     }
     /// An alarm or question row: up to two lines of title, three of text and a row of labelled buttons.
     static let alarmRow: CGFloat = 116
-    /// What an open reply adds to its row: the text, the field and, with answers offered, a row of buttons.
-    static func replyExtra(options: Bool) -> CGFloat { 236 + (options ? 42 : 0) }
 
     /// The open island's normal width; dragging makes it wider, never narrower.
     static let openWidth: CGFloat = 540
@@ -112,7 +110,7 @@ struct IslandGeometry: Equatable {
     /// What a bundled native page needs: what it assumes before it has measured itself, and the least and most it asks.
     static func nativeHeight(_ app: NativeApp) -> (usual: CGFloat, least: CGFloat, most: CGFloat) {
         switch app {
-        case .claude: (340, 150, 440)
+        case .claude: (340, 110, 540)
         // Room under the player for the latest screen recordings.
         case .media: (170, 130, 330)
         case .files: (shelfHeight, 150, shelfHeight)

@@ -338,6 +338,10 @@ final class ClaudeCodeHooks {
         case "Stop", "Interrupt", "SessionEnd":
             // A stop hook that makes the agent carry on fires Stop again.
             guard event != "Stop" || payload["stop_hook_active"] as? Bool != true else { return "" }
+            // A panel open on the running task stays open on its result.
+            let watched = island.expandedID.map { id in
+                island.activities.contains { $0.id == id && $0.appID == source.id && $0.key == work }
+            } ?? false
             island.end(appID: source.id, key: work, announceStop: false)
             clearPending(source: source, session: session, timerKey: timerKey)
             let run = runs.removeValue(forKey: timerKey)
@@ -359,9 +363,6 @@ final class ClaudeCodeHooks {
             finished.status = event == "Interrupt" ? .warning : .success
             if destination.mayOpenSession {
                 finished.sessionDestination = destination
-                finished.actions = [.init(id: IslandService.openSessionAction,
-                                          title: "Open Session",
-                                          icon: "arrow.up.right.square")]
             }
             // Preserve the full reply for reading and following up from the island.
             if let reply = (payload["last_assistant_message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty {
@@ -375,6 +376,7 @@ final class ClaudeCodeHooks {
             // A new turn replaces any older completion for the same session.
             if wasReported { island.end(appID: source.id, key: done, announceStop: false) }
             island.update(appID: source.id, key: done, content: finished)
+            if watched { island.expandedID = island.activities.first { $0.appID == source.id && $0.key == done }?.id }
         default:
             break
         }

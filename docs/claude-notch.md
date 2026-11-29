@@ -76,7 +76,7 @@ These keep the old name, because permissions, data or published pages hang on th
 
 | App | What it shows | Code |
 | --- | --- | --- |
-| Claude | Live and recent sessions; tokens, estimated API cost, plan limits, by day, model and project | `Services/ClaudeUsage.swift`, `Views/IslandClaudeApp.swift` |
+| Claude | Live and recent sessions with a panel for each; tokens, estimated API cost, plan limits, by day, model and project | `Services/ClaudeUsage.swift`, `Services/ClaudeSessionDetail.swift`, `Views/IslandClaudeApp.swift`, `Views/IslandTaskPanel.swift` |
 | Player | The system's now playing (private MediaRemote, answers up to macOS 15.3): cover, position, controls; the latest screen recordings | `Services/NowPlayingService.swift`, `Views/IslandMediaApp.swift` |
 | Media | The shelf: screenshots, screen recordings, and files, folders or links carried to the notch; pictures open large, drag anything out again | `Services/ShelfStore.swift`, `Services/IslandHelipad.swift`, `Views/IslandFilesShelf.swift` |
 | Tasks | A short list; one task runs at a time and the closed notch counts its whole time, with Pause and Done | `Apps/TasksApp.swift` |
@@ -112,7 +112,18 @@ The **Claude** switch (settings in the notch, or "Connect" on the Claude page) a
 `~/.claude/settings.json`; a copy of the old file is saved as `settings.json.notchapps-backup`. Hooks of other apps (Orc,
 Notchy) stay. Then the notch shows each session's work, permission requests with Allow / Deny (45 s, after that Claude
 asks as usual), questions with up to three choices, "needs you", and the finished reply with a field to answer.
-The arrow on a session's row opens it: in Claude Desktop when it knows the session, else resumed in a terminal window.
+
+**The panel of a session** (`Views/IslandTaskPanel.swift`): every session's row (running, waiting, asking, finished,
+and on the Claude page the recent ones) has the same chevron, and a click anywhere on it opens the same panel in place.
+Nothing else leaves the notch: only **Open in Claude** in the panel opens the session, in Claude Desktop when it knows
+it, else resumed in a terminal window. The panel is as tall as its text, up to 310 pt of scrolling. It shows the title,
+state and time, folder, branch, where and when it started and the model; a finished one the request, the reply and the
+field to answer; a running one the current step, what Claude last said, the request and the last steps. All of it but
+the state comes from the start and end of the session's transcript (`Services/ClaudeSessionDetail.swift`), read again
+every 3 s while the panel is open; a Codex session shows only what its hooks send. A panel open on a running session
+stays open on its result. A click on a session's banner or preview line opens the island with its panel open.
+
+The recent sessions on the Claude page are folded under **Recent** until it is clicked.
 
 ## Settings
 

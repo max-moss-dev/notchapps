@@ -155,7 +155,7 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         #expect(service.compactActivity?.content.title == "First")
     }
 
-    @MainActor @Test func theOpenSessionButtonGoesToTheSessionAndClearsItsNotice() {
+    @MainActor @Test func openInClaudeGoesToTheSessionAndClearsItsNotice() {
         let store = AppStore.shared
         let service = IslandService(geometry: flat)
         var opened: [AgentSessionDestination] = []
@@ -165,12 +165,72 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         var content = IslandContent(title: "Claude: Done")
         content.level = .history
         content.sessionDestination = destination
-        let action = IslandContent.Action(id: IslandService.openSessionAction, title: "Open Session")
-        content.actions = [action]
         service.update(appID: source, key: "done-1", content: content)
-        service.sendAction(action, to: source, key: "done-1", store: store)
+        let row = service.activities.first { $0.appID == source }!
+        service.openSession(destination, from: row, store: store)
         #expect(opened == [destination])
         #expect(!service.activities.contains { $0.appID == source })
+        // A running session keeps its row.
+        content.level = .live
+        service.update(appID: source, key: "work-1", content: content)
+        service.openSession(destination, from: service.activities.first { $0.appID == source }, store: store)
+        #expect(service.activities.contains { $0.appID == source && $0.key == "work-1" })
+    }
+
+    @MainActor @Test func everySessionRowOpensTheSamePanelAndNothingElse() {
+        let store = AppStore.shared
+        let service = IslandService(geometry: flat)
+        var opened: [AgentSessionDestination] = []
+        service.openDestination = { opened.append($0) }
+        let source = UUID()
+        let destination = AgentSessionDestination(source: "claude-code", session: UUID().uuidString, directory: "/tmp")
+        func row(_ key: String, _ level: IslandContent.Level) -> IslandService.Activity {
+            var content = IslandContent(title: key)
+            content.level = level
+            content.sessionDestination = destination
+            service.update(appID: source, key: key, content: content)
+            return service.activities.first { $0.appID == source && $0.key == key }!
+        }
+        let working = row("work-1", .live), done = row("done-2", .history), waiting = row("wait-3", .attention)
+        #expect([working, done, waiting].allSatisfy(service.opensPanel))
+        #expect(service.panelTask(for: working).state == .working && !service.panelTask(for: working).canReply)
+        #expect(service.panelTask(for: done).state == .done && service.panelTask(for: done).canReply)
+        #expect(service.panelTask(for: waiting).state == .waiting && service.panelTask(for: waiting).dismiss != nil)
+        service.showPanel(for: working, store: store)
+        #expect(service.isOpen && service.expandedID == working.id && !service.replyOpen)
+        service.togglePanel(done.id)
+        #expect(service.expandedID == done.id && service.replyOpen)
+        #expect(opened.isEmpty)
+        // A permission question names no destination of its own: it is the session's.
+        var question = IslandContent(title: "allow Bash?")
+        question.level = .attention
+        service.update(appID: source, key: "ask-\(destination.session)", content: question)
+        var running = IslandContent(title: "Claude")
+        running.sessionDestination = destination
+        service.update(appID: source, key: "work-\(destination.session)", content: running)
+        let asked = service.activities.first { $0.key.hasPrefix("ask-") }!
+        #expect(service.sessionDestination(for: asked) == destination)
+    }
+
+    @MainActor @Test func theIslandGrowsByWhatThePanelMeasures() {
+        let service = IslandService(geometry: flat)
+        let source = UUID()
+        var content = IslandContent(title: "Claude: Done")
+        content.level = .history
+        content.fullText = "Short."
+        service.update(appID: source, key: "done-1", content: content)
+        let id = service.activities[0].id
+        let closed = IslandGeometry.overviewHeight(service.rowContents(service.activities))
+        service.togglePanel(id)
+        #expect(IslandGeometry.overviewHeight(service.rowContents(service.activities)) == closed)
+        service.reportPanelHeight(90.4, for: id)
+        #expect(IslandGeometry.overviewHeight(service.rowContents(service.activities)) == closed + 91)
+        // A panel that is no longer open says nothing.
+        service.reportPanelHeight(300, for: "other")
+        #expect(service.panelHeight == 91)
+        service.togglePanel(id)
+        #expect(service.panelHeight == 0)
+        #expect(IslandGeometry.overviewHeight(service.rowContents(service.activities)) == closed)
     }
 
     @MainActor @Test func whatAMiniappSaysDuringAFlightWaitsForTheCard() {
@@ -465,5 +525,77 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
         #expect(ClaudeMiniApps.icon(id: "claude-xpomodoro", name: "pomodoro") == "timer")
         #expect(ClaudeMiniApps.icon(id: "claude-notepad", name: "Записник") == "note.text")
         #expect(ClaudeMiniApps.icon(id: "claude-thing", name: "Thing") == "sparkles")
+    }
+}
+
+@Suite struct ClaudeSessionDetailTests {
+    private func transcript(_ entries: [[String: Any]]) throws -> String {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("claude-detail-\(UUID().uuidString).jsonl")
+        let text = try entries.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }.joined(separator: "\n") + "\n"
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        return file.path
+    }
+
+    private func user(_ content: Any, meta: Bool = false) -> [String: Any] {
+        ["type": "user", "isMeta": meta, "cwd": "/tmp/site", "gitBranch": "feature/prices", "entrypoint": "claude-desktop",
+         "timestamp": "2026-11-29T10:00:00.000Z", "message": ["role": "user", "content": content]]
+    }
+
+    private func assistant(_ blocks: [[String: Any]]) -> [String: Any] {
+        ["type": "assistant", "cwd": "/tmp/site", "message": ["model": "claude-sonnet-5-5", "content": blocks]]
+    }
+
+    @Test func readsWhatWasAskedWhereAndWhatRanLast() throws {
+        let path = try transcript([
+            user("<system-reminder>\nrules\n</system-reminder>", meta: false),
+            user("Build the pricing page"),
+            assistant([["type": "tool_use", "name": "Bash", "input": ["command": "ls"]]]),
+            user([["type": "tool_result", "content": "ok"]]),
+            assistant([["type": "text", "text": "Done with the first pass."]]),
+            ["type": "ai-title", "aiTitle": "Pricing page"],
+            user([["type": "text", "text": "Now add a yearly plan"]]),
+            assistant([["type": "text", "text": "Reading the plans."]]),
+            assistant([["type": "tool_use", "name": "Read", "input": ["file_path": "/tmp/site/plans.ts"]]]),
+            assistant([["type": "tool_use", "name": "Bash", "input": ["command": "npm test\necho done"]]]),
+        ])
+        let detail = try #require(ClaudeSessionDetail.read(transcript: path))
+        #expect(detail.title == "Pricing page")
+        #expect(detail.firstPrompt == "Build the pricing page")
+        #expect(detail.latestPrompt == "Now add a yearly plan")
+        #expect(detail.directory == "/tmp/site" && detail.branch == "feature/prices" && detail.entrypoint == "claude-desktop")
+        #expect(detail.startedAt != nil && detail.model == "claude-sonnet-5-5")
+        #expect(detail.lastText == "Reading the plans.")
+        #expect(detail.steps == ["Read: plans.ts", "Bash: npm test"])
+    }
+
+    @Test func aSingleRequestIsNotRepeatedAndALongSessionIsReadAtBothEnds() throws {
+        let filler = String(repeating: "x", count: 4_000)
+        var entries: [[String: Any]] = [user("First request")]
+        for _ in 0..<500 { entries.append(user([["type": "tool_result", "content": filler]])) }
+        entries.append(assistant([["type": "text", "text": "The end."]]))
+        let detail = try #require(ClaudeSessionDetail.read(transcript: try transcript(entries)))
+        #expect(detail.firstPrompt == "First request" && detail.latestPrompt == nil)
+        #expect(detail.lastText == "The end.")
+        #expect(ClaudeSessionDetail.read(transcript: "/nonexistent") == nil)
+        #expect(ClaudeSessionDetail.read(transcript: nil) == nil)
+    }
+
+    @Test func aRequestKnownOnlyFromTheQueueIsShown() throws {
+        let path = try transcript([
+            ["type": "queue-operation", "operation": "enqueue", "content": "<relay from=\"c\"><note>Fix the panel</note></relay>"],
+            user("<relay from=\"c\"><note>Fix the panel</note></relay>", meta: true),
+            assistant([["type": "text", "text": "Looking."]]),
+            ["type": "queue-operation", "operation": "enqueue", "content": "Also the header"],
+        ])
+        let detail = try #require(ClaudeSessionDetail.read(transcript: path))
+        #expect(detail.firstPrompt == "Fix the panel" && detail.latestPrompt == "Also the header")
+        #expect(detail.lastText == "Looking.")
+    }
+
+    @Test func promptsLoseTheirWrappers() {
+        #expect(ClaudeSessionDetail.plain("<relay from=\"a\"><note>Fix the bug</note></relay>") == "Fix the bug")
+        #expect(ClaudeSessionDetail.plain("<system-reminder>x</system-reminder>\nHello <b>") == "Hello <b>")
+        #expect(ClaudeSessionDetail.plain("<command-name>/clear</command-name>") == nil)
+        #expect(ClaudeSessionDetail.plain("[Request interrupted by user]") == nil)
     }
 }

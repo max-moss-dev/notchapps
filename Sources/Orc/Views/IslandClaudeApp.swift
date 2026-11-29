@@ -8,6 +8,8 @@ struct IslandClaudeApp: View {
     @ObservedObject private var claude = ClaudeConnection.shared
     @AppStorage("claudeTab") private var tab = Tab.sessions.rawValue
     @AppStorage("claudePeriod") private var period = Period.today.rawValue
+    /// The recent sessions stay folded away until asked for, every time the page comes up.
+    @State private var showsRecent = false
     @Namespace private var chips
 
     enum Tab: String, CaseIterable {
@@ -32,7 +34,7 @@ struct IslandClaudeApp: View {
             HStack(spacing: 6) {
                 ForEach(Tab.allCases, id: \.self) { item in
                     chip(item.title, icon: item.icon, selected: selected == item, id: "tab") {
-                        withAnimation(OrcMotion.snappy) { tab = item.rawValue }
+                        withAnimation(OrcMotion.snappy) { tab = item.rawValue; service.expandedID = nil }
                     }
                 }
                 Spacer(minLength: 0)
@@ -46,16 +48,26 @@ struct IslandClaudeApp: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 30)
-            ScrollView(.vertical, showsIndicators: false) {
-                Group {
-                    if selected == .sessions { sessionsPage(stats) } else { tokensPage(stats) }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    Group {
+                        if selected == .sessions { sessionsPage(stats) } else { tokensPage(stats) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                    .modifier(IslandHeightReporter { height in
+                        // The tabs' row above the list.
+                        if let app = service.app(.claude, in: store) { service.resize(app, height: height + 40) }
+                    })
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-                .modifier(IslandHeightReporter { height in
-                    // The tabs' row above the list.
-                    if let app = service.app(.claude, in: store) { service.resize(app, height: height + 40) }
-                })
+                .onChange(of: service.expandedID) { id in
+                    guard let id else { return }
+                    // Once the panel is measured and the island has grown, its row is brought into view.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        guard service.expandedID == id else { return }
+                        withAnimation(IslandMotion.swipe) { proxy.scrollTo(id) }
+                    }
+                }
             }
         }
         .padding(.top, 4)
@@ -112,21 +124,74 @@ struct IslandClaudeApp: View {
                 }
             }
             if !recent.isEmpty {
-                section("Recent")
-                VStack(spacing: 1) {
-                    ForEach(recent.prefix(14)) { session in
-                        ClaudeSessionRow(session: session) {
-                            let destination = AgentSessionDestination(source: "claude-code", session: session.id,
-                                                                      directory: session.info.directory,
-                                                                      transcriptPath: session.info.transcript)
-                            service.openAgentSession(destination, store: store)
-                        }
+                recentHeader(min(recent.count, Self.recentShown))
+                if showsRecent {
+                    VStack(spacing: 1) {
+                        ForEach(recent.prefix(Self.recentShown)) { session in recentRow(session) }
                     }
+                    .transition(.opacity)
                 }
             } else if live.isEmpty {
                 placeholder(usage.loaded ? "No sessions in the last month" : "Reading your sessions…")
             }
         }
+        // A recent session that starts running again moves up to "Now": its panel here is gone.
+        .onChange(of: liveIDs) { ids in
+            if ids.contains(where: { service.expandedID == IslandService.recentID($0) }) { service.expandedID = nil }
+        }
+    }
+
+    private static let recentShown = 14
+
+    private func recentHeader(_ count: Int) -> some View {
+        Button {
+            withAnimation(IslandMotion.swipe) {
+                showsRecent.toggle()
+                if !showsRecent, service.expandedID?.hasPrefix(IslandService.recentPrefix) == true { service.expandedID = nil }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                section("Recent · \(count)")
+                Image(systemName: showsRecent ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(IslandLamp.cream.opacity(0.42)).padding(.top, 2)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityValue(showsRecent ? "Shown" : "Hidden")
+    }
+
+    @ViewBuilder private func recentRow(_ session: ClaudeStats.Session) -> some View {
+        let id = IslandService.recentID(session.id)
+        let open = service.expandedID == id
+        VStack(spacing: 0) {
+            ClaudeSessionRow(session: session, open: open) {
+                withAnimation(IslandMotion.swipe) { service.togglePanel(id) }
+            }
+            if open {
+                IslandTaskPanel(task: Self.panelTask(for: session), indent: 40, service: service, store: store)
+                    .id(id)
+                    .transition(.opacity)
+            }
+        }
+        .id(id)
+    }
+
+    /// A session that is not running now, as its panel shows it.
+    static func panelTask(for session: ClaudeStats.Session, now: Date = Date()) -> SessionTask {
+        let destination = AgentSessionDestination(source: "claude-code", session: session.id,
+                                                  directory: session.info.directory,
+                                                  transcriptPath: session.info.transcript)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        var content = IslandContent(title: session.info.name)
+        content.level = .history
+        content.sessionDestination = destination
+        return SessionTask(id: IslandService.recentID(session.id), content: content, state: .done, destination: destination,
+                          lastActive: formatter.localizedString(for: session.lastActivity, relativeTo: now))
     }
 
     /// Without the hooks the notch cannot see what runs: one button adds them.
@@ -255,14 +320,15 @@ struct IslandClaudeApp: View {
     }
 }
 
-/// A session that is not running now: its name, where and when, and what it spent. A click opens it.
+/// A session that is not running now: its name, where and when, and what it spent. A click opens its panel.
 private struct ClaudeSessionRow: View {
     let session: ClaudeStats.Session
-    let open: () -> Void
+    let open: Bool
+    let toggle: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: open) {
+        Button(action: toggle) {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .medium))
@@ -280,8 +346,9 @@ private struct ClaudeSessionRow: View {
                     Text(IslandClaudeApp.money(session.cost)).font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(IslandLamp.cream.opacity(0.45))
                 }
-                Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(IslandLamp.cream.opacity(hovering ? 0.8 : 0))
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(IslandLamp.cream.opacity(hovering ? 1 : 0.55))
+                    .frame(width: 26)
             }
             .padding(.vertical, 5)
             .padding(.horizontal, 6)
@@ -294,6 +361,7 @@ private struct ClaudeSessionRow: View {
         .onHover { hovering = $0 }
         .animation(IslandLamp.hover, value: hovering)
         .help(session.info.directory ?? "")
+        .accessibilityValue(open ? "Open" : "Closed")
     }
 
     private var icon: String {

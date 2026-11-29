@@ -161,13 +161,13 @@ struct IslandContent: Equatable, Sendable {
     var sessionDestination: AgentSessionDestination?
     /// Updates this activity without opening the banner or playing an arrival cue.
     var quiet = false
-    /// The whole text behind `subtitle` (an agent's final reply), read in the open row.
+    /// The whole text behind `subtitle` (an agent's final reply), read in the row's panel.
     var fullText: String?
     /// What the agent asked at the end of its turn, and the answers it offered.
     var replyQuestion: String?
     var replyOptions: [String] = []
-    /// The row is open in the overview, showing `fullText` and a field to answer.
-    var expanded = false
+    /// How tall the row's open panel is, for sizing the overview; 0 while it is closed.
+    var panelHeight: CGFloat = 0
 
     var displayStatus: Status {
         if let status { return status }

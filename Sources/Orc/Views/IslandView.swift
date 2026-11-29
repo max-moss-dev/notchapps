@@ -74,10 +74,9 @@ struct IslandView: View {
                 ZStack(alignment: .top) {
                     VStack(spacing: 0) {
                         if let session = service.openSessionBanner {
-                            IslandBanner(activity: session, app: nil, openSession: {
-                                guard let destination = session.content.sessionDestination else { return }
-                                service.openAgentSession(destination, store: store)
-                            })
+                            IslandBanner(activity: session, app: nil, disclosure: true)
+                            .contentShape(Rectangle())
+                            .onTapGesture { openTask(session) }
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(IslandLamp.warm.opacity(0.10)))
                             .padding(.horizontal, 14)
                             .transition(OrcMotion.arrive)
@@ -97,7 +96,7 @@ struct IslandView: View {
                         IslandPreviewLine(activity: shown, app: store.miniApp(with: shown.appID))
                             .transition(OrcMotion.arrive)
                             .contentShape(Rectangle())
-                            .onTapGesture { openIsland() }
+                            .onTapGesture { openTask(shown) }
                     } else if phase == .banner, let shown = service.announcedActivity {
                         IslandBanner(activity: shown, app: store.miniApp(with: shown.appID), answer: { action in
                             service.sendAction(action, to: shown.appID, key: shown.key, store: store)
@@ -105,7 +104,7 @@ struct IslandView: View {
                             .id(shown.id)
                             .transition(OrcMotion.arrive)
                             .contentShape(Rectangle())
-                            .onTapGesture { openIsland() }
+                            .onTapGesture { openTask(shown) }
                     }
                 }
                 .frame(width: size.width, height: contentHeight, alignment: .top)
@@ -196,6 +195,12 @@ struct IslandView: View {
 
     private func openIsland() {
         withAnimation(IslandMotion.open) { service.setOpen(true, store: store) }
+    }
+
+    /// A click on a task's announcement or preview opens its panel; on anything else it opens the island.
+    private func openTask(_ activity: IslandService.Activity) {
+        guard service.opensPanel(activity) else { return openIsland() }
+        withAnimation(IslandMotion.open) { service.showPanel(for: activity, store: store) }
     }
 
     // MARK: Top row

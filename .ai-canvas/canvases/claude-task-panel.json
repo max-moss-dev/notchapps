@@ -1,0 +1,48 @@
+{
+  "id": "claude-task-panel",
+  "title": "Одна панель задачі в нотчі",
+  "type": "tasks",
+  "icon": "sparkle",
+  "order": 9,
+  "description": "Клік по будь-якій сесії Claude відкриває ту саму панель; у Claude лише кнопкою Open in Claude",
+  "data": {
+    "summary": "2026-11-29. Прохання Max: однакова панель для активних і завершених задач, висота за вмістом, перехід у Claude тільки кнопкою, Recent згорнутий, у панелі видно запит, проєкт і гілку, поточний крок і останні команди. Зроблено в окремій копії cave/chubi-task-panel (гілка claude/chubi-task-panel, без комітів). Деталі: docs/claude-notch.md, Claude Code sessions.",
+    "showProgress": true,
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "Спільна панель для будь-якої сесії, висота за вмістом",
+        "done": true,
+        "review": true,
+        "note": "Views/IslandTaskPanel.swift"
+      },
+      {
+        "id": "t2",
+        "title": "Контекст задачі з транскрипта",
+        "done": true,
+        "review": true,
+        "note": "Services/ClaudeSessionDetail.swift"
+      },
+      {
+        "id": "t3",
+        "title": "Однакові рядки: шеврон, без стрілки переходу",
+        "done": true,
+        "review": true,
+        "note": "IslandRows, банер, сторінка Claude"
+      },
+      {
+        "id": "t4",
+        "title": "Recent згорнутий за замовчуванням",
+        "done": true,
+        "review": true,
+        "note": "IslandClaudeApp"
+      },
+      {
+        "id": "t5",
+        "title": "Перевірити в запущеній апці",
+        "done": false,
+        "note": "Ще не запускалось"
+      }
+    ]
+  }
+}
