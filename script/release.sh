@@ -89,6 +89,8 @@ rm -rf "$UNIVERSAL_DIR"
 mkdir -p "$UNIVERSAL_DIR"
 for product in "$PRODUCT_NAME" ChubiMediaHost; do
   lipo -create "${BIN_DIRS[0]}/$product" "${BIN_DIRS[1]}/$product" -output "$UNIVERSAL_DIR/$product"
+  # The debug map names every source folder on this Mac, with the user's name; it must not ship.
+  strip -S "$UNIVERSAL_DIR/$product"
 done
 BINARY="$UNIVERSAL_DIR/$PRODUCT_NAME"
 
