@@ -3,7 +3,7 @@
   "name": "Chubi",
   "version": "0.11.0",
   "description": "Shows what plays in your browser (YouTube Music, YouTube and any site with media controls) and your running Productive timer in the Mac notch, with play, pause, next and stop. Adds a play button to Notion blocks and lets Claude artifacts start timers.",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzxmlC4K8fqjHULMBqBU/VfmMyp9e4RGHMNRC2ylAK92HokO2NkFA19nT77C0tVAaGeTlePCH0n59UZ53j7GWvHuZ3zqAzLrdGPDHtavYwfH9U3ms4F0d26iL7hVvCOpGbVxSWKcMw2lsjs5Mobxmscg4LSUoBl8yvnvCiktnyDTdwvpsM3KJhjjSRONaJG3z4kK4wC6C30vKFL6lgcWITOr6m1CgB0h/fqguMqMzoHaWvGTv+aZR0G4jlZQwIY045wjqBe6mAv910OnQln6e4iPnn7iDXQ3NBanZkc4l68jaP22JOSXmTwOOX1f7OV5QEn/YMMeWqdt6l4Vyk0e8TQIDAQAB",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq1xFJONNeNxlokowu7GHnUZRX+I+SwfUxvJISHZlUxBypBbi4lvIV9224J93SoegVJHipnySRwPwj5zNnnNuKrJeqwH7ZdaiHuXI03vyeaRE8XPNg4W8vGJQjFwIF0h9X+7bFRg7eNC/bGoFPUXIzRYSWuXByhvqEeYx0tug/s3Ps2uQ9/GrN1CE8WlgjaP+dXvn7DzCxL6/dc8h38r6p9lfYIKrHVwvJic/oulW9fyHrX+D2xDd6YeSrGNMxM65Vrgts7ZBPxU4jIdpNbrH289X5IAmYjkeojbHs4fahQ+L86GcCf6FZLtDJPD5tIjMhcTK/Q4twYXNySQ6VVBGXwIDAQAB",
   "minimum_chrome_version": "111",
   "permissions": ["nativeMessaging", "scripting"],
   "host_permissions": ["<all_urls>"],

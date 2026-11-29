@@ -202,9 +202,9 @@ import Testing
     @Test func hostManifestAllowsOnlyOurExtension() throws {
         let data = try #require(BrowserMediaBridge.hostManifest(hostPath: "/Applications/Chubi.app/Contents/MacOS/ChubiMediaHost"))
         let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(json["name"] as? String == "app.notchapps.media")
+        #expect(json["name"] as? String == "app.chubi.media")
         #expect(json["type"] as? String == "stdio")
-        #expect(json["allowed_origins"] as? [String] == ["chrome-extension://ojpimpmdakbmpmigoffeppldcmnmoadi/"])
+        #expect(json["allowed_origins"] as? [String] == ["chrome-extension://mfoneinpnkjmifeemaldhfjakoebkion/"])
     }
 }
 

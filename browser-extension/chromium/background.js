@@ -1,6 +1,6 @@
-// Keeps one connection to Chubi's native host (app.notchapps.media) and passes each tab's media state to it, with the
+// Keeps one connection to Chubi's native host (app.chubi.media) and passes each tab's media state to it, with the
 // tab's window bounds so the notch can fly the card from that window. Commands from the notch go back to the tab.
-const HOST = 'app.notchapps.media';
+const HOST = 'app.chubi.media';
 let port = null;
 const states = new Map();
 

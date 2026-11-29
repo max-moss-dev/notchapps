@@ -109,7 +109,7 @@ struct ClaudeMiniAppsTests {
 
         let title = "Назва 🍎"
         let encoded = Data(title.utf8).base64EncodedString()
-        let page = "<!-- notchapps-name \(encoded) -->\n<!doctype html><html></html>"
+        let page = "<!-- chubi-name \(encoded) -->\n<!doctype html><html></html>"
         let file = folder.appendingPathComponent("island.html")
         try page.write(to: file, atomically: true, encoding: .utf8)
 

@@ -177,7 +177,7 @@ with no session to reach opens the Claude app's Sessions page. `orc-island` send
 session whose agent process has exited go within 15 s (else after 10 min without a hook event or transcript write,
 1 h for "needs you").
 The `Artifact` tool's `PostToolUse` (matcher `Artifact`) feeds the Artifacts app: `ArtifactLog` finds the claude.ai link in the result
-and keeps the newest 50 (url, title, project, time) in `Data/artifacts/artifacts.json`, which the page reads with `notch.readDataFile`.
+and keeps the newest 50 (url, title, project, time) in `Data/artifacts/artifacts.json`, which the page reads with `chubi.readDataFile`.
 Already connected? Connect Claude Code once more to add the hook.
 
 ## JavaScript API

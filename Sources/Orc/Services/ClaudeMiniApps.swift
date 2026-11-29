@@ -69,7 +69,7 @@ enum ClaudeMiniApps {
         guard owns(id), values.isRegularFile == true, values.isSymbolicLink != true,
               let size = values.fileSize, size <= maximumBytes else { throw InvalidPage() }
         let contents = try String(contentsOf: file, encoding: .utf8)
-        let marker = "<!-- notchapps-name "
+        let marker = "<!-- chubi-name "
         guard let header = contents.split(separator: "\n", maxSplits: 1).first,
               header.hasPrefix(marker), header.hasSuffix(" -->"),
               let data = Data(base64Encoded: String(header.dropFirst(marker.count).dropLast(4))),

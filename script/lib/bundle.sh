@@ -4,10 +4,8 @@
 # Swift product (target and module stay "Orc" for now); the bundle and its executable are APP_NAME.
 PRODUCT_NAME="Orc"
 APP_NAME="Chubi"
-# The app's earlier name: build_and_run.sh stops and removes a copy still called that.
-LEGACY_APP_NAME="NotchApps"
-# Kept across the rename on purpose: macOS permissions and settings are tied to it.
-BUNDLE_ID="app.notchapps.mac"
+# macOS permissions and settings are tied to it.
+BUNDLE_ID="app.chubi.mac"
 MIN_SYSTEM_VERSION="13.0"
 # No update feed until Chubi has its own releases repo: Orc's feed would replace this app with Orc.
 RELEASES_REPO="${CHUBI_RELEASES_REPO:-}"
@@ -69,7 +67,7 @@ write_info_plist() {
       <string>$BUNDLE_ID</string>
       <key>CFBundleURLSchemes</key>
       <array>
-        <string>notchapps</string>
+        <string>chubi</string>
       </array>
     </dict>
   </array>

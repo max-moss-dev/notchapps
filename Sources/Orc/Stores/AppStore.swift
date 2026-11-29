@@ -672,7 +672,7 @@ final class AppStore: ObservableObject {
         persistence.stateURL.deletingLastPathComponent()
     }
 
-    /// The apps NotchApps ships: `Contents/Resources/Apps/<folder>` in the bundle, read only. Each app is an island page
+    /// The apps Chubi ships: `Contents/Resources/Apps/<folder>` in the bundle, read only. Each app is an island page
     /// with its own manifest; the source lives in the repo's `Apps/` folder (see docs/apps.md).
     /// `CHUBI_APPS_DIR` points at another bundled-app source while developing.
     var appsRootURL: URL {

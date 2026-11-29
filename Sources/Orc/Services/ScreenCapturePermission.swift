@@ -6,11 +6,11 @@ import ScreenCaptureKit
 /// Screen Recording, checked the way that reflects the switch in System Settings now.
 ///
 /// `CGPreflightScreenCaptureAccess` answers once per process: it stays false after the user turns the switch on, until
-/// the app is reopened. ScreenCaptureKit asks the system each time, so a grant made while NotchApps runs counts at once.
+/// the app is reopened. ScreenCaptureKit asks the system each time, so a grant made while Chubi runs counts at once.
 /// The grant itself only survives a rebuild because the bundle is signed with a fixed designated requirement
 /// (script/lib/bundle.sh); an ad-hoc signature's default one is the build's hash, which TCC then no longer matches.
 enum ScreenCapturePermission {
-    private static let log = Logger(subsystem: "app.notchapps.mac", category: "ScreenCapture")
+    private static let log = Logger(subsystem: "app.chubi.mac", category: "ScreenCapture")
 
     /// True when this app may capture the screen right now.
     @MainActor

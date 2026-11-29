@@ -729,8 +729,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandShelf: Bool?
     /// Nil or true: the process last opened in the island takes the closed island. False: it keeps what it shows.
     var islandMiniFollowsOpened: Bool?
-    /// Whose notch is drawn when several notch apps run (NotchApps, Orc, NotchNook...): the app's lowercased name, nil until
-    /// chosen. NotchApps and Orc send the choice to each other (`RivalNotchApps`); `islandNotchOwnerAt` says which is newer.
+    /// Whose notch is drawn when several notch apps run (Chubi, Orc, NotchNook...): the app's lowercased name, nil until
+    /// chosen. Chubi and Orc send the choice to each other (`RivalNotchPanels`); `islandNotchOwnerAt` says which is newer.
     var islandNotchOwner: String?
     var islandNotchOwnerAt: Double?
     /// True: several task timers may run at once. Nil or false: starting one stops the others (`TaskTimerCoordinator`).

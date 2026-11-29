@@ -454,7 +454,7 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
                                         runtimeVersionToken: nil)
         #expect(!store.isDeletable(bundled))
         #expect(store.deleteClaudeApp(bundled) == nil)
-        // A Claude id outside NotchApps' own folder is not ours to delete.
+        // A Claude id outside Chubi' own folder is not ours to delete.
         var elsewhere = bundled
         elsewhere.runtimeID = "claude-demo"
         elsewhere.runtimeFolderPath = "/tmp/claude-demo"
@@ -473,7 +473,7 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
             try? FileManager.default.removeItem(at: folder)
             store.reloadRuntimeMiniApps(announceInChat: false)
         }
-        let page = "<!-- notchapps-name \(Data("Menu test".utf8).base64EncodedString()) -->\n<p>test</p>"
+        let page = "<!-- chubi-name \(Data("Menu test".utf8).base64EncodedString()) -->\n<p>test</p>"
         try page.write(to: folder.appendingPathComponent(ClaudeMiniApps.entryName), atomically: true, encoding: .utf8)
         store.reloadRuntimeMiniApps(announceInChat: false)
         let app = try #require(store.allMiniApps.first { $0.runtimeID == id })
@@ -499,7 +499,7 @@ private let notched = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512
             try? FileManager.default.removeItem(at: folder)
             store.reloadRuntimeMiniApps(announceInChat: false)
         }
-        let page = "<!-- notchapps-name \(Data("Delete test".utf8).base64EncodedString()) -->\n<p>test</p>"
+        let page = "<!-- chubi-name \(Data("Delete test".utf8).base64EncodedString()) -->\n<p>test</p>"
         try page.write(to: folder.appendingPathComponent(ClaudeMiniApps.entryName), atomically: true, encoding: .utf8)
         store.reloadRuntimeMiniApps(announceInChat: false)
         func listed() -> MiniAppDefinition? { store.allMiniApps.first { $0.runtimeID == id } }

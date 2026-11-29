@@ -4,7 +4,7 @@ struct MenuBarView: View {
     @ObservedObject var store: AppStore
     @ObservedObject var updater: AppUpdater
     @ObservedObject var overflow = MenuBarOverflow.shared
-    @ObservedObject var rivals = RivalNotchApps.shared
+    @ObservedObject var rivals = RivalNotchPanels.shared
 
     var body: some View {
         Text("\(AppIdentity.name) · \(store.allMiniApps.count) apps")
@@ -25,7 +25,7 @@ struct MenuBarView: View {
         if !rivals.running.isEmpty {
             Divider()
             Section("Notch app (active: ●)") {
-                choice(RivalNotchApps.selfName, on: rivals.isOwner(RivalNotchApps.selfKey)) { rivals.choose(RivalNotchApps.selfKey) }
+                choice(RivalNotchPanels.selfName, on: rivals.isOwner(RivalNotchPanels.selfKey)) { rivals.choose(RivalNotchPanels.selfKey) }
                 ForEach(rivals.running) { rival in
                     choice(rival.name, on: rivals.isOwner(rival.key)) { rivals.choose(rival.key) }
                 }

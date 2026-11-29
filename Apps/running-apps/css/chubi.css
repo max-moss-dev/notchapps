@@ -1,5 +1,5 @@
-/* NotchApps island look, shared by every bundled app (each app keeps its own copy: an app page may only read its own folder).
-   The island is black; pages are transparent, about 380 px wide, and size themselves with notch.island.resize(height). */
+/* Chubi island look, shared by every bundled app (each app keeps its own copy: an app page may only read its own folder).
+   The island is black; pages are transparent, about 380 px wide, and size themselves with chubi.island.resize(height). */
 :root {
   color-scheme: dark;
   --fg: #fff;

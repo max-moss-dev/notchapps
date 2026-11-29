@@ -57,7 +57,7 @@ function toggled(x){
 }
 function fmt(ms){var t=Math.ceil(ms/1000),m=Math.floor(t/60),r=t%60;return (m<10?'0':'')+m+':'+(r<10?'0':'')+r}
 var N={focus:'Фокус',short:'Пауза',long:'Довга пауза'},KEY='xpomodoro',C=2*Math.PI*44;
-var sync=(window.notch&&window.notch.artifactSync)||null;
+var sync=(window.chubi&&window.chubi.artifactSync)||null;
 function load(){try{var x=JSON.parse(localStorage.getItem(KEY));return valid(x)?copy(x):null}catch(e){return null}}
 var s=load()||copy(START),syncErr=false;
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
@@ -90,7 +90,7 @@ function act(change){
 }
 
 /* --- The closed notch: a running or paused timer shows there with a ring and the time left. --- */
-var island=(window.notch&&window.notch.island)||null,shown='';
+var island=(window.chubi&&window.chubi.island)||null,shown='';
 function publish(v,l){
   if(!island)return;
   var status=null,tint='#FF4D2E';

@@ -77,7 +77,7 @@ private struct RuntimeWebView: NSViewRepresentable {
         #if DEBUG
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         #endif
-        configuration.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "notchBridge")
+        configuration.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "chubiBridge")
         configuration.userContentController.addUserScript(WKUserScript(
             source: injectedBridgeScript,
             injectionTime: .atDocumentStart,
@@ -165,7 +165,7 @@ private struct RuntimeWebView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "notchBridge", contentWorld: .page)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "chubiBridge", contentWorld: .page)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: WebPointerStabilizer.handlerName)
         if coordinator.surface == .main {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: WebBackgroundTracker.handlerName)
@@ -235,21 +235,21 @@ private struct RuntimeWebView: NSViewRepresentable {
         return "<html><body style=\"font:13px -apple-system;color:#888;display:grid;place-items:center;height:90vh;white-space:pre-wrap;text-align:center\">\(escaped)</body></html>"
     }
 
-    /// `window.notch`: what a bundled app's page may ask NotchApps for. See docs/apps.md.
+    /// `window.chubi`: what a bundled app's page may ask Chubi for. See docs/apps.md.
     private var injectedBridgeScript: String {
         """
         (function () {
           // WebKit turns a trackpad pinch over a page into gesture events: the island's big view follows them.
           let sent = false;
           const send = e => {
-            if (sent || !window.notch || window.notch.environment.surface !== 'island') return;
-            if (e.scale > 1.1 || e.scale < 0.9) { sent = true; window.notch.invoke('islandPinch', { scale: e.scale }); }
+            if (sent || !window.chubi || window.chubi.environment.surface !== 'island') return;
+            if (e.scale > 1.1 || e.scale < 0.9) { sent = true; window.chubi.invoke('islandPinch', { scale: e.scale }); }
           };
           window.addEventListener('gesturestart', e => { sent = false; e.preventDefault(); }, { passive: false });
           window.addEventListener('gesturechange', e => { e.preventDefault(); send(e); }, { passive: false });
           window.addEventListener('gestureend', e => { e.preventDefault(); sent = false; }, { passive: false });
         })();
-        window.notch = {
+        window.chubi = {
           environment: {
             version: 1,
             permissions: \(permissionsJSONString),
@@ -257,7 +257,7 @@ private struct RuntimeWebView: NSViewRepresentable {
             surface: '\(surface.rawValue)'
           },
           invoke(method, params = {}) {
-            return window.webkit.messageHandlers.notchBridge.postMessage({ method, params });
+            return window.webkit.messageHandlers.chubiBridge.postMessage({ method, params });
           },
           getCPUUsage() { return this.invoke('getCPUUsage'); },
           getMemoryUsage() { return this.invoke('getMemoryUsage'); },
@@ -266,15 +266,15 @@ private struct RuntimeWebView: NSViewRepresentable {
           performActiveAppAction(params) { return this.invoke('performActiveAppAction', params); },
           getAppState() { return this.invoke('getAppState'); },
           artifactSync: {
-            read() { return window.notch.invoke('artifactSyncRead'); },
+            read() { return window.chubi.invoke('artifactSyncRead'); },
             write(state, options = {}) {
-              return window.notch.invoke('artifactSyncWrite', { state, expectedRevision: options.expectedRevision, flight: options.flight });
+              return window.chubi.invoke('artifactSyncWrite', { state, expectedRevision: options.expectedRevision, flight: options.flight });
             },
             onChange(callback) {
-              return window.notch.surfaces.on(event => { if (event.type === 'artifactSync') callback(event.data); });
+              return window.chubi.surfaces.on(event => { if (event.type === 'artifactSync') callback(event.data); });
             }
           },
-          artifactFlight(options = {}) { return window.notch.invoke('artifactFlight', options); },
+          artifactFlight(options = {}) { return window.chubi.invoke('artifactFlight', options); },
           setAppState(params) { return this.invoke('setAppState', params); },
           readDataFile(name) { return this.invoke('readDataFile', { name }).then(r => r && r.text); },
           copyToClipboard(text) { return this.invoke('copyToClipboard', { text }); },
@@ -282,41 +282,41 @@ private struct RuntimeWebView: NSViewRepresentable {
           notify(title, body) { return this.invoke('notify', { title: title || '', body: body || '' }); },
           surfaces: {
             listeners: new Set(),
-            list() { return window.notch.invoke('getSurfaces'); },
-            post(data, zone) { return window.notch.invoke('surfacePost', { data, zone, from: window.notch.environment.surface }); },
+            list() { return window.chubi.invoke('getSurfaces'); },
+            post(data, zone) { return window.chubi.invoke('surfacePost', { data, zone, from: window.chubi.environment.surface }); },
             on(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
           },
           surface(zone) {
-            const notch = window.notch;
+            const chubi = window.chubi;
             return {
               zone,
-              update(content) { return notch.invoke('surfaceUpdate', Object.assign({}, content || {}, { zone })); },
-              end(id) { return notch.invoke('surfaceEnd', id == null ? { zone } : { zone, id: String(id) }); },
-              tracked() { return notch.invoke('surfaceTracked', { zone }).then(r => !!(r && r.tracked)); },
-              view() { return notch.invoke('surfaceView', { zone }).then(r => ({ big: !!(r && r.big) })); },
-              resize(size) { window.__notchSizesItself = true; return notch.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
-              post(data) { return notch.surfaces.post(data, zone); },
+              update(content) { return chubi.invoke('surfaceUpdate', Object.assign({}, content || {}, { zone })); },
+              end(id) { return chubi.invoke('surfaceEnd', id == null ? { zone } : { zone, id: String(id) }); },
+              tracked() { return chubi.invoke('surfaceTracked', { zone }).then(r => !!(r && r.tracked)); },
+              view() { return chubi.invoke('surfaceView', { zone }).then(r => ({ big: !!(r && r.big) })); },
+              resize(size) { window.__chubiSizesItself = true; return chubi.invoke('surfaceResize', Object.assign({}, typeof size === 'number' ? { height: size } : (size || {}), { zone })); },
+              post(data) { return chubi.surfaces.post(data, zone); },
               on(type, callback) {
-                return notch.surfaces.on(event => { if (event.type === type && (event.data || {}).zone === zone) callback(event.data || {}); });
+                return chubi.surfaces.on(event => { if (event.type === type && (event.data || {}).zone === zone) callback(event.data || {}); });
               }
             };
           },
           get island() { return this.surface('island'); },
-          app: { open() { return window.notch.invoke('openSelf'); } },
+          app: { open() { return window.chubi.invoke('openSelf'); } },
           tracker: {
-            get(offset = 0) { return window.notch.invoke('trackerGet', { offset }); },
-            setOn(on, offset = 0) { return window.notch.invoke('trackerSetOn', { on, offset }); },
-            open(source) { return window.notch.invoke('trackerOpen', { source }); }
+            get(offset = 0) { return window.chubi.invoke('trackerGet', { offset }); },
+            setOn(on, offset = 0) { return window.chubi.invoke('trackerSetOn', { on, offset }); },
+            open(source) { return window.chubi.invoke('trackerOpen', { source }); }
           },
           productive: {
-            get() { return window.notch.invoke('productiveGet'); },
-            setLimit(taskId, minutes) { return window.notch.invoke('productiveSetLimit', { taskId, minutes }); },
-            command(action, key, on) { return window.notch.invoke('productiveCommand', { action, key, on }); }
+            get() { return window.chubi.invoke('productiveGet'); },
+            setLimit(taskId, minutes) { return window.chubi.invoke('productiveSetLimit', { taskId, minutes }); },
+            command(action, key, on) { return window.chubi.invoke('productiveCommand', { action, key, on }); }
           },
           connections: {
-            status(id) { return window.notch.invoke('connectorStatus', { id }); },
+            status(id) { return window.chubi.invoke('connectorStatus', { id }); },
             request(id, options = {}) {
-              return window.notch.invoke('connectorRequest', { id, method: options.method || 'GET', path: options.path || '', query: options.query || {}, body: options.body == null ? null : options.body });
+              return window.chubi.invoke('connectorRequest', { id, method: options.method || 'GET', path: options.path || '', query: options.query || {}, body: options.body == null ? null : options.body });
             }
           },
           settings: {
@@ -326,7 +326,7 @@ private struct RuntimeWebView: NSViewRepresentable {
             all() { return Object.assign({}, this.values); },
             set(id, value) {
               this.values[id] = value;
-              return window.notch.invoke('setSetting', { id, value });
+              return window.chubi.invoke('setSetting', { id, value });
             },
             on(callback) { this.listeners.add(callback); return () => this.listeners.delete(callback); }
           },

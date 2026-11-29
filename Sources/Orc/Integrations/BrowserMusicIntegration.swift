@@ -13,7 +13,7 @@ struct BrowserMedia: Equatable, Sendable {
 
 /// What plays in a browser. macOS has no public API to read what another app plays (the system Now Playing source is
 /// private and closed to other apps from macOS 15.4), so there are two ways in:
-/// - The NotchApps browser extension (`browser-extension/chromium`, through `BrowserMediaBridge`): any site's Media
+/// - The Chubi browser extension (`browser-extension/chromium`, through `BrowserMediaBridge`): any site's Media
 ///   Session (title, artist, cover), real play/pause state, and Play/Pause/Next buttons in the island. Preferred.
 /// - Without it, the browsers' own scripting: the address and title of YouTube tabs (one Automation prompt per
 ///   browser), with title and artist from YouTube's oEmbed. No pause state, no buttons.

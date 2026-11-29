@@ -1,17 +1,17 @@
 // Runs in the page's own world: reads the Media Session the site publishes (title, artist, artwork, state) and the
 // playing <video>/<audio>, and runs the site's own play/pause/next handlers when the notch asks. Talks only to
-// content.js through window messages tagged __notchapps.
+// content.js through window messages tagged __chubi.
 (() => {
   // A newer copy (the extension was updated while the tab stayed open) takes over from the older one.
   const VERSION = 17;
-  if (window.top !== window || (window.__notchappsPage && window.__notchappsPage.version >= VERSION)) return;
+  if (window.top !== window || (window.__chubiPage && window.__chubiPage.version >= VERSION)) return;
   // Notion has no media of its own to report, and notion.js (the play button) owns the tab's state there: this script
   // would clear it and take over the click that starts a timer.
   if (/(^|\.)notion\.(so|com|site)$/.test(location.hostname)) return;
-  if (window.__notchappsPage && window.__notchappsPage.stop) window.__notchappsPage.stop();
+  if (window.__chubiPage && window.__chubiPage.stop) window.__chubiPage.stop();
   let stopped = false;
   const timers = [];
-  window.__notchappsPage = { version: VERSION, stop: () => { stopped = true; timers.forEach(clearInterval); } };
+  window.__chubiPage = { version: VERSION, stop: () => { stopped = true; timers.forEach(clearInterval); } };
 
   const handlers = {};
   const session = navigator.mediaSession;
@@ -427,7 +427,7 @@
       const json = JSON.stringify({ ...diag, requests: 0, api: 0, timerAnswers: 0, paths: DIAG.sent ? 0 : diag.paths });
       if (json === DIAG.sent) return;
       DIAG.sent = json;
-      window.postMessage({ __notchapps: 'diag', v: VERSION, diag }, '*');
+      window.postMessage({ __chubi: 'diag', v: VERSION, diag }, '*');
     };
     timers.push(setInterval(sendDiag, 5000));
     setTimeout(sendDiag, 2000);
@@ -490,13 +490,13 @@
   };
 
   let gesture = null;
-  try { gesture = JSON.parse(sessionStorage.getItem('__notchappsGesture') || 'null'); } catch { }
+  try { gesture = JSON.parse(sessionStorage.getItem('__chubiGesture') || 'null'); } catch { }
 
   const remember = (rect, media) => {
     gesture = { at: Date.now(), rect, inner: { w: innerWidth, h: innerHeight }, dpr: devicePixelRatio };
-    try { sessionStorage.setItem('__notchappsGesture', JSON.stringify(gesture)); } catch { }
+    try { sessionStorage.setItem('__chubiGesture', JSON.stringify(gesture)); } catch { }
     // A click on something that may start media: the extension takes a picture of it now, before the page changes.
-    window.postMessage({ __notchapps: 'gesture', v: VERSION, gesture: { ...gesture, snap: !!(media && rect) } }, '*');
+    window.postMessage({ __chubi: 'gesture', v: VERSION, gesture: { ...gesture, snap: !!(media && rect) } }, '*');
   };
 
   document.addEventListener('pointerdown', (event) => {
@@ -543,13 +543,13 @@
       started = { user: !!fresh, gestureAt: fresh ? gesture.at : null, rect: fresh ? gesture.rect : null,
                   inner: fresh ? gesture.inner : null, dpr: fresh ? gesture.dpr : null };
       // One click starts one flight.
-      if (fresh) { gesture = null; try { sessionStorage.removeItem('__notchappsGesture'); } catch { } }
+      if (fresh) { gesture = null; try { sessionStorage.removeItem('__chubiGesture'); } catch { } }
     }
     // Position moves every second; only a change worth showing is sent, plus a beat every 15 s while playing.
     const key = JSON.stringify(now && { ...now, position: null });
     if (!force && !started && key === last) return;
     last = key;
-    window.postMessage({ __notchapps: 'state', v: VERSION, state: now, started }, '*');
+    window.postMessage({ __chubi: 'state', v: VERSION, state: now, started }, '*');
   };
 
   // React at once to what changes the song: media events, YouTube's own navigation events, the page title.
@@ -575,7 +575,7 @@
 
   window.addEventListener('message', (event) => {
     // 'cmd', not 'command': a copy of this script from extension 0.1 may still run in the tab and would act too.
-    if (stopped || event.source !== window || !event.data || event.data.__notchapps !== 'cmd') return;
+    if (stopped || event.source !== window || !event.data || event.data.__chubi !== 'cmd') return;
     const action = event.data.action;
     if (action === 'resend') { publish(true); return; }
     if (action === 'refresh') { if (isProductive) refreshTimers(); return; }

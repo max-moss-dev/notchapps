@@ -90,7 +90,7 @@ final class IslandIngress {
 
     /// The reply line for one message.
     func handle(_ message: [String: Any]) async -> String {
-        if let reply = ClaudeNotchBridge.live(store: .shared).reply(to: message) { return reply }
+        if let reply = ClaudeChubiBridge.live(store: .shared).reply(to: message) { return reply }
         guard let key = (message["source"] as? String).flatMap(Self.validKey) else { return Self.reply(error: "source must be 1–40 of a-z, 0-9 and -") }
         let op = message["op"] as? String ?? "update"
         guard let source = admit(key: key, message: message) else {

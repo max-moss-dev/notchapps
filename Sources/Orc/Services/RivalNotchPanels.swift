@@ -11,8 +11,8 @@ import Foundation
 /// Rule: draw unless the owner is another app that is running now. With no owner chosen, or the owner not running, the
 /// app that runs draws.
 @MainActor
-final class RivalNotchApps: ObservableObject {
-    static let shared = RivalNotchApps()
+final class RivalNotchPanels: ObservableObject {
+    static let shared = RivalNotchPanels()
 
     struct Rival: Equatable, Identifiable {
         var id: pid_t
@@ -24,9 +24,7 @@ final class RivalNotchApps: ObservableObject {
     /// This app, as the owner setting names it.
     nonisolated static let selfKey = "chubi"
     nonisolated static let selfName = "Chubi"
-    /// This app's key while it was called NotchApps: still in saved settings, and still Orc's default owner.
-    nonisolated static let legacyKey = "notchapps"
-    nonisolated static let channel = Notification.Name("app.notchapps.notchOwner")
+    nonisolated static let channel = Notification.Name("app.chubi.notchOwner")
     /// Who draws when nobody has chosen and both run: this app (Orc is told so, see `current`).
     nonisolated static let defaultOwner: String? = nil
 
@@ -61,7 +59,6 @@ final class RivalNotchApps: ObservableObject {
             let at = (note.userInfo?["at"] as? NSNumber)?.doubleValue ?? 0
             MainActor.assumeIsolated { self?.received(owner: owner, at: at, from: note.userInfo?["from"] as? String) }
         })
-        adoptNewName()
         // Tell a peer that is already running what we know, so both agree after either one starts.
         broadcast()
     }
@@ -94,7 +91,7 @@ final class RivalNotchApps: ObservableObject {
     /// Orc), so two apps never both draw. Give way when the one that counts is another app that runs.
     nonisolated static func yields(owner: String?, running: [String]) -> Bool {
         let running = Set(running.map { $0.lowercased() })
-        let chosen = owner?.lowercased().nilIfEmpty.map { $0 == legacyKey ? selfKey : $0 }
+        let chosen = owner?.lowercased().nilIfEmpty
         let counts = chosen.flatMap { $0 == selfKey || running.contains($0) ? $0 : nil } ?? defaultOwner
         guard let counts, counts != selfKey else { return false }
         return running.contains(counts)
@@ -117,23 +114,11 @@ final class RivalNotchApps: ObservableObject {
 
     func takeBack() { choose(Self.selfKey) }
 
-    /// A choice as it reads now, for sending and receiving. Orc looks for a running app with the owner's name and by
-    /// default expects "notchapps", which no app is called any more. So an old choice of this app is renamed and made
-    /// a moment newer, and "nobody chose" is sent as this app with the oldest time, which any real choice beats.
+    /// A choice as it is sent: "nobody chose" goes out as this app with the oldest time, which any real choice beats
+    /// (Orc, which would otherwise guess, is told so).
     nonisolated static func current(owner: String?, at: Double?) -> (owner: String, at: Double) {
         guard let owner else { return (selfKey, 1) }
-        if owner == legacyKey { return (selfKey, (at ?? 0) + 1) }
         return (owner, at ?? 0)
-    }
-
-    /// A saved choice of "notchapps" becomes a choice of "chubi".
-    private func adoptNewName() {
-        guard store.settings.islandNotchOwner == Self.legacyKey else { return }
-        let renamed = Self.current(owner: Self.legacyKey, at: store.settings.islandNotchOwnerAt)
-        var updated = store.settings
-        updated.islandNotchOwner = renamed.owner
-        updated.islandNotchOwnerAt = renamed.at
-        store.settings = updated
     }
 
     private func broadcast() {
@@ -145,17 +130,14 @@ final class RivalNotchApps: ObservableObject {
     }
 
     /// A choice from another app: the newest one wins. A peer that is behind gets ours back.
-    private func received(owner sent: String?, at sentAt: Double, from: String?) {
-        guard from != Self.selfKey, let sent else { return }
-        let (owner, at) = Self.current(owner: sent, at: sentAt)
+    private func received(owner: String?, at: Double, from: String?) {
+        guard from != Self.selfKey, let owner else { return }
         let mine = store.settings.islandNotchOwnerAt ?? 0
         if at > mine {
             var updated = store.settings
             updated.islandNotchOwner = owner
             updated.islandNotchOwnerAt = at
             store.settings = updated
-            // The peer still holds the old name: tell it the new one.
-            if owner != sent { broadcast() }
         } else if at < mine {
             broadcast()
         }

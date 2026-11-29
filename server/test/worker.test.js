@@ -50,7 +50,7 @@ test("callback swaps the code, hands off once, and only to the app that started 
   assert.equal(sent.body.client_secret, "csec");
   assert.equal(sent.body.code, "thecode");
   const back = new URL(res.headers.get("location"));
-  assert.equal(back.protocol, "notchapps:");
+  assert.equal(back.protocol, "chubi:");
   assert.equal(back.searchParams.get("state"), "app1");
   assert.ok(!back.toString().includes("tok"));
   const handoff = back.searchParams.get("handoff");

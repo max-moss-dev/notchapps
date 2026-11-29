@@ -15,14 +15,14 @@ lands.
 ```mermaid
 flowchart LR
     subgraph Claude Desktop
-        A[Artifact panel] -->|notchKit| H[host:NotchApps connector]
-        B[Installed Artifact app] -->|notchKit| H
+        A[Artifact panel] -->|chubiKit| H[host:Chubi connector]
+        B[Installed Artifact app] -->|chubiKit| H
         A <-.->|BroadcastChannel| B
     end
     H -->|MCP, stdio| E[Extension<br/>claude-desktop/server]
     E -->|island.sock, one JSON line| I[IslandIngress]
-    I --> G[ClaudeNotchBridge]
-    M[Miniapp page in the island] -->|window.notch.artifactSync| D[RuntimeBridgeDispatcher]
+    I --> G[ClaudeChubiBridge]
+    M[Miniapp page in the island] -->|window.chubi.artifactSync| D[RuntimeBridgeDispatcher]
     D --> G
     G --> S[(Data/ID/artifact-sync.json)]
     G -->|artifactSync event| M
@@ -32,9 +32,9 @@ flowchart LR
 | File | Part |
 | --- | --- |
 | `claude-desktop/server/index.js` | The MCP tools Claude and Artifacts call |
-| `claude-desktop/server/notch.js` | Socket client; holds a long read until the state changes |
-| `claude-desktop/server/kit.js` | `notchKit`, the browser code Artifacts paste, and its guide |
-| `Sources/Orc/Services/ClaudeNotchBridge.swift` | Shared state and flights for the extension and miniapp pages |
+| `claude-desktop/server/chubi.js` | Socket client; holds a long read until the state changes |
+| `claude-desktop/server/kit.js` | `chubiKit`, the browser code Artifacts paste, and its guide |
+| `Sources/Orc/Services/ClaudeChubiBridge.swift` | Shared state and flights for the extension and miniapp pages |
 | `Sources/Orc/Services/ClaudeMiniApps.swift` | The stored snapshot, its revision and which write wins |
 | `Sources/Orc/Services/ClaudeArtifactFlight.swift` | Where a flight starts, what the card shows, and what waits for it to land |
 | `Sources/Orc/Services/IslandFlight.swift` | `land`: the animation, ending where the held status shows |
@@ -47,23 +47,23 @@ flowchart LR
 | Tool | Input | Result |
 | --- | --- | --- |
 | `fly_to_notch` | flight fields | `{played}` |
-| `read_notch_app_sync` | `id`, optional `since`, `wait` (0–25 s) | `{state, revision}` |
-| `write_notch_app_sync` | `id`, `state`, optional `expectedRevision`, `flight` | `{state, revision, applied, conflict?, played?}` |
-| `get_notch_artifact_kit` | none | the kit and rules as text |
+| `read_chubi_app_sync` | `id`, optional `since`, `wait` (0–25 s) | `{state, revision}` |
+| `write_chubi_app_sync` | `id`, `state`, optional `expectedRevision`, `flight` | `{state, revision, applied, conflict?, played?}` |
+| `get_chubi_artifact_kit` | none | the kit and rules as text |
 
 Flight fields: `title`, `subtitle`, `icon` (SF Symbol), `tint` (`#RRGGBB`), `trailing` (12 characters), `endsAt`
 (Unix ms countdown). All are optional.
 
-`list_notch_apps`, `get_notch_app` and `save_notch_app` install miniapps and are described in [apps.md](apps.md).
+`list_chubi_apps`, `get_chubi_app` and `save_chubi_app` install miniapps and are described in [apps.md](apps.md).
 
 ### Socket messages
 
-One JSON line in, one JSON line out, over `~/Library/Application Support/NotchApps/island.sock`.
+One JSON line in, one JSON line out, over `~/Library/Application Support/Chubi/island.sock`.
 
 ```json
 {"op": "notch-flight", "params": {"title": "Saved"}}
-{"op": "notch-app", "id": "claude-xpomodoro", "method": "artifactSyncRead"}
-{"op": "notch-app", "id": "claude-xpomodoro", "method": "artifactSyncWrite", "params": {"state": {}, "flight": {}}}
+{"op": "chubi-app", "id": "claude-xpomodoro", "method": "artifactSyncRead"}
+{"op": "chubi-app", "id": "claude-xpomodoro", "method": "artifactSyncWrite", "params": {"state": {}, "flight": {}}}
 ```
 
 The reply is `{"ok": true, "result": {…}}` or `{"ok": false, "error": "…"}`. Only installed Claude miniapps are
@@ -87,18 +87,18 @@ reachable, and only these methods.
 ## Adding a flight or sync to another Artifact
 
 Ask Claude in plain words, for example: "make the Save button fly into the notch". Claude calls
-`get_notch_artifact_kit` and pastes `notchKit` into the page.
+`get_chubi_artifact_kit` and pastes `chubiKit` into the page.
 
 ```js
-// Flight only: declare the fly_to_notch tool for host:NotchApps.
-const notch = notchKit();
-button.addEventListener('click', () => notch.fly({ title: 'Saved', icon: 'checkmark' }));
+// Flight only: declare the fly_to_notch tool for host:Chubi.
+const chubi = chubiKit();
+button.addEventListener('click', () => chubi.fly({ title: 'Saved', icon: 'checkmark' }));
 ```
 
 ```js
-// Shared state: declare read_notch_app_sync and write_notch_app_sync.
-const notch = notchKit({ appId: 'claude-my-app', initial: { running: false }, onState: draw, onStatus: showStatus });
-draw(notch.save({ ...notch.state, running: true }, { flight: { title: 'Started' } }));
+// Shared state: declare read_chubi_app_sync and write_chubi_app_sync.
+const chubi = chubiKit({ appId: 'claude-my-app', initial: { running: false }, onState: draw, onStatus: showStatus });
+draw(chubi.save({ ...chubi.state, running: true }, { flight: { title: 'Started' } }));
 ```
 
 In xpomodoro, the flight is set in `act()` of `artifact.html`: today only on start and resume.
@@ -149,10 +149,10 @@ and an old page that polls uses up the call budget of the new ones.
 
 | Test file | Covers |
 | --- | --- |
-| `Tests/OrcTests/ClaudeNotchBridgeTests.swift` | Flights only when asked and only once, socket routing and refusals, the extension's Node client against the app's socket server, a stuck audio probe blocking nobody |
+| `Tests/OrcTests/ClaudeChubiBridgeTests.swift` | Flights only when asked and only once, socket routing and refusals, the extension's Node client against the app's socket server, a stuck audio probe blocking nobody |
 | `Tests/OrcTests/ClaudeMiniAppsTests.swift` | Which write wins, revisions, size and corrupt files, where a flight starts |
 | `claude-desktop/test/desktop.test.mjs` | The MCP tools end to end against a stand-in app |
-| `claude-desktop/test/notch.test.mjs` | Socket errors, input checks, long reads |
+| `claude-desktop/test/chubi.test.mjs` | Socket errors, input checks, long reads |
 | `claude-desktop/test/kit.test.mjs` | Retries, late flights, permissions, offline presses, hidden pages, sibling views, the call budget |
 | `claude-desktop/test/xpomodoro.test.mjs` | Both example pages staying in step; the example carries the current kit |
 
@@ -169,9 +169,9 @@ Claude's own permission prompts. Check these by hand:
 | Look at | For |
 | --- | --- |
 | `~/Library/Logs/Claude/main.log`, lines `[ArtifactHostTools] call` | Each Artifact call and its `outcome` (`rate_limited`, `server_unavailable`) |
-| `~/Library/Logs/Claude/mcp-server-NotchApps.log` | Whether the extension started |
-| `~/Library/Logs/NotchApps/orc.log` | The app's log (test runs write here too) |
-| `~/Library/Application Support/NotchApps/Data/<id>/artifact-sync.json` | The saved state |
+| `~/Library/Logs/Claude/mcp-server-Chubi.log` | Whether the extension started |
+| `~/Library/Logs/Chubi/orc.log` | The app's log (test runs write here too) |
+| `~/Library/Application Support/Chubi/Data/<id>/artifact-sync.json` | The saved state |
 
 - **The page says it cannot reach the notch:** open Chubi; check the extension version in Claude Desktop.
 - **No sound, or no volume overlay:** macOS `coreaudiod` may be stuck. `sudo killall coreaudiod`, then reopen

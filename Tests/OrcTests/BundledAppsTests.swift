@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Orc
 
-/// The apps NotchApps ships (repo `Apps/`, copied into the bundle): each must load as an island-only app.
+/// The apps Chubi ships (repo `Apps/`, copied into the bundle): each must load as an island-only app.
 @Suite struct BundledAppsTests {
     private var appsFolder: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -37,7 +37,7 @@ import Testing
         #expect(Set(NativeApp.launcherOrder) == names)
     }
 
-    @Test func pagesUseTheNotchBridgeOnly() throws {
+    @Test func pagesUseTheChubiBridgeOnly() throws {
         for folder in try folders() {
             let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
                 .compactMap { $0 as? URL }.filter { ["js", "html"].contains($0.pathExtension) } ?? []
@@ -49,29 +49,26 @@ import Testing
     }
 }
 
-@Suite struct RivalNotchAppsTests {
-    @Test func knownNotchAppsAreFoundByBundleOrName() {
-        #expect(RivalNotchApps.isRival(bundleID: "com.henrikruscon.Alcove", name: nil))
-        #expect(RivalNotchApps.isRival(bundleID: nil, name: "NotchNook"))
-        #expect(RivalNotchApps.isRival(bundleID: "ai.orc.pm", name: "Orc"))
-        #expect(!RivalNotchApps.isRival(bundleID: "com.apple.finder", name: "Finder"))
+@Suite struct RivalNotchPanelsTests {
+    @Test func knownRivalsAreFoundByBundleOrName() {
+        #expect(RivalNotchPanels.isRival(bundleID: "com.henrikruscon.Alcove", name: nil))
+        #expect(RivalNotchPanels.isRival(bundleID: nil, name: "NotchNook"))
+        #expect(RivalNotchPanels.isRival(bundleID: "ai.orc.pm", name: "Orc"))
+        #expect(!RivalNotchPanels.isRival(bundleID: "com.apple.finder", name: "Finder"))
     }
 
     @Test func givesWayOnlyToAChosenAppThatRuns() {
-        #expect(RivalNotchApps.yields(owner: "orc", running: ["Orc", "Finder"]))
-        #expect(RivalNotchApps.yields(owner: "alcove", running: ["Alcove", "Orc"]))
+        #expect(RivalNotchPanels.yields(owner: "orc", running: ["Orc", "Finder"]))
+        #expect(RivalNotchPanels.yields(owner: "alcove", running: ["Alcove", "Orc"]))
         // Chosen but not running: the default owner (this app) draws, even with Orc running.
-        #expect(!RivalNotchApps.yields(owner: "alcove", running: ["Orc"]))
-        #expect(!RivalNotchApps.yields(owner: nil, running: ["Orc"]))
-        #expect(!RivalNotchApps.yields(owner: "notchapps", running: ["Orc"]))
-        #expect(!RivalNotchApps.yields(owner: "chubi", running: ["Orc"]))
+        #expect(!RivalNotchPanels.yields(owner: "alcove", running: ["Orc"]))
+        #expect(!RivalNotchPanels.yields(owner: nil, running: ["Orc"]))
+        #expect(!RivalNotchPanels.yields(owner: "chubi", running: ["Orc"]))
     }
 
-    @Test func choicesAreSentUnderTheNewName() {
+    @Test func nobodysChoiceIsSentAsThisApp() {
         // Nobody chose: this app, older than any real choice.
-        #expect(RivalNotchApps.current(owner: nil, at: nil) == ("chubi", 1))
-        // A choice made while the app was called NotchApps is renamed and wins over the old copy of itself.
-        #expect(RivalNotchApps.current(owner: "notchapps", at: 500) == ("chubi", 501))
-        #expect(RivalNotchApps.current(owner: "orc", at: 500) == ("orc", 500))
+        #expect(RivalNotchPanels.current(owner: nil, at: nil) == ("chubi", 1))
+        #expect(RivalNotchPanels.current(owner: "orc", at: 500) == ("orc", 500))
     }
 }

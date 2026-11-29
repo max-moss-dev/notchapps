@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Time limits per Productive task, kept by NotchApps (never written to Productive). Without one, the task's own
+/// Time limits per Productive task, kept by Chubi (never written to Productive). Without one, the task's own
 /// estimate in Productive is the limit.
 enum ProductiveLimits {
     private static let key = "productive.limits"
@@ -41,7 +41,7 @@ enum ProductiveSessionOnly {
     }
 }
 
-/// Productive tasks the user marked done in NotchApps (kept here, not written to Productive: its statuses are custom).
+/// Productive tasks the user marked done in Chubi (kept here, not written to Productive: its statuses are custom).
 /// They sit in the Tasks app's done list, and can be taken back.
 enum ProductiveDone {
     struct Item: Codable, Equatable {
@@ -101,7 +101,7 @@ final class ProductiveTimerIntegration: StatusIntegration {
     private var flown: [Int: String] = [:]
     /// Timers whose limit alert was already raised, so it comes once.
     private var alerted: Set<String> = []
-    /// Tasks the user removed in NotchApps, by task (not by tab or timer: a reloaded tab, another tab or a new stopped
+    /// Tasks the user removed in Chubi, by task (not by tab or timer: a reloaded tab, another tab or a new stopped
     /// timer of the same task must not bring the row back). Productive's own statuses are custom and not followed: this
     /// only hides the row here, until that task runs again.
     private var hiddenKeys: Set<String> = []

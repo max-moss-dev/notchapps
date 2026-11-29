@@ -25,8 +25,8 @@ const ctx = { window, document, location: { hostname: 'app.productive.io', pathn
 ctx.XMLHttpRequest.prototype.open = function () {}; ctx.XMLHttpRequest.prototype.setRequestHeader = function () {}; ctx.XMLHttpRequest.prototype.send = function () {};
 new Function(...Object.keys(ctx), src)(...Object.values(ctx));
 
-const latest = () => posted.filter((m) => m.__notchapps === 'state').map((m) => m.state).pop();
-const resend = () => onMessage({ source: window, data: { __notchapps: 'cmd', action: 'resend' } });
+const latest = () => posted.filter((m) => m.__chubi === 'state').map((m) => m.state).pop();
+const resend = () => onMessage({ source: window, data: { __chubi: 'cmd', action: 'resend' } });
 const flush = () => new Promise((r) => setImmediate(r));
 
 const API = 'https://api.productive.io/api/v2';
@@ -62,7 +62,7 @@ const timersBody = (stopped) => ({
   // Stop goes to the API with the page's headers only (no extra ones).
   routes.unshift({ test: (u, m) => m === 'PATCH' && u.endsWith('/timers/77/stop'), body: () => ({ data: { type: 'timers', id: '77', attributes: { started_at: started, stopped_at: new Date().toISOString() } } }) });
   calls.length = 0;
-  onMessage({ source: window, data: { __notchapps: 'cmd', action: 'stop' } });
+  onMessage({ source: window, data: { __chubi: 'cmd', action: 'stop' } });
   await flush(); await flush(); await flush();
   const stop = calls.find((c) => c.method === 'PATCH');
   assert(stop && stop.url === API + '/timers/77/stop', 'stop request: ' + JSON.stringify(calls));
@@ -74,7 +74,7 @@ const timersBody = (stopped) => ({
   // Resume starts a new timer on the same entry.
   routes.unshift({ test: (u, m) => m === 'POST' && u.endsWith('/timers'), body: () => ({ data: { type: 'timers', id: '78', attributes: { started_at: new Date().toISOString(), stopped_at: null }, relationships: { time_entry: { data: { type: 'time_entries', id: '9' } } } }, included: timersBody(null).included }) });
   calls.length = 0;
-  onMessage({ source: window, data: { __notchapps: 'cmd', action: 'resume' } });
+  onMessage({ source: window, data: { __chubi: 'cmd', action: 'resume' } });
   await flush(); await flush(); await flush();
   const post = calls.find((c) => c.method === 'POST');
   assert(post && post.url === API + '/timers', 'resume request');

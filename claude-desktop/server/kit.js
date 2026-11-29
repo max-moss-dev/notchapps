@@ -1,12 +1,12 @@
-// The tested browser code an Artifact copies to talk to Chubi. Served to Claude by get_notch_artifact_kit.
-// `notchKit` must stay self-contained: its source text is pasted into pages as it is.
+// The tested browser code an Artifact copies to talk to Chubi. Served to Claude by get_chubi_artifact_kit.
+// `chubiKit` must stay self-contained: its source text is pasted into pages as it is.
 
-function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStatus = () => {} } = {}) {
-  const HOST = 'host:NotchApps';
+function chubiKit({ appId, key = appId, initial = {}, onState = () => {}, onStatus = () => {} } = {}) {
+  const HOST = 'host:Chubi';
   const now = () => Date.now();
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const valid = value => Boolean(value) && typeof value === 'object' && typeof value.ts === 'number';
-  const storageKey = key ? `notchkit:${key}` : null;
+  const storageKey = key ? `chubikit:${key}` : null;
 
   let state = { ...initial, ts: 0 };
   try {
@@ -67,7 +67,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
       // A flight belongs to the click: a late retry saves the state without it.
       if (job.flight && now() - job.at < 4000) input.flight = job.flight;
       try {
-        const result = await call('write_notch_app_sync', input);
+        const result = await call('write_chubi_app_sync', input);
         adopt(result && result.state);
         setStatus('ok');
         failures = 0;
@@ -94,7 +94,7 @@ function notchKit({ appId, key = appId, initial = {}, onState = () => {}, onStat
       const started = now();
       let pause = 2000;
       try {
-        const result = await call('read_notch_app_sync', revision ? { id: appId, since: revision, wait: 25 } : { id: appId });
+        const result = await call('read_chubi_app_sync', revision ? { id: appId, since: revision, wait: 25 } : { id: appId });
         revision = result && result.revision;
         const remote = result && result.state;
         adopt(remote);
@@ -153,18 +153,18 @@ const guide = `# Chubi from an Artifact
 
 Paste the function below into the page's script, unchanged. Declare the connector when publishing:
 
-capabilities: {"mcp": {"servers": [{"server": "host:NotchApps", "tools": [<only the tools the page calls>]}]}}
+capabilities: {"mcp": {"servers": [{"server": "host:Chubi", "tools": [<only the tools the page calls>]}]}}
 
 ## 1. Flight only (any app, no miniapp needed): tool "fly_to_notch"
 
-const notch = notchKit();
-button.addEventListener('click', () => notch.fly({ title: 'Saved', subtitle: 'Note 3', icon: 'checkmark', tint: '#34C759' }));
+const chubi = chubiKit();
+button.addEventListener('click', () => chubi.fly({ title: 'Saved', subtitle: 'Note 3', icon: 'checkmark', tint: '#34C759' }));
 
-## 2. State shared with a Chubi miniapp: tools "read_notch_app_sync", "write_notch_app_sync"
+## 2. State shared with a Chubi miniapp: tools "read_chubi_app_sync", "write_chubi_app_sync"
 
-const notch = notchKit({ appId: 'claude-my-app', initial: { running: false }, onState: draw, onStatus: showStatus });
+const chubi = chubiKit({ appId: 'claude-my-app', initial: { running: false }, onState: draw, onStatus: showStatus });
 // On a user action (flight is optional and never needs fly_to_notch):
-draw(notch.save({ ...notch.state, running: true }, { flight: { title: 'Started', icon: 'timer' } }));
+draw(chubi.save({ ...chubi.state, running: true }, { flight: { title: 'Started', icon: 'timer' } }));
 
 ## Rules
 - Fly only where the user asked for it, from a click handler: the card starts at the pointer and lands in the notch. The status the paired miniapp publishes (island.update) appears as the card arrives; without one the card shows there for a few seconds, or counts down to its endsAt.
@@ -178,7 +178,7 @@ draw(notch.save({ ...notch.state, running: true }, { flight: { title: 'Started',
 
 ## The miniapp side
 - A timer, countdown or anything else in progress must be published with island.update so the closed notch shows it: title, endsAt (Unix ms) and duration (seconds) draw a ring with the time left, playing:false marks a pause; call island.end() when nothing runs. A page that only draws its own timer shows nothing in the closed notch.
-const sync = window.notch.artifactSync;
+const sync = window.chubi.artifactSync;
 let state = { running: false, ts: 0 };
 const adopt = r => { if (r?.state && r.state.ts > state.ts) { state = r.state; draw(state); } };
 sync.onChange(adopt);                              // immediate when the Artifact saves
@@ -191,6 +191,6 @@ draw(state); sync.write(state).then(adopt);
 ## The function
 `;
 
-const artifactKit = () => `${guide}\n${notchKit.toString()}\n`;
+const artifactKit = () => `${guide}\n${chubiKit.toString()}\n`;
 
-module.exports = { artifactKit, notchKit };
+module.exports = { artifactKit, chubiKit };

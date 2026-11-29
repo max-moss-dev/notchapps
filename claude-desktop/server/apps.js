@@ -6,7 +6,7 @@ const appIDPattern = '^claude-[a-z0-9]+(?:-[a-z0-9]+)*$';
 const appID = new RegExp(appIDPattern);
 const maxBytes = 2_000_000;
 const filename = 'island.html';
-const marker = '<!-- notchapps-name ';
+const marker = '<!-- chubi-name ';
 
 function validID(id) {
   return typeof id === 'string' && id.length <= 64 && appID.test(id) && !/[\r\n]/.test(id);
@@ -34,11 +34,11 @@ async function realDirectory(path, create) {
 function appStore(home) {
   const library = join(home, 'Library');
   const support = join(library, 'Application Support');
-  const notchApps = join(support, 'NotchApps');
-  const root = join(notchApps, 'ClaudeApps');
+  const chubiRoot = join(support, 'Chubi');
+  const root = join(chubiRoot, 'ClaudeApps');
 
   async function ready(create = false) {
-    for (const folder of [library, support, notchApps, root]) {
+    for (const folder of [library, support, chubiRoot, root]) {
       if (!(await realDirectory(folder, create))) return false;
     }
     return true;

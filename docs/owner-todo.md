@@ -5,24 +5,24 @@
 ## Тиждень 1: щоб працювало "Sign in with"
 
 ### Домен і Cloudflare
-- [ ] Купити `notchapps.xyz` (простіше в Cloudflare Registrar)
+- [ ] Вибрати й купити домен для Chubi (далі `<домен>`; простіше в Cloudflare Registrar)
 - [ ] Додати домен у Cloudflare (якщо купив деінде: змінити nameserver-и у реєстратора)
 - [ ] Створити акаунт Cloudflare, якщо його немає (безкоштовного достатньо)
 - [ ] `npm i -g wrangler`, потім `wrangler login`
 - [ ] Передати агенту: готово, можна деплоїти Worker (`server/README.md`)
-- [ ] Підключити Worker до `auth.notchapps.xyz` (Workers → notchapps-auth → Custom Domains)
-- [ ] Перевірити `https://auth.notchapps.xyz/health`
+- [ ] Підключити Worker до `auth.<домен>` (Workers → chubi-auth → Custom Domains)
+- [ ] Перевірити `https://auth.<домен>/health`
 
 ### Пошта і сайт nevercodes.com
 - [ ] Пошта на `nevercodes.com`: `dev@` (власник усіх OAuth-апок), `support@`
 - [ ] Сайт nevercodes.com (проста сторінка компанії)
-- [ ] Прийняти сторінки `notchapps.xyz`: `/` , `/privacy`, `/terms`, `/support` (тексти готує агент; ти читаєш і підтверджуєш)
+- [ ] Прийняти сторінки `<домен>`: `/` , `/privacy`, `/terms`, `/support` (тексти готує агент; ти читаєш і підтверджуєш)
 - [ ] Логотип Chubi 512×512 PNG (для екранів згоди; джерело: `Assets/ChubiIcon.png`)
 - [ ] Коротко описати, що робить застосунок (1-2 речення, для форм)
 
 ### Перший сервіс: Todoist
 - [ ] developer.todoist.com → App Management → створити апку "Chubi"
-- [ ] Redirect URL: `https://auth.notchapps.xyz/callback/todoist`
+- [ ] Redirect URL: `https://auth.<домен>/callback/todoist`
 - [ ] `wrangler secret put TODOIST_CLIENT_ID` і `TODOIST_CLIENT_SECRET` (секрет у чат не писати)
 - [ ] `wrangler secret put STATE_SECRET` (довгий випадковий рядок)
 - [ ] Перевірити в застосунку: Settings → Integrations → Todoist → Sign in
@@ -43,7 +43,7 @@
 - [ ] ClickUp (Settings → Apps)
 - [ ] GitHub (Settings → Developer settings → OAuth Apps, device flow)
 - [ ] Harvest, TickTick
-- [ ] Для кожного: redirect `https://auth.notchapps.xyz/callback/<сервіс>`, секрети через `wrangler secret put`, тест власним акаунтом
+- [ ] Для кожного: redirect `https://auth.<домен>/callback/<сервіс>`, секрети через `wrangler secret put`, тест власним акаунтом
 
 ## Тижні 7-10: підписання і продаж
 - [ ] Apple Developer акаунт від nevercodes ($99/рік; для компанії потрібен D-U-N-S, може тривати 1-2 тижні: **почати в тиждень 1**)
@@ -53,8 +53,9 @@
 - [ ] Створити репозиторій на GitHub для Chubi (agent додасть `origin`) і окремий для релізів (оновлення Sparkle)
 
 ## Рішення, які потрібні від тебе
-- [x] Остаточна назва продукту: Chubi (Чубі), раніше NotchApps
-- [ ] Домен: лишити `notchapps.xyz` (так зараз у коді) чи взяти домен під Chubi
+- [x] Остаточна назва продукту: Chubi (Чубі)
+- [ ] Домен для Chubi: у коді поки заглушка `auth.chubi.invalid` (`OAuthSignIn.serverURL`)
+- [ ] Перейменувати репозиторій GitHub на `chubi` і оновити `origin`
 - [ ] Модель цін
 - [ ] Список перших 10 інтеграцій з тижнів 3-6 (за замовчуванням: Things, TickTick, To Do, Notion, Linear, Asana, ClickUp, Jira, Trello, Toggl)
 - [ ] Чи брати Spotify через локальний застосунок (рекомендую), бо в API ліміт 25 користувачів

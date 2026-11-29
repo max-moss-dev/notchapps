@@ -22,7 +22,7 @@ enum IslandAppMenu {
                 withAnimation(OrcMotion.snappy) { store.setHiddenFromLauncher(app, hidden: true) }
             })
         }
-        // The bundled apps are part of NotchApps: they can only be hidden. No second question: a deleted app goes to
+        // The bundled apps are part of Chubi: they can only be hidden. No second question: a deleted app goes to
         // the Trash, where it can be taken back.
         if store.isDeletable(app) {
             items.append(Item(title: "Delete", icon: "trash", destructive: true) {

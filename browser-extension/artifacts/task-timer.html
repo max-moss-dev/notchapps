@@ -146,7 +146,7 @@
   /** The running timer: { id, at } (ms), or null. Kept by this page; the extension reports when the notch stops it. */
   let running = null;
   let linked = false;
-  /** The Claude desktop app's API, when this page runs in its installed app window (it can run `open notchapps://…`). */
+  /** The Claude desktop app's API, when this page runs in its installed app window (it can run `open chubi://…`). */
   let desk = null;
 
   function load() {
@@ -166,7 +166,7 @@
   }
   const elapsed = () => (running ? (Date.now() - running.at) / 1000 : 0);
 
-  // MARK: Chubi extension (messages to the top window; answers come back as { __notchapps: 'artifactState' })
+  // MARK: Chubi extension (messages to the top window; answers come back as { __chubi: 'artifactState' })
 
   function post(message) {
     const targets = new Set([window.top, window.parent]);
@@ -183,7 +183,7 @@
     if (extra) el.append(extra);
   }
 
-  // In the Claude desktop app, once installed as an app, the page may run `open notchapps://…` itself.
+  // In the Claude desktop app, once installed as an app, the page may run `open chubi://…` itself.
   const hint = (text) => { $('hint').textContent = text; };
   async function findDesktop() {
     try {
@@ -206,14 +206,14 @@
 
   window.addEventListener('message', (event) => {
     const d = event.data;
-    if (!d || d.__notchapps !== 'artifactState') return;
+    if (!d || d.__chubi !== 'artifactState') return;
     if (!linked) { linked = true; setLink('on'); }
     // Stop in the notch (or in another tab) ends the timer here too.
     if (running && d.running !== running.id) stopLocal();
     render();
   });
 
-  post({ __notchappsArtifact: 'hello' });
+  post({ __chubiArtifact: 'hello' });
   setTimeout(() => { if (!linked && !desk) setLink('off', offerInstall); }, 1500);
 
   // MARK: Timer
@@ -226,10 +226,10 @@
     save();
   }
 
-  // Without the extension the timer button is a link (notchapps://timer/...) that the browser or the Claude app hands to
+  // Without the extension the timer button is a link (chubi://timer/...) that the browser or the Claude app hands to
   // Chubi; with it, the click is intercepted and the message above carries the button's position for the fly-in.
-  function startHref(task) { return 'notchapps://timer/start?title=' + encodeURIComponent(task.title); }
-  const STOP_HREF = 'notchapps://timer/stop';
+  function startHref(task) { return 'chubi://timer/start?title=' + encodeURIComponent(task.title); }
+  const STOP_HREF = 'chubi://timer/stop';
 
   // The desktop app runs a fixed program with the link as its one argument: no shell, nothing else.
   function openLink(href) {
@@ -245,7 +245,7 @@
     if (!task || task.done) { event.preventDefault(); return; }
     if (running && running.id === id) {
       stopLocal();
-      if (linked) { event.preventDefault(); post({ __notchappsArtifact: 'stop' }); }
+      if (linked) { event.preventDefault(); post({ __chubiArtifact: 'stop' }); }
       else if (desk) { event.preventDefault(); openLink(STOP_HREF); }
       render();
       return;
@@ -257,7 +257,7 @@
       event.preventDefault();
       const r = button.getBoundingClientRect();
       post({
-        __notchappsArtifact: 'start', id, title: task.title,
+        __chubiArtifact: 'start', id, title: task.title,
         rect: { x: r.left, y: r.top, w: r.width, h: r.height },
         inner: { w: innerWidth, h: innerHeight },
       });
@@ -280,7 +280,7 @@
       check.setAttribute('aria-checked', String(task.done)); check.setAttribute('aria-label', 'Done: ' + task.title);
       check.innerHTML = TICK;
       check.addEventListener('click', () => {
-        if (running && running.id === task.id) { stopLocal(); post({ __notchappsArtifact: 'stop' }); }
+        if (running && running.id === task.id) { stopLocal(); post({ __chubiArtifact: 'stop' }); }
         task.done = !task.done; save(); render();
       });
 

@@ -18,28 +18,14 @@ build_bundle() {
   assemble_bundle "$APP_BUNDLE" "$BUILD_BINARY"
 }
 
-# Stops the running app, under its new or earlier name, and waits for it to go: a leaving copy shares the new one's
-# data and sockets.
+# Stops the running app and waits for it to go: a leaving copy shares the new one's data and sockets.
 quit_app() {
-  local name
-  for name in "$APP_NAME" "$LEGACY_APP_NAME"; do
-    pkill -x "$name" >/dev/null 2>&1 || continue
-    for _ in {1..50}; do pgrep -x "$name" >/dev/null || break; sleep 0.1; done
-  done
-}
-
-# Removes a bundle left under the earlier name: it has the same bundle ID, so macOS could open it for a notchapps:// link
-# or list it beside this one.
-remove_legacy_bundle() {
-  local old="$1/$LEGACY_APP_NAME.app"
-  [[ -d "$old" ]] || return 0
-  [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$old/Contents/Info.plist" 2>/dev/null)" == "$BUNDLE_ID" ]] || return 0
-  rm -rf "$old"
+  pkill -x "$APP_NAME" >/dev/null 2>&1 || return 0
+  for _ in {1..50}; do pgrep -x "$APP_NAME" >/dev/null || break; sleep 0.1; done
 }
 
 open_app() {
   quit_app
-  remove_legacy_bundle "$DIST_DIR"
   /usr/bin/open -n "$APP_BUNDLE"
 }
 
@@ -56,8 +42,6 @@ case "$MODE" in
     # Puts the build in ~/Applications (no admin rights needed; Spotlight, Launchpad and the Dock see it) and starts
     # it from there. The browser extension's host is re-registered at that path on launch.
     quit_app
-    remove_legacy_bundle "$DIST_DIR"
-    remove_legacy_bundle "$HOME/Applications"
     mkdir -p "$HOME/Applications"
     INSTALLED="$HOME/Applications/$APP_NAME.app"
     rm -rf "$INSTALLED"

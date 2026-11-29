@@ -17,7 +17,7 @@ How the notch looks and behaves: [claude-notch.md](claude-notch.md).
 
 Install `Chubi.mcpb` in **Claude Desktop → Settings → Desktop app → Extensions → Manage → Advanced settings →
 Install Extension…**. In the older layout, start in **Settings → Extensions**. Open a chat and ask Claude to
-create a miniapp in Chubi. Enable the NotchApps tools (the connector keeps the earlier name) in the chat if prompted. A Chubi build with the
+create a miniapp in Chubi. Enable the Chubi tools in the chat if prompted. A Chubi build with the
 custom app loader shows successful installs in its launcher.
 
 The bundled extension is available in **Chubi → Settings → Integrations → Claude Desktop**.
@@ -29,15 +29,15 @@ Build the bundle with `bash script/build_claude_desktop.sh`. It packages the ser
 ### Artifacts and the notch
 
 An Artifact opened in Claude Desktop (its panel or the app installed from it) reaches Chubi through the
-extension. Chubi must be running. Claude gets the working browser code from `get_notch_artifact_kit`; ask it to
+extension. Chubi must be running. Claude gets the working browser code from `get_chubi_artifact_kit`; ask it to
 fly on the presses you name, or to share state with a miniapp.
 
 | Tool | What it does |
 | --- | --- |
 | `fly_to_notch` | A card flies from the pointer into the notch and appears there as it lands. No miniapp needed. |
-| `read_notch_app_sync` | The miniapp's shared state and its `revision`. With `since` and `wait` (up to 25 s) it answers when the state changes. |
-| `write_notch_app_sync` | Saves the complete state; `flight` flies a card with the same call. |
-| `get_notch_artifact_kit` | The tested JavaScript and rules for the Artifact and the miniapp. |
+| `read_chubi_app_sync` | The miniapp's shared state and its `revision`. With `since` and `wait` (up to 25 s) it answers when the state changes. |
+| `write_chubi_app_sync` | Saves the complete state; `flight` flies a card with the same call. |
+| `get_chubi_artifact_kit` | The tested JavaScript and rules for the Artifact and the miniapp. |
 
 Rules the code relies on:
 
@@ -47,8 +47,8 @@ Rules the code relies on:
 - Claude allows an Artifact about 30 tool calls a minute across all its open views. Pages therefore wait for changes
   with one long read instead of polling, save only on user actions, and retry a refused save.
 - The shared snapshot is a JSON object of at most 16 KB, stored apart from each app's other data. A miniapp uses
-  `window.notch.artifactSync.read()`, `.write(state)` and `.onChange(callback)`, scoped to itself, and
-  `window.notch.artifactFlight(options)`.
+  `window.chubi.artifactSync.read()`, `.write(state)` and `.onChange(callback)`, scoped to itself, and
+  `window.chubi.artifactFlight(options)`.
 - Timers share their deadline and each side derives the passing of time while drawing; nothing saves on a timer.
 
 `claude-desktop/examples/xpomodoro` is a complete pair: `artifact.html` and `miniapp.html`.
@@ -69,16 +69,16 @@ From a development checkout, use the plugin directory in the source tree.
 claude --plugin-dir "$PWD/claude-plugin"
 ```
 
-Ask Claude to build or update an app for Chubi in plain language, or invoke `/notchapps:create-app`.
+Ask Claude to build or update an app for Chubi in plain language, or invoke `/chubi:create-app`.
 For ongoing use across sessions, install the plugin from this checkout.
 
 ```sh
 claude plugin marketplace add "$PWD"
-claude plugin install notchapps@notchapps-local
+claude plugin install chubi@chubi-local
 ```
 
 The plugin uses Python 3 to install a self-contained HTML page under
-`~/Library/Application Support/NotchApps/ClaudeApps/<id>/`. A compatible Chubi build picks it up
+`~/Library/Application Support/Chubi/ClaudeApps/<id>/`. A compatible Chubi build picks it up
 in the launcher without a restart. An update keeps the ID and its local data. The app can show native notch
 status and actions, and uses per-app storage. Published browser Artifacts use their existing integration.
 
@@ -89,29 +89,29 @@ Pomodoro's local storage, and Notes' `notes.json`, whose open to-dos Tasks impor
 
 - Source: `Apps/<folder>/` in this repo: `manifest.json`, `island.html`, `css/`, `js/`.
 - Bundle: `script/lib/bundle.sh` copies `Apps/` to `Chubi.app/Contents/Resources/Apps/` (read only).
-- Data: `~/Library/Application Support/NotchApps/Data/<folder>/` (`notch.getAppState` / `setAppState` write `state.json`
+- Data: `~/Library/Application Support/Chubi/Data/<folder>/` (`chubi.getAppState` / `setAppState` write `state.json`
   there). Local storage is per app (`WKWebsiteDataStore(forIdentifier:)` from the manifest id).
 - Loader: `AppStore.reloadRuntimeMiniApps`, `AppStore.appsRootURL`.
-- Bridge: `window.notch`, injected by `RuntimeWebAppHostView`; calls go to `RuntimeBridgeDispatcher`.
+- Bridge: `window.chubi`, injected by `RuntimeWebAppHostView`; calls go to `RuntimeBridgeDispatcher`.
 
 ## Rules for an app
 
 - `manifest.json`: `schemaVersion` 1, `entry` and the island surface both `island.html`, no `backend`.
 - The page is transparent, light text on the black island, 380 px wide, no horizontal scrolling or sideways drags
-  (a two-finger swipe switches apps). It sizes itself with `notch.island.resize(height)` (60–480).
+  (a two-finger swipe switches apps). It sizes itself with `chubi.island.resize(height)` (60–480).
   Big view (pin icon in the island, or a pinch outward): the island becomes a large fixed window (780 × 660 page). The host
-  fixes the page height then, so ignore `resize`; `await notch.island.view()` gives `{big}` and `notch.island.on('view', ...)`
-  fires on change: toggle a `big` class on `<html>` and let the page fill `100vh`. Time's `notch.tracker.open(source)` brings
+  fixes the page height then, so ignore `resize`; `await chubi.island.view()` gives `{big}` and `chubi.island.on('view', ...)`
+  fires on change: toggle a `big` class on `<html>` and let the page fill `100vh`. Time's `chubi.tracker.open(source)` brings
   a logged task forward (the page of a mini app then gets a `focus` event with the activity `key`).
-- Load `css/notch.css` first: the shared island look (buttons, segmented control, switch, inputs). Each app keeps its own
+- Load `css/chubi.css` first: the shared island look (buttons, segmented control, switch, inputs). Each app keeps its own
   copy, since a page can only read its own folder.
 - No libraries, no network for the UI; plain scripts.
-- Settings that the user changes live inside the page (Pomodoro's durations) and are saved with `notch.settings.set`
+- Settings that the user changes live inside the page (Pomodoro's durations) and are saved with `chubi.settings.set`
   (declared in the manifest's `settings`).
-- Closed island status: `notch.island.update({...})` when it changes, `notch.island.end()` when nothing runs and on
+- Closed island status: `chubi.island.update({...})` when it changes, `chubi.island.end()` when nothing runs and on
   `pagehide`. Timers send `startedAt` / `endsAt` or a `trailing` clock; see `IslandContent`.
 
-## `window.notch`
+## `window.chubi`
 
 `environment`, `invoke`, `getCPUUsage`, `getMemoryUsage`, `getActiveApps`, `getAppIcon`, `performActiveAppAction`,
 `getAppState`, `setAppState`, `readDataFile(name)` (a `.json` file in the app's data folder), `copyToClipboard`, `openURL`,
@@ -125,4 +125,4 @@ CHUBI_APPS_DIR="$PWD/Apps" dist/Chubi.app/Contents/MacOS/Chubi
 ```
 
 With `CHUBI_APPS_DIR` set, apps load from that folder and reload when a file changes. `node --check` every script;
-`Tests/OrcTests/BundledAppsTests.swift` checks the manifests. The pages also run in a browser with a stub `window.notch`.
+`Tests/OrcTests/BundledAppsTests.swift` checks the manifests. The pages also run in a browser with a stub `window.chubi`.

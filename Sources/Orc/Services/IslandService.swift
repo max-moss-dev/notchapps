@@ -63,8 +63,8 @@ enum SurfacePages {
     ///   that fills whatever height it gets (an editor) keeps the usual one.
     static let islandHostScript = """
     (function () {
-      if (window.__notchHost || !window.notch) return;
-      window.__notchHost = true;
+      if (window.__chubiHost || !window.chubi) return;
+      window.__chubiHost = true;
       var controls = 'button,a,input,textarea,select,option,label,summary,li,tr,video,audio,canvas,[contenteditable],[role],[onclick],[draggable="true"],[tabindex]';
       function busy(target) {
         var element = target && target.nodeType === 1 ? target : target && target.parentElement;
@@ -80,15 +80,15 @@ enum SurfacePages {
         var dx = e.screenX - start.x, dy = e.screenY - start.y;
         if (Math.hypot(dx, dy) < 7) return;
         start = null;
-        window.notch.invoke('islandDrag', { dx: dx, dy: dy }).catch(function () {});
+        window.chubi.invoke('islandDrag', { dx: dx, dy: dy }).catch(function () {});
       }, true);
-      addEventListener('dblclick', function (e) { if (!busy(e.target)) window.notch.invoke('islandDoubleClick').catch(function () {}); }, true);
+      addEventListener('dblclick', function (e) { if (!busy(e.target)) window.chubi.invoke('islandDoubleClick').catch(function () {}); }, true);
 
       var last = 0, queued = false;
       function measure() {
         queued = false;
         var body = document.body;
-        if (!body || window.__notchSizesItself) return;
+        if (!body || window.__chubiSizesItself) return;
         var top = Infinity, bottom = -Infinity;
         Array.prototype.forEach.call(body.children, function (child) {
           if (/^(SCRIPT|STYLE|TEMPLATE|LINK)$/.test(child.tagName)) return;
@@ -104,7 +104,7 @@ enum SurfacePages {
         var height = Math.ceil(bottom - top + (parseFloat(padding.paddingTop) || 0) + (parseFloat(padding.paddingBottom) || 0));
         if (Math.abs(height - innerHeight) <= 2 || Math.abs(height - last) <= 1) return;
         last = height;
-        window.notch.invoke('surfaceResize', { zone: 'island', height: height }).catch(function () {});
+        window.chubi.invoke('surfaceResize', { zone: 'island', height: height }).catch(function () {});
       }
       function later() { if (!queued) { queued = true; setTimeout(measure, 60); } }
       var sizes = new ResizeObserver(later);
@@ -157,13 +157,13 @@ enum SurfacePages {
         for appID in Set(entries.map(\.appID)) { emit(appID: appID, type: type, data: data) }
     }
 
-    /// Calls `window.notch._surfaceEvent(event)` in the app's pages: all zones or one, skipping the pages of `exceptZone`.
+    /// Calls `window.chubi._surfaceEvent(event)` in the app's pages: all zones or one, skipping the pages of `exceptZone`.
     static func emit(appID: UUID, zone: SurfaceZone? = nil, exceptZone: SurfaceZone? = nil, type: String, data: [String: Any] = [:]) {
         let event: [String: Any] = ["type": type, "data": data]
         guard let json = try? JSONSerialization.data(withJSONObject: event), let text = String(data: json, encoding: .utf8) else { return }
         for entry in entries where entry.appID == appID && (zone == nil || entry.zone == zone) && entry.zone != exceptZone {
             guard let webView = entry.webView else { continue }
-            webView.evaluateJavaScript("window.notch && window.notch._surfaceEvent && window.notch._surfaceEvent(\(text))", completionHandler: nil)
+            webView.evaluateJavaScript("window.chubi && window.chubi._surfaceEvent && window.chubi._surfaceEvent(\(text))", completionHandler: nil)
         }
     }
 }
@@ -1860,7 +1860,7 @@ final class IslandController {
     /// Starts the island and keeps it in step with the setting and the installed apps.
     func install(store: AppStore) {
         sync(store: store)
-        storeObserver = store.$settings.combineLatest(store.$runtimeWebApps, RivalNotchApps.shared.$running)
+        storeObserver = store.$settings.combineLatest(store.$runtimeWebApps, RivalNotchPanels.shared.$running)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.sync(store: store) } }
     }
@@ -1869,7 +1869,7 @@ final class IslandController {
     func sync(store: AppStore) {
         service.prune(in: store)
         // Off in Settings, or giving way to another notch app that runs: the apps keep running, only the drawing stops.
-        let enabled = (store.settings.islandEnabled ?? true) && !RivalNotchApps.shared.isYielding(in: store)
+        let enabled = (store.settings.islandEnabled ?? true) && !RivalNotchPanels.shared.isYielding(in: store)
         if enabled, panel == nil { start(store: store) }
         if !enabled, panel != nil { stop() }
         if enabled, let panel {

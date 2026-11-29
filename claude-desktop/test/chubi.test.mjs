@@ -6,14 +6,14 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const { notchBridge } = createRequire(import.meta.url)('../server/notch.js');
+const { chubiBridge } = createRequire(import.meta.url)('../server/chubi.js');
 const id = 'claude-fixture';
 
 // A stand-in for the app: `answer` gets each message and returns the reply line (nothing: stay silent).
 async function withApp(answer, run, options) {
   // A short path: a Unix socket's path is limited to about 100 bytes.
   const home = await mkdtemp('/tmp/na-');
-  const folder = join(home, 'Library', 'Application Support', 'NotchApps');
+  const folder = join(home, 'Library', 'Application Support', 'Chubi');
   await mkdir(folder, { recursive: true });
   const messages = [];
   const sockets = new Set();
@@ -28,7 +28,7 @@ async function withApp(answer, run, options) {
   });
   await new Promise(resolve => server.listen(join(folder, 'island.sock'), resolve));
   try {
-    await run(notchBridge(home, options), messages);
+    await run(chubiBridge(home, options), messages);
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise(resolve => server.close(resolve));
@@ -47,38 +47,38 @@ test('an app that is too old, refuses, talks nonsense or stays silent gives a cl
     [undefined, /timeout/]
   ];
   for (const [reply, expected] of cases) {
-    await withApp(() => reply, async notch => {
-      await assert.rejects(notch.read({ id }), error => expected.test(error.message));
+    await withApp(() => reply, async chubi => {
+      await assert.rejects(chubi.read({ id }), error => expected.test(error.message));
     }, { timeout: 200 });
   }
 });
 
 test('a bad ID or state never reaches the app', async () => {
-  await withApp(() => same, async (notch, messages) => {
-    await assert.rejects(notch.read({ id: '../escape' }), /lowercase/);
-    await assert.rejects(notch.write({ id, state: [1] }), /JSON object/);
-    await assert.rejects(notch.write({ id, state: { big: 'ї'.repeat(8200) } }), /16 KB/);
+  await withApp(() => same, async (chubi, messages) => {
+    await assert.rejects(chubi.read({ id: '../escape' }), /lowercase/);
+    await assert.rejects(chubi.write({ id, state: [1] }), /JSON object/);
+    await assert.rejects(chubi.write({ id, state: { big: 'ї'.repeat(8200) } }), /16 KB/);
     assert.equal(messages.length, 0);
   });
 });
 
 test('only known flight fields and a text revision are passed on', async () => {
-  await withApp(() => same, async (notch, messages) => {
-    await notch.write({ id, state: { n: 1 }, expectedRevision: 7, flight: 'yes' });
+  await withApp(() => same, async (chubi, messages) => {
+    await chubi.write({ id, state: { n: 1 }, expectedRevision: 7, flight: 'yes' });
     assert.deepEqual(messages.at(-1).params, { state: { n: 1 } });
-    await notch.write({ id, state: { n: 1 }, expectedRevision: 'r1', flight: { icon: 'timer', subtitle: null, actions: [] } });
+    await chubi.write({ id, state: { n: 1 }, expectedRevision: 'r1', flight: { icon: 'timer', subtitle: null, actions: [] } });
     assert.deepEqual(messages.at(-1).params, { state: { n: 1 }, expectedRevision: 'r1', flight: { icon: 'timer' } });
-    await notch.fly();
+    await chubi.fly();
     assert.deepEqual(messages.at(-1), { op: 'notch-flight', params: {} });
   });
 });
 
 test('a long read stops waiting when its caller gives up', async () => {
-  await withApp(() => same, async (notch, messages) => {
+  await withApp(() => same, async (chubi, messages) => {
     const abort = new AbortController();
     setTimeout(() => abort.abort(), 300);
     const started = Date.now();
-    await notch.read({ id, since: 'r1', wait: 25 }, abort.signal);
+    await chubi.read({ id, since: 'r1', wait: 25 }, abort.signal);
     assert.ok(Date.now() - started < 3000);
     const asked = messages.length;
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -87,10 +87,10 @@ test('a long read stops waiting when its caller gives up', async () => {
 });
 
 test('without a revision or a wait a read answers at once', async () => {
-  await withApp(() => same, async (notch, messages) => {
-    await notch.read({ id, wait: 25 });
-    await notch.read({ id, since: 'r1' });
-    await notch.read({ id, since: 'older', wait: 25 });
+  await withApp(() => same, async (chubi, messages) => {
+    await chubi.read({ id, wait: 25 });
+    await chubi.read({ id, since: 'r1' });
+    await chubi.read({ id, since: 'older', wait: 25 });
     assert.equal(messages.length, 3);
   });
 });

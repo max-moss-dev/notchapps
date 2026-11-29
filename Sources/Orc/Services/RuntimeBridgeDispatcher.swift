@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import Foundation
 
-/// Runs one `window.notch` bridge call for a web mini app. Shared by the Mac webview
+/// Runs one `window.chubi` bridge call for a web mini app. Shared by the Mac webview
 /// and by devices that relay calls over the delivery protocol.
 @MainActor
 enum RuntimeBridgeDispatcher {
@@ -27,8 +27,8 @@ enum RuntimeBridgeDispatcher {
             guard ClaudeMiniApps.owns(miniApp.runtimeID) else {
                 throw BridgeError(code: "permission_denied", message: "Shared artifact state is only available to Claude miniapps")
             }
-            return try ClaudeNotchBridge.live(store: store)
-                .call(method, params: params, app: ClaudeNotchBridge.live(app: miniApp, store: store))
+            return try ClaudeChubiBridge.live(store: store)
+                .call(method, params: params, app: ClaudeChubiBridge.live(app: miniApp, store: store))
         }
         if ClaudeMiniApps.owns(miniApp.runtimeID),
            !surfaceMethods.contains(method), !claudeAppMethods.contains(method) {

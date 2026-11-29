@@ -30,7 +30,7 @@ struct ClaudeCodeHooksTests {
         let pre = try #require(hooks["PreToolUse"] as? [[String: Any]])
         #expect(pre.first?["matcher"] as? String == "*")
         #expect(ClaudeCodeHooks.isConnected(settingsURL: url))
-        #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("notchapps-backup").path))
+        #expect(FileManager.default.fileExists(atPath: url.appendingPathExtension("chubi-backup").path))
     }
 
     @Test func disconnectRemovesOnlyOrcHooks() throws {
@@ -60,7 +60,7 @@ struct ClaudeCodeHooksTests {
     }
 
     /// Orc and other notch apps hook the same events: connecting and disconnecting this app must leave theirs.
-    @Test func anotherNotchAppsHooksStayThroughConnectAndDisconnect() throws {
+    @Test func otherAppsHooksStayThroughConnectAndDisconnect() throws {
         let orc = "\"$HOME/Library/Application Support/OrcPM/bin/orc-island\" hook claude-code"
         let data = try JSONSerialization.data(withJSONObject: ["hooks": ["PostToolUse": [["matcher": "*", "hooks": [["type": "command", "command": orc]]]]]])
         let url = try tempSettings(String(decoding: data, as: UTF8.self))

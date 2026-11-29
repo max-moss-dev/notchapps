@@ -13,7 +13,7 @@ import tempfile
 MAX_BYTES = 2_000_000
 ENTRY = "island.html"
 ID = re.compile(r"claude-[a-z0-9]+(?:-[a-z0-9]+)*")
-HEADER = "<!-- notchapps-name "
+HEADER = "<!-- chubi-name "
 
 
 def valid_id(app_id):
@@ -100,7 +100,7 @@ def main():
 
     if os.uname().sysname != "Darwin":
         parser.error("Run this on the Mac that runs Chubi.")
-    root = Path.home() / "Library" / "Application Support" / "NotchApps" / "ClaudeApps"
+    root = Path.home() / "Library" / "Application Support" / "Chubi" / "ClaudeApps"
     try:
         result = installed_apps(root) if args.command == "list" else install(
             root, args.id, args.name, args.html, args.update

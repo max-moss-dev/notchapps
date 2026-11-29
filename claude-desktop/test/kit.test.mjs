@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const { notchKit, artifactKit } = createRequire(import.meta.url)('../server/kit.js');
+const { chubiKit, artifactKit } = createRequire(import.meta.url)('../server/kit.js');
 
 // `shared` is what sibling views of one Artifact have in common: browser storage and the broadcast channel.
 function siblings() {
@@ -35,7 +35,7 @@ function browser({ fail = () => null, shared, longReads = true, inClaude = true,
       const error = fail(tool, calls);
       if (error) throw error;
       if (tool === 'fly_to_notch') return { payload: { played: true } };
-      if (tool === 'write_notch_app_sync') {
+      if (tool === 'write_chubi_app_sync') {
         const applied = !remote || input.state.ts > remote.ts;
         if (applied) change(input.state);
         return { payload: { ...current(), applied } };
@@ -59,8 +59,8 @@ function browser({ fail = () => null, shared, longReads = true, inClaude = true,
   return {
     calls, change, document,
     get remote() { return remote; },
-    reads: () => calls.filter(call => call.tool === 'read_notch_app_sync'),
-    writes: () => calls.filter(call => call.tool === 'write_notch_app_sync'),
+    reads: () => calls.filter(call => call.tool === 'read_chubi_app_sync'),
+    writes: () => calls.filter(call => call.tool === 'write_chubi_app_sync'),
     close() { closed = true; }
   };
 }
@@ -68,27 +68,27 @@ function browser({ fail = () => null, shared, longReads = true, inClaude = true,
 test('a write refused by the call limit is retried until it lands', async () => {
   let refused = 0;
   const page = browser({
-    fail: tool => tool === 'write_notch_app_sync' && refused++ < 2 ? { code: 'rate_limited', retryAfterMs: 20 } : null
+    fail: tool => tool === 'write_chubi_app_sync' && refused++ < 2 ? { code: 'rate_limited', retryAfterMs: 20 } : null
   });
-  const notch = notchKit({ appId: 'claude-a', initial: { running: false } });
-  notch.save({ ...notch.state, running: true }, { flight: { title: 'Go' } });
+  const chubi = chubiKit({ appId: 'claude-a', initial: { running: false } });
+  chubi.save({ ...chubi.state, running: true }, { flight: { title: 'Go' } });
   await sleep(200);
   assert.equal(page.remote.running, true);
   assert.equal(page.writes().length, 3);
   assert.deepEqual(page.writes()[2].input.flight, { title: 'Go' });
-  assert.equal(notch.status, 'ok');
+  assert.equal(chubi.status, 'ok');
   page.close();
 });
 
 test('quick presses while a write is failing end on the last one', async () => {
   let refused = 0;
   const page = browser({
-    fail: tool => tool === 'write_notch_app_sync' && refused++ < 1 ? { code: 'server_unavailable', retryAfterMs: 50 } : null
+    fail: tool => tool === 'write_chubi_app_sync' && refused++ < 1 ? { code: 'server_unavailable', retryAfterMs: 50 } : null
   });
-  const notch = notchKit({ appId: 'claude-b' });
-  notch.save({ n: 1 });
-  notch.save({ n: 2 });
-  notch.save({ n: 3 });
+  const chubi = chubiKit({ appId: 'claude-b' });
+  chubi.save({ n: 1 });
+  chubi.save({ n: 2 });
+  chubi.save({ n: 3 });
   await sleep(200);
   assert.equal(page.remote.n, 3);
   assert.ok(page.writes().length <= 3);
@@ -98,21 +98,21 @@ test('quick presses while a write is failing end on the last one', async () => {
 test('a change in the notch reaches the page, and older state never wins', async () => {
   const page = browser();
   const seen = [];
-  const notch = notchKit({ appId: 'claude-c', onState: state => seen.push(state.n) });
+  const chubi = chubiKit({ appId: 'claude-c', onState: state => seen.push(state.n) });
   await sleep(50);
   page.change({ n: 7, ts: Date.now() + 1000 });
   await sleep(2300);
   assert.deepEqual(seen, [7]);
-  assert.equal(notch.state.n, 7);
+  assert.equal(chubi.state.n, 7);
   page.change({ n: 1, ts: 5 });
   await sleep(2300);
-  assert.equal(notch.state.n, 7);
+  assert.equal(chubi.state.n, 7);
   page.close();
 });
 
 test('idle listening stays far below the call limit', async () => {
   const page = browser();
-  notchKit({ appId: 'claude-d' });
+  chubiKit({ appId: 'claude-d' });
   await sleep(4500);
   assert.ok(page.calls.length <= 4, `${page.calls.length} calls in 4.5 s`);
   page.close();
@@ -120,18 +120,18 @@ test('idle listening stays far below the call limit', async () => {
 
 test('a flight needs no miniapp and reads nothing', async () => {
   const page = browser();
-  const notch = notchKit();
-  assert.equal(await notch.fly({ title: 'Hi' }), true);
+  const chubi = chubiKit();
+  assert.equal(await chubi.fly({ title: 'Hi' }), true);
   assert.deepEqual(page.calls.map(call => call.tool), ['fly_to_notch']);
 });
 
 test('a late retry saves the state without the flight', async () => {
   let refused = 0;
   const page = browser({
-    fail: tool => tool === 'write_notch_app_sync' && refused++ < 1 ? { code: 'rate_limited', retryAfterMs: 4100 } : null
+    fail: tool => tool === 'write_chubi_app_sync' && refused++ < 1 ? { code: 'rate_limited', retryAfterMs: 4100 } : null
   });
-  const notch = notchKit({ appId: 'claude-late' });
-  notch.save({ n: 1 }, { flight: { title: 'Go' } });
+  const chubi = chubiKit({ appId: 'claude-late' });
+  chubi.save({ n: 1 }, { flight: { title: 'Go' } });
   await sleep(4400);
   assert.equal(page.remote.n, 1);
   assert.equal(page.writes().at(-1).input.flight, undefined);
@@ -142,29 +142,29 @@ test('a refused permission is not retried on its own, and the next press saves',
   let allowed = false;
   const statuses = [];
   const page = browser({
-    fail: tool => !allowed && tool === 'write_notch_app_sync' ? { code: 'approval_required' } : null
+    fail: tool => !allowed && tool === 'write_chubi_app_sync' ? { code: 'approval_required' } : null
   });
-  const notch = notchKit({ appId: 'claude-permission', onStatus: status => statuses.push(status) });
+  const chubi = chubiKit({ appId: 'claude-permission', onStatus: status => statuses.push(status) });
   await sleep(50);
-  notch.save({ n: 1 });
+  chubi.save({ n: 1 });
   await sleep(300);
   assert.equal(page.writes().length, 1);
   assert.ok(statuses.includes('needs_permission'));
   allowed = true;
-  notch.save({ n: 2 });
+  chubi.save({ n: 2 });
   await sleep(100);
   assert.equal(page.remote.n, 2);
-  assert.equal(notch.status, 'ok');
+  assert.equal(chubi.status, 'ok');
   page.close();
 });
 
 test('a press made while Chubi was unreachable is sent when it answers again', async () => {
   let down = true;
   const page = browser({ fail: () => down ? { code: 'server_not_connected' } : null });
-  const notch = notchKit({ appId: 'claude-offline' });
-  notch.save({ n: 5 }, { flight: { title: 'Go' } });
+  const chubi = chubiKit({ appId: 'claude-offline' });
+  chubi.save({ n: 5 }, { flight: { title: 'Go' } });
   await sleep(100);
-  assert.equal(notch.status, 'not_connected');
+  assert.equal(chubi.status, 'not_connected');
   assert.equal(page.remote, null);
   down = false;
   // The page is hidden and shown again, or the next read succeeds after its pause.
@@ -175,7 +175,7 @@ test('a press made while Chubi was unreachable is sent when it answers again', a
 
 test('a hidden page spends no calls until it is shown', async () => {
   const page = browser({ hidden: true });
-  notchKit({ appId: 'claude-hidden' });
+  chubiKit({ appId: 'claude-hidden' });
   await sleep(200);
   assert.equal(page.calls.length, 0);
   page.document.hidden = false;
@@ -188,7 +188,7 @@ test('a hidden page spends no calls until it is shown', async () => {
 
 test('an older extension without long reads is asked slowly', async () => {
   const page = browser({ longReads: false });
-  notchKit({ appId: 'claude-old' });
+  chubiKit({ appId: 'claude-old' });
   await sleep(5000);
   assert.equal(page.reads().length, 1);
   page.close();
@@ -197,10 +197,10 @@ test('an older extension without long reads is asked slowly', async () => {
 test('a sibling view hears a press at once and does not save it again', async () => {
   const shared = siblings();
   const first = browser({ shared });
-  const panel = notchKit({ appId: 'claude-pair' });
+  const panel = chubiKit({ appId: 'claude-pair' });
   const second = browser({ shared });
   const seen = [];
-  const installed = notchKit({ appId: 'claude-pair', onState: state => seen.push(state.n) });
+  const installed = chubiKit({ appId: 'claude-pair', onState: state => seen.push(state.n) });
   await sleep(50);
   panel.save({ n: 1 });
   assert.deepEqual(seen, [1]);
@@ -215,37 +215,37 @@ test('a sibling view hears a press at once and does not save it again', async ()
 test('the last state is there when the page opens again', async () => {
   const shared = siblings();
   const before = browser({ shared });
-  notchKit({ appId: 'claude-again' }).save({ n: 9 });
+  chubiKit({ appId: 'claude-again' }).save({ n: 9 });
   await sleep(50);
   before.close();
   const after = browser({ shared, hidden: true });
-  assert.equal(notchKit({ appId: 'claude-again', initial: { n: 0 } }).state.n, 9);
+  assert.equal(chubiKit({ appId: 'claude-again', initial: { n: 0 } }).state.n, 9);
   after.close();
 });
 
 test('outside the Claude app the page says so and calls nothing', async () => {
   const page = browser({ inClaude: false });
-  const notch = notchKit({ appId: 'claude-browser' });
+  const chubi = chubiKit({ appId: 'claude-browser' });
   await sleep(100);
-  assert.equal(notch.status, 'unavailable');
-  assert.equal(await notch.fly({ title: 'Hi' }), false);
-  notch.save({ n: 1 });
-  assert.equal(notch.state.n, 1);
+  assert.equal(chubi.status, 'unavailable');
+  assert.equal(await chubi.fly({ title: 'Hi' }), false);
+  chubi.save({ n: 1 });
+  assert.equal(chubi.state.n, 1);
   assert.equal(page.calls.length, 0);
 });
 
 test('a flight refused by the call limit is tried once more, other refusals are not', async () => {
   let refused = 0;
   const limited = browser({ fail: () => refused++ < 1 ? { code: 'rate_limited', retryAfterMs: 20 } : null });
-  assert.equal(await notchKit().fly({ title: 'Hi' }), true);
+  assert.equal(await chubiKit().fly({ title: 'Hi' }), true);
   assert.equal(limited.calls.length, 2);
   const denied = browser({ fail: () => ({ code: 'approval_required' }) });
-  assert.equal(await notchKit().fly({ title: 'Hi' }), false);
+  assert.equal(await chubiKit().fly({ title: 'Hi' }), false);
   assert.equal(denied.calls.length, 1);
 });
 
 test('the kit text is runnable as pasted', () => {
   const text = artifactKit();
   const source = text.slice(text.indexOf('## The function') + '## The function'.length);
-  assert.equal(typeof new Function(`${source}; return notchKit;`)(), 'function');
+  assert.equal(typeof new Function(`${source}; return chubiKit;`)(), 'function');
 });

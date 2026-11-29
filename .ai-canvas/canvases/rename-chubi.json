@@ -4,9 +4,9 @@
   "type": "tasks",
   "icon": "smiley",
   "order": 7,
-  "description": "NotchApps → Chubi (Чубі): нова назва та логотип",
+  "description": "Chubi (Чубі): назва, ідентифікатори та логотип",
   "data": {
-    "summary": "Апка тепер Chubi. Bundle ID, теки з даними та інші ідентифікатори лишились старі (див. docs/claude-notch.md, розділ Name).",
+    "summary": "Апка тепер Chubi всюди: bundle ID, теки з даними, конектор, плагін і розширення (див. docs/claude-notch.md, розділ Name).",
     "showProgress": true,
     "links": [
       {
@@ -24,14 +24,7 @@
       {
         "id": "next",
         "title": "Next",
-        "tasks": [
-          {
-            "id": "leftovers-ids",
-            "title": "Ідентифікатори, дані, конектор, плагін, розширення, домен",
-            "done": false,
-            "note": "Чекає рішення Макса: список у `docs/claude-notch.md`, розділ Name."
-          }
-        ]
+        "tasks": []
       },
       {
         "id": "review",
@@ -48,19 +41,25 @@
             "id": "rename",
             "title": "Назва в апці",
             "done": true,
-            "note": "Назва Chubi у `Chubi.app`, меню, налаштуваннях, запитах дозволів, розширенні браузера, плагіні Claude та документації. Старими лишились bundle ID `app.notchapps.mac`, теки NotchApps, посилання `notchapps://` і назва конектора Claude Desktop (`host:NotchApps`); повний список у `docs/claude-notch.md`, розділ Name."
+            "note": "Назва Chubi у `Chubi.app`, меню, налаштуваннях, запитах дозволів, розширенні браузера, плагіні Claude та документації."
           },
           {
             "id": "build",
             "title": "Збірка і запуск",
             "done": true,
-            "note": "259 Swift-тестів і 24 тести конектора пройшли. Chubi запущено з `dist/Chubi.app`, дозвіл Screen Recording зберігся. `build_and_run.sh` зупиняє стару NotchApps. Стару копію в інших теках збірки не видалено."
+            "note": "Збірку й запуск перевірено на момент зміни назви (259 Swift-тестів, 24 тести конектора)."
           },
           {
             "id": "leftovers-safe",
-            "title": "Безпечні залишки notchapps → chubi",
+            "title": "Безпечні залишки chubi → chubi",
             "done": true,
-            "note": "Гілка `claude/chubi-rebrand-rest` (не закомічено): `ChubiMediaHost`, `script/Chubi.entitlements`, змінні `CHUBI_*`, мітки черг, тимчасові теки, назва npm-пакета конектора. 263 Swift-тести, 24 тести конектора й 7 тестів сервера пройшли; `dist/Chubi.app` зібрано й підпис перевірено, апку не запускали."
+            "note": "Внутрішні назви: `ChubiMediaHost`, `script/Chubi.entitlements`, змінні `CHUBI_*`, мітки черг, тимчасові теки."
+          },
+          {
+            "id": "leftovers-ids",
+            "title": "Ідентифікатори, дані, конектор, плагін, розширення, домен",
+            "done": true,
+            "note": "`app.chubi.mac`, теки Chubi з перенесенням даних, налаштувань і хуків, конектор `chubi`, плагін, нове ID розширення, `chubi://`. Перевірити після першого запуску: дозволи, конектор, плагін, розширення, Artifacts."
           }
         ]
       },

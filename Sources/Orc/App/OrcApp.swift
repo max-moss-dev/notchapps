@@ -8,6 +8,8 @@ struct OrcApp: App {
     @StateObject private var updater = AppUpdater.shared
 
     init() {
+        // First: nothing may read settings or create a folder before the move from the previous identity.
+        IdentityMigration.runAtLaunch()
         // A new menu bar item goes to the far left of the others, which on a full bar is behind the notch, where
         // macOS hides it. Until the user moves it (⌘-drag, which macOS then remembers), start it near the right:
         // the value is its distance in points from the screen's right edge.
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Prompts go to CLIs over a pipe; a CLI that quits before reading it must fail that write, not end the app.
         signal(SIGPIPE, SIG_IGN)
         AppLog.install()
+        IdentityMigration.logLaunchReport()
         ScreenCapturePermission.logAtLaunch()
         ScreenCapturePermission.requestOnceAtLaunch()
         CursorWatch.install()
@@ -51,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             IslandController.shared.install(store: .shared)
             IslandIngress.shared.start()
             IntegrationRunner.shared.start(store: .shared)
-            RivalNotchApps.shared.start()
+            RivalNotchPanels.shared.start()
             TaskTimerCoordinator.shared.start()
             SystemHUD.shared.start()
             SystemNotifications.shared.start()
@@ -76,16 +79,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeyService.shared.registerDefaultHotKey()
     }
 
-    /// `notchapps://oauth/…` after a "Sign in with" in the browser.
+    /// `chubi://oauth/…` after a "Sign in with" in the browser.
     func application(_ application: NSApplication, open urls: [URL]) {
         Task { @MainActor in
             for url in urls {
-                // notchapps://settings opens the island's settings; notchapps://settings/integrations (apps, island,
+                // chubi://settings opens the island's settings; chubi://settings/integrations (apps, island,
                 // updates) opens that page of the detailed settings window.
                 if url.host == "settings" {
                     OrcSettings.open(SettingsSection(rawValue: url.lastPathComponent) ?? (url.lastPathComponent == "about" ? .updates : nil))
                 } else if url.host == "timer" {
-                    // notchapps://timer/start?title=… from a Claude artifact's timer button (see ArtifactTimerIntegration).
+                    // chubi://timer/start?title=… from a Claude artifact's timer button (see ArtifactTimerIntegration).
                     AppLog.info("Artifact timer link: \(url.absoluteString.prefix(120))", source: "island")
                     let registry = IntegrationRegistry.shared
                     if registry.isEnabled(ArtifactTimerIntegration.id, in: .shared),

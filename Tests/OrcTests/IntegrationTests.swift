@@ -103,12 +103,12 @@ import Testing
     }
 
     @Test func callbackParsingIsStrict() {
-        let good = URL(string: "notchapps://oauth/todoist?handoff=h1&state=s1")!
+        let good = URL(string: "chubi://oauth/todoist?handoff=h1&state=s1")!
         let parsed = OAuthSignIn.parseCallback(good)
         #expect(parsed?.provider == "todoist" && parsed?.handoff == "h1" && parsed?.state == "s1")
         #expect(OAuthSignIn.parseCallback(URL(string: "https://oauth/todoist?handoff=h&state=s")!) == nil)
-        #expect(OAuthSignIn.parseCallback(URL(string: "notchapps://other/todoist?handoff=h&state=s")!) == nil)
-        #expect(OAuthSignIn.parseCallback(URL(string: "notchapps://oauth/todoist?state=s")!) == nil)
+        #expect(OAuthSignIn.parseCallback(URL(string: "chubi://other/todoist?handoff=h&state=s")!) == nil)
+        #expect(OAuthSignIn.parseCallback(URL(string: "chubi://oauth/todoist?state=s")!) == nil)
     }
 
     @Test @MainActor func artifactTimerRowsAndKeys() {
@@ -133,13 +133,13 @@ import Testing
 
     @Test func artifactTimerLinks() {
         func parse(_ text: String) -> ArtifactTimerIntegration.LinkCommand? { ArtifactTimerIntegration.parse(link: URL(string: text)!) }
-        #expect(parse("notchapps://timer/start?title=Fix%20mobile%20%20nav") == .start(title: "Fix mobile nav"))
-        #expect(parse("notchapps://timer/stop") == .stop)
-        #expect(parse("notchapps://timer/start") == nil)
-        #expect(parse("notchapps://timer/start?title=%20") == nil)
-        #expect(parse("notchapps://timer/other") == nil)
-        #expect(parse("notchapps://settings/start?title=x") == nil)
+        #expect(parse("chubi://timer/start?title=Fix%20mobile%20%20nav") == .start(title: "Fix mobile nav"))
+        #expect(parse("chubi://timer/stop") == .stop)
+        #expect(parse("chubi://timer/start") == nil)
+        #expect(parse("chubi://timer/start?title=%20") == nil)
+        #expect(parse("chubi://timer/other") == nil)
+        #expect(parse("chubi://settings/start?title=x") == nil)
         #expect(parse("https://timer/start?title=x") == nil)
-        #expect(parse("notchapps://timer/start?title=\(String(repeating: "a", count: 500))") == .start(title: String(repeating: "a", count: 200)))
+        #expect(parse("chubi://timer/start?title=\(String(repeating: "a", count: 500))") == .start(title: String(repeating: "a", count: 200)))
     }
 }

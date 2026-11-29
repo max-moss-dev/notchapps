@@ -146,7 +146,7 @@ struct RecordableWindow: Identifiable {
         return "\(app) — \(title)"
     }
 
-    /// Normal windows on screen, front to back, without NotchApps' own.
+    /// Normal windows on screen, front to back, without Chubi' own.
     static func list() async -> [RecordableWindow] {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return [] }
         let own = Bundle.main.bundleIdentifier

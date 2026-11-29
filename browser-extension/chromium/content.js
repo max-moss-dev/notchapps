@@ -2,12 +2,12 @@
 (() => {
   // Must match VERSION in page.js: messages from an older page script left in an open tab are ignored.
   const PAGE_VERSION = 17;
-  if (window.top !== window || window.__notchappsContent >= PAGE_VERSION) return;
-  window.__notchappsContent = PAGE_VERSION;
+  if (window.top !== window || window.__chubiContent >= PAGE_VERSION) return;
+  window.__chubiContent = PAGE_VERSION;
   window.addEventListener('message', (event) => {
     // Only from the current page script: an older copy may still run in a tab that was open across an update.
     if (event.source !== window || !event.data || event.data.v !== PAGE_VERSION) return;
-    const kind = event.data.__notchapps;
+    const kind = event.data.__chubi;
     try {
       if (kind === 'state') chrome.runtime.sendMessage({ type: 'state', state: event.data.state, started: event.data.started || null }).catch(() => {});
       else if (kind === 'diag') chrome.runtime.sendMessage({ type: 'diag', diag: event.data.diag }).catch(() => {});
@@ -15,9 +15,9 @@
     } catch { }
   });
   chrome.runtime.onMessage.addListener((message) => {
-    if (message && message.type === 'command') window.postMessage({ __notchapps: 'cmd', action: message.action }, '*');
+    if (message && message.type === 'command') window.postMessage({ __chubi: 'cmd', action: message.action }, '*');
   });
   // Pages hidden in the back/forward cache come back without a fresh state.
-  window.addEventListener('pageshow', (event) => { if (event.persisted) window.postMessage({ __notchapps: 'cmd', action: 'resend' }, '*'); });
+  window.addEventListener('pageshow', (event) => { if (event.persisted) window.postMessage({ __chubi: 'cmd', action: 'resend' }, '*'); });
   window.addEventListener('pagehide', () => { try { chrome.runtime.sendMessage({ type: 'state', state: null }).catch(() => {}); } catch { } });
 })();

@@ -4,7 +4,7 @@ A Cloudflare Worker that lets users "Sign in with Todoist, Linear, …" without 
 
 ```
 app ──open──▶ /start/todoist?challenge&state ──302──▶ service login
-service ──302──▶ /callback/todoist?code&state ──swap code, keep 120 s──▶ 302 notchapps://oauth/todoist?handoff&state
+service ──302──▶ /callback/todoist?code&state ──swap code, keep 120 s──▶ 302 chubi://oauth/todoist?handoff&state
 app ──POST /handoff {handoff, verifier}──▶ token (once, only if sha256(verifier) = challenge)
 ```
 
@@ -14,7 +14,7 @@ app ──POST /handoff {handoff, verifier}──▶ token (once, only if sha256
 2. `cd server && wrangler kv namespace create HANDOFF`, paste the id into `wrangler.toml`.
 3. `wrangler secret put STATE_SECRET` (any long random string).
 4. Per service: register an OAuth app in its developer console with redirect URL `https://<your host>/callback/<service>`, then `wrangler secret put <SERVICE>_CLIENT_ID` and `<SERVICE>_CLIENT_SECRET` (e.g. `TODOIST_CLIENT_ID`).
-5. `wrangler deploy`. Point a custom domain at it (the app expects `https://auth.notchapps.xyz`; change `OAuthSignIn.serverURL` or set the `AuthServerURL` default).
+5. `wrangler deploy`. Point a custom domain at it (the app expects `https://auth.chubi.invalid`; change `OAuthSignIn.serverURL` or set the `AuthServerURL` default).
 6. Check: `curl https://<host>/health` lists the configured services.
 
 Local test: `wrangler dev`, then run the app with `CHUBI_AUTH_URL=http://localhost:8787` and register `http://localhost:8787/callback/<service>` with the service.

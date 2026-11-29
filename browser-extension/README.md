@@ -8,15 +8,15 @@ Play/Pause, Next and Previous buttons. One Manifest V3 extension for Chrome, Dia
 - `chromium/page.js` runs in the page's own world: reads `navigator.mediaSession` (title, artist, artwork, actions)
   and the playing `<video>`/`<audio>`; wraps `setActionHandler` so the notch can call the site's own next/previous.
 - `chromium/content.js` relays between the page and the service worker.
-- `chromium/background.js` keeps a native messaging connection to `app.notchapps.media` and sends each tab's state
+- `chromium/background.js` keeps a native messaging connection to `app.chubi.media` and sends each tab's state
   with its window bounds (so the card flies from that window).
 - `ChubiMediaHost` (Swift target, in the app bundle's `Contents/MacOS`) is the native host: stdio from the
-  browser, one JSON line per message to `~/Library/Application Support/NotchApps/media.sock`.
+  browser, one JSON line per message to `~/Library/Application Support/Chubi/media.sock`.
 - `BrowserMediaBridge` (app) owns the socket and writes the host manifest into each Chromium browser's
   `NativeMessagingHosts` folder on start. `BrowserMusicIntegration` shows the media and handles the buttons; without
   the extension it falls back to reading YouTube tabs through AppleScript.
 
-The extension ID is fixed by `key` in `manifest.json`: `ojpimpmdakbmpmigoffeppldcmnmoadi`. The host only accepts that
+The extension ID is fixed by `key` in `manifest.json`: `mfoneinpnkjmifeemaldhfjakoebkion`. The host only accepts that
 origin. The private key is not kept; the Web Store gives its own ID (see the board's open questions).
 
 ## Install (development)

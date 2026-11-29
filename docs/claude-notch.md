@@ -5,22 +5,24 @@ the file shelf and its landing pad come from Orc (`../orc`).
 
 ## Name
 
-The app is **Chubi** (Чубі) since 2026-11-28; before that it was NotchApps. The icon is a round blob with a forelock:
-`Assets/Chubi.svg` (`Chubi-small.svg` at 16 and 32 px), rendered by `script/generate_app_icon.sh`; the menu bar glyph is
-`Views/ChubiGlyph.swift`.
-
-These keep the old name, because permissions, data or published pages hang on them:
+The app is **Chubi** (Чубі). The icon is a round blob with a forelock: `Assets/Chubi.svg` (`Chubi-small.svg` at 16 and
+32 px), rendered by `script/generate_app_icon.sh`; the menu bar glyph is `Views/ChubiGlyph.swift`.
 
 | What | Value |
 | --- | --- |
-| Bundle ID | `app.notchapps.mac` (ad-hoc signature requirement pinned to it) |
-| Data and logs | `~/Library/Application Support/NotchApps/`, `~/Library/Logs/NotchApps/` |
-| Recordings and screenshots | the shared storage the Media app shows: Application Support → NotchApps → Files, one copy each |
-| Links | `notchapps://…`, auth server `auth.notchapps.xyz` |
-| Claude Desktop connector | name `notchapps`, shown as NotchApps; Artifacts call `host:NotchApps` |
-| Claude Code plugin | `notchapps` (`/notchapps:create-app`) |
-| Browser extension | native host `app.notchapps.media`, `__notchapps*` messages (shown as Chubi) |
-| Swift code | module `Orc` |
+| Bundle ID | `app.chubi.mac` (ad-hoc signature requirement pinned to it) |
+| Data and logs | `~/Library/Application Support/Chubi/`, `~/Library/Logs/Chubi/` |
+| Recordings and screenshots | Movies → Chubi, Pictures → Chubi |
+| Links | `chubi://…`; the auth server `auth.chubi.invalid` is a placeholder until there is a domain |
+| Claude Desktop connector | `chubi`, shown as Chubi; Artifacts call `host:Chubi` |
+| Claude Code plugin | `chubi` (`/chubi:create-app`) |
+| Browser extension | native host `app.chubi.media`, `ChubiMediaHost`, `__chubi*` messages |
+| Mini app bridge | `window.chubi` |
+| Swift code | module `Orc` (the code it started from), `CHUBI_*` variables |
+
+In code and docs, "notch" means the screen's camera notch and the island around it.
+
+`App/IdentityMigration.swift` moves the data, settings and hooks of the earlier identity once, at the first launch.
 
 ## The island
 
@@ -57,7 +59,7 @@ These keep the old name, because permissions, data or published pages hang on th
   close button ends the app on screen: its activities are dismissed and it leaves the swipe. The launcher marks the
   running apps and dims the others.
 - **Size of a page:** each app opens at the least room it needs. Native pages report their content height within limits
-  per app (`IslandGeometry.nativeHeight`); web pages are measured by the host unless they call `notch.island.resize`.
+  per app (`IslandGeometry.nativeHeight`); web pages are measured by the host unless they call `chubi.island.resize`.
 - **Resizing** (`Views/IslandResizeHandles.swift`): drag an edge, a bottom corner or any empty spot, inside web pages
   too. Dragging down also widens. Dragging does not pin; an island released with the pointer just off it waits for the
   pointer to come back or a click outside. It never gets smaller than normal. A magnet holds the normal size for the
@@ -109,7 +111,7 @@ meeting trackers are no longer started. Integrations are off until switched on, 
 ## Claude Code sessions
 
 The **Claude** switch (settings in the notch, or "Connect" on the Claude page) adds this app's hooks to
-`~/.claude/settings.json`; a copy of the old file is saved as `settings.json.notchapps-backup`. Hooks of other apps (Orc,
+`~/.claude/settings.json`; a copy of the old file is saved as `settings.json.chubi-backup`. Hooks of other apps (Orc,
 Notchy) stay. Then the notch shows each session's work, permission requests with Allow / Deny (45 s, after that Claude
 asks as usual), questions with up to three choices, "needs you", and the finished reply with a field to answer.
 
@@ -136,14 +138,14 @@ At login, Hotkey. "More…" opens the detailed window.
 the app and its data to the Trash in the background; if that fails the tile comes back with the reason under the tiles.
 Bundled apps cannot be deleted; every tile's menu can hide it.
 
-The notch knows about a page's timer only when the page publishes it with `notch.island.update({title, endsAt,
-duration, actions})` and ends it with `notch.island.end()`. The extension's instructions (1.4.0), the artifact kit and
+The notch knows about a page's timer only when the page publishes it with `chubi.island.update({title, endsAt,
+duration, actions})` and ends it with `chubi.island.end()`. The extension's instructions (1.4.0), the artifact kit and
 the plugin skill require this; no separate system integration is needed. Example:
 `claude-desktop/examples/xpomodoro/miniapp.html`.
 
 ## Data
 
-`~/Library/Application Support/NotchApps/Files/` holds the shelf (copies; removing one moves it to the Trash).
+`~/Library/Application Support/Chubi/Files/` holds the shelf (copies; removing one moves it to the Trash).
 `NativeApps/` there holds tasks and the clipboard history, readable by the user only (a `notes.json` left by the removed
 Notes app stays as it was); copies that apps mark as
 secret or passing (password managers) are never kept.

@@ -6,7 +6,7 @@ import { providers, credentials } from "./providers.js";
 
 const HANDOFF_SECONDS = 120;
 const STATE_SECONDS = 600;
-const SCHEME = "notchapps";
+const SCHEME = "chubi";
 
 const encoder = new TextEncoder();
 

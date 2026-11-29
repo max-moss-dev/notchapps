@@ -11,7 +11,7 @@ struct ArtifactEntry: Codable, Equatable, Sendable {
 
 /// The artifacts Claude Code publishes, kept for the Artifacts app. The `PostToolUse` hook of the `Artifact` tool
 /// (see `ClaudeCodeHooks`) turns its input and result into an entry; the list lives in the app's data folder as
-/// `artifacts.json`, which the page reads with `notch.readDataFile`. Only the link, the title and the project are kept,
+/// `artifacts.json`, which the page reads with `chubi.readDataFile`. Only the link, the title and the project are kept,
 /// never the page itself.
 enum ArtifactLog {
     /// The app's folder in `Apps/` and in `Data/`.

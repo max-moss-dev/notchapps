@@ -178,7 +178,7 @@ enum NotionWidgetPage {
     let acked = false;
 
     const api = (path, body) => fetch(path + '?k=' + encodeURIComponent(key), body ? { method: 'POST', body: JSON.stringify(body) } : {}).then(r => r.json());
-    window.addEventListener('message', (e) => { if (e.data && e.data.__notchapps === 'widgetAck') acked = true; });
+    window.addEventListener('message', (e) => { if (e.data && e.data.__chubi === 'widgetAck') acked = true; });
 
     const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, t = n => String(n).padStart(2, '0'); return h ? h + ':' + t(m) + ':' + t(x) : m + ':' + t(x); };
     const due = (t) => { if (!t.due) return ''; const d = new Date(t.due), today = new Date(); const same = d.toDateString() === today.toDateString(); return same ? (t.hasTime ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Today') : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
@@ -208,12 +208,12 @@ enum NotionWidgetPage {
       const r = row.getBoundingClientRect();
       acked = false;
       // With the browser extension the Notion tab flies the card from this exact row; without it the app flies it from the click.
-      try { parent.postMessage({ __notchappsWidget: 'start', id: t.id, title: t.title, url: t.url || '', rect: { x: r.x, y: r.y, w: r.width, h: r.height }, inner: { w: innerWidth, h: innerHeight } }, '*'); } catch (_) {}
+      try { parent.postMessage({ __chubiWidget: 'start', id: t.id, title: t.title, url: t.url || '', rect: { x: r.x, y: r.y, w: r.width, h: r.height }, inner: { w: innerWidth, h: innerHeight } }, '*'); } catch (_) {}
       setTimeout(() => { if (!acked) api('/notion/start', { id: t.id, title: t.title, url: t.url || '', x: e.screenX, y: e.screenY }).then(refresh); else setTimeout(refresh, 400); }, 350);
     }
 
     function stop() {
-      try { parent.postMessage({ __notchappsWidget: 'stop' }, '*'); } catch (_) {}
+      try { parent.postMessage({ __chubiWidget: 'stop' }, '*'); } catch (_) {}
       api('/notion/stop', {}).then(() => setTimeout(refresh, 300));
     }
 

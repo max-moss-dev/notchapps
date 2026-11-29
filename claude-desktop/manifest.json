@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
-  "name": "notchapps",
-  "display_name": "NotchApps",
+  "name": "chubi",
+  "display_name": "Chubi",
   "version": "1.4.1",
   "description": "Create and update Chubi miniapps from a Claude Desktop chat on your Mac.",
   "author": {
@@ -16,13 +16,13 @@
     }
   },
   "tools": [
-    { "name": "list_notch_apps", "description": "List custom apps installed in Chubi." },
-    { "name": "get_notch_app", "description": "Read the HTML of a custom Chubi app before updating it." },
-    { "name": "save_notch_app", "description": "Install a new miniapp or update an existing one in Chubi." },
-    { "name": "read_notch_app_sync", "description": "Read a paired miniapp's shared state." },
-    { "name": "write_notch_app_sync", "description": "Store a paired miniapp's shared state." },
+    { "name": "list_chubi_apps", "description": "List custom apps installed in Chubi." },
+    { "name": "get_chubi_app", "description": "Read the HTML of a custom Chubi app before updating it." },
+    { "name": "save_chubi_app", "description": "Install a new miniapp or update an existing one in Chubi." },
+    { "name": "read_chubi_app_sync", "description": "Read a paired miniapp's shared state." },
+    { "name": "write_chubi_app_sync", "description": "Store a paired miniapp's shared state." },
     { "name": "fly_to_notch", "description": "Fly a card from the pointer into the notch." },
-    { "name": "get_notch_artifact_kit", "description": "Get the code an Artifact uses to talk to Chubi." }
+    { "name": "get_chubi_artifact_kit", "description": "Get the code an Artifact uses to talk to Chubi." }
   ],
   "compatibility": {
     "platforms": ["darwin"],

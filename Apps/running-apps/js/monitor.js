@@ -1,8 +1,8 @@
 // Memory & CPU in the island: system load, the apps using the most, and CPU in the closed island while kept there.
 (function () {
   'use strict';
-  const notch = window.notch;
-  const island = notch?.island;
+  const chubi = window.chubi;
+  const island = chubi?.island;
   const $ = id => document.getElementById(id);
   const ROWS = 5;
   const XMARK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
@@ -24,10 +24,10 @@
 
   let busy = false;
   async function refresh() {
-    if (busy || !notch) return;
+    if (busy || !chubi) return;
     busy = true;
     try {
-      const [apps, cpu, mem] = await Promise.allSettled([notch.getActiveApps({ refresh: true }), notch.getCPUUsage(), notch.getMemoryUsage()]);
+      const [apps, cpu, mem] = await Promise.allSettled([chubi.getActiveApps({ refresh: true }), chubi.getCPUUsage(), chubi.getMemoryUsage()]);
       if (apps.status === 'fulfilled' && Array.isArray(apps.value?.apps)) state.apps = apps.value.apps;
       if (cpu.status === 'fulfilled' && cpu.value?.ready !== false) { state.cpu = cpu.value.usedPercent; state.cores = cpu.value.cores || state.cores; }
       if (mem.status === 'fulfilled' && mem.value?.totalBytes) state.mem = mem.value;
@@ -43,7 +43,7 @@
     const key = app.bundleIdentifier || 'pid:' + app.pid;
     if (!icons.has(key)) {
       icons.set(key, null);
-      safely(notch.getAppIcon({ pid: app.pid, bundleIdentifier: app.bundleIdentifier, size: 64 }).then(r => {
+      safely(chubi.getAppIcon({ pid: app.pid, bundleIdentifier: app.bundleIdentifier, size: 64 }).then(r => {
         if (r?.dataURL) { icons.set(key, r.dataURL); render(); }
       }));
     }
@@ -97,7 +97,7 @@
       if (app.isHost) quit.classList.add('host');
       if (confirming === app.pid) { quit.classList.add('confirm'); quit.textContent = 'Quit'; } else { quit.innerHTML = XMARK; }
       quit.addEventListener('click', event => { event.stopPropagation(); quitApp(app); });
-      li.addEventListener('click', () => safely(notch.performActiveAppAction({ pid: app.pid, action: 'activate' })));
+      li.addEventListener('click', () => safely(chubi.performActiveAppAction({ pid: app.pid, action: 'activate' })));
       list.appendChild(li);
     }
     $('error').hidden = !state.error;
@@ -114,7 +114,7 @@
       return;
     }
     confirming = null;
-    safely(notch.performActiveAppAction({ pid: app.pid, action: 'quit' }).then(refresh));
+    safely(chubi.performActiveAppAction({ pid: app.pid, action: 'quit' }).then(refresh));
     renderApps();
   }
 

@@ -9,8 +9,8 @@ function report(env){
   const ctx={window,document,location:env.location,navigator:{mediaSession:{metadata:null,setActionHandler(){}}},sessionStorage:{getItem:()=>null,setItem(){},removeItem(){}},
     setInterval:()=>0,clearInterval(){},setTimeout:()=>0,MutationObserver:class{observe(){}},innerWidth:1000,innerHeight:800,devicePixelRatio:2};
   new Function(...Object.keys(ctx),src)(...Object.values(ctx));
-  onMessage({source:window,data:{__notchapps:'cmd',action:'resend'}});
-  return posted.filter(m=>m.__notchapps==='state').map(m=>m.state).pop();
+  onMessage({source:window,data:{__chubi:'cmd',action:'resend'}});
+  return posted.filter(m=>m.__chubi==='state').map(m=>m.state).pop();
 }
 const player=o=>({classList:{contains:c=>(o.classes||[]).includes(c)},querySelector:()=>null,closest:()=>null,
   getVideoData:()=>o.data||{},getPlayerState:()=>o.state??1,getDuration:()=>100,getCurrentTime:()=>5,getPlayerResponse:()=>o.response||null});

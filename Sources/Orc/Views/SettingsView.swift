@@ -189,7 +189,7 @@ struct SettingsView: View {
         }
     }
 
-    /// The apps NotchApps ships. They live in the island; the switches for which ones show are under Island.
+    /// The apps Chubi ships. They live in the island; the switches for which ones show are under Island.
     private var appsSection: some View {
         section("Apps") {
             ForEach(store.runtimeWebApps, id: \.id) { app in

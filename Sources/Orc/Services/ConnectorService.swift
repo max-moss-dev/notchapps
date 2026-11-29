@@ -4,7 +4,7 @@ import Foundation
 /// Accounts the user connected in Settings → Connectors, and the requests apps make through them.
 ///
 /// Safety model:
-/// - The credential stays in Orc. It lives in a file only the user can read (`NotchApps/Connectors/<id>.json`, 0600),
+/// - The credential stays in Orc. It lives in a file only the user can read (`Chubi/Connectors/<id>.json`, 0600),
 ///   like the GitHub token: Orc is ad-hoc signed, so the Keychain would ask for the password after every rebuild.
 /// - An app must list the connector in its manifest's `connections`, and the user approves each app once.
 /// - Orc sends requests only to the connector's own API address, checks every write against `ConnectorPolicy`

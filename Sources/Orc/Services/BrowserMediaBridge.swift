@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 
-/// What a browser tab plays, as the NotchApps browser extension reports it (from the site's Media Session and its
+/// What a browser tab plays, as the Chubi browser extension reports it (from the site's Media Session and its
 /// <video>/<audio>).
 struct BrowserTabMedia: Equatable, Sendable {
     var tab: Int
@@ -28,8 +28,8 @@ struct BrowserTabMedia: Equatable, Sendable {
     var taskID: String?
     /// The budget line (Productive service) a timer without a task logs to.
     var serviceID: String?
-    /// What a NotchApps limit hangs on: the Productive task; for a timer without one (a budget line and a note) the line
-    /// plus the note with spacing and case ignored. Limits are a NotchApps feature, so every timer can have one.
+    /// What a Chubi limit hangs on: the Productive task; for a timer without one (a budget line and a note) the line
+    /// plus the note with spacing and case ignored. Limits are a Chubi feature, so every timer can have one.
     var limitKey: String {
         if let taskID { return taskID }
         let words = title.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -88,9 +88,9 @@ struct BrowserFlight: Equatable, Sendable {
 @MainActor
 final class BrowserMediaBridge {
     static let shared = BrowserMediaBridge()
-    nonisolated static let hostName = "app.notchapps.media"
+    nonisolated static let hostName = "app.chubi.media"
     /// Fixed by the `key` in browser-extension/chromium/manifest.json.
-    nonisolated static let extensionID = "ojpimpmdakbmpmigoffeppldcmnmoadi"
+    nonisolated static let extensionID = "mfoneinpnkjmifeemaldhfjakoebkion"
 
     static var socketURL: URL { IslandIngress.folder.appendingPathComponent("media.sock") }
 
@@ -201,7 +201,7 @@ final class BrowserMediaBridge {
 
     /// NativeMessagingHosts folders of the Chromium browsers, under ~/Library/Application Support. A browser that was
     /// never run has no folder and is skipped.
-    static let browserFolders = [
+    nonisolated static let browserFolders = [
         "Google/Chrome", "Google/Chrome Beta", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Vivaldi",
         "Arc/User Data", "Dia/User Data",
     ]

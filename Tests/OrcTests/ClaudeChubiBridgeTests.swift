@@ -13,10 +13,10 @@ private final class Fixture {
     var flownFor: [UUID?] = []
     var heardBeforeFlight: [Int] = []
 
-    var app: ClaudeNotchBridge.App {
+    var app: ClaudeChubiBridge.App {
         .init(id: id, name: "Timer", folder: folder, changed: { self.changes.append($0) })
     }
-    var bridge: ClaudeNotchBridge {
+    var bridge: ClaudeChubiBridge {
         .init(app: { $0 == "claude-timer" ? self.app : nil },
               fly: {
                   self.flights.append(($0, $1))
@@ -37,7 +37,7 @@ private final class Fixture {
 }
 
 @MainActor
-struct ClaudeNotchBridgeTests {
+struct ClaudeChubiBridgeTests {
     @Test func anAppliedWriteTellsThePagesAndFliesOnlyWhenAsked() throws {
         let fixture = Fixture()
         defer { fixture.cleanUp() }
@@ -100,15 +100,15 @@ struct ClaudeNotchBridgeTests {
         let fixture = Fixture()
         defer { fixture.cleanUp() }
         let refused: [[String: Any]] = [
-            ["op": "notch-app", "id": "claude-other", "method": "artifactSyncRead"],
-            ["op": "notch-app", "id": "claude-timer", "method": "getCPUUsage"],
-            ["op": "notch-app", "id": "claude-timer", "method": "artifactFlight"],
-            ["op": "notch-app", "method": "artifactSyncRead"],
+            ["op": "chubi-app", "id": "claude-other", "method": "artifactSyncRead"],
+            ["op": "chubi-app", "id": "claude-timer", "method": "getCPUUsage"],
+            ["op": "chubi-app", "id": "claude-timer", "method": "artifactFlight"],
+            ["op": "chubi-app", "method": "artifactSyncRead"],
         ]
         for message in refused { #expect(fixture.reply(message)?["ok"] as? Bool == false) }
-        let read = fixture.reply(["op": "notch-app", "id": "claude-timer", "method": "artifactSyncRead"])
+        let read = fixture.reply(["op": "chubi-app", "id": "claude-timer", "method": "artifactSyncRead"])
         #expect((read?["result"] as? [String: Any])?["revision"] as? String == "empty")
-        let broken = fixture.reply(["op": "notch-app", "id": "claude-timer", "method": "artifactSyncWrite"])
+        let broken = fixture.reply(["op": "chubi-app", "id": "claude-timer", "method": "artifactSyncWrite"])
         #expect(broken?["ok"] as? Bool == false)
         #expect(fixture.flights.isEmpty)
     }
@@ -134,7 +134,7 @@ struct ClaudeExtensionSocketTests {
     func theExtensionSavesReadsAndFliesThroughTheSocket() async throws {
         // A short path: a Unix socket's path is limited to about 100 bytes.
         let home = URL(fileURLWithPath: "/tmp/na-\(UUID().uuidString.prefix(8))")
-        let support = home.appendingPathComponent("Library/Application Support/NotchApps")
+        let support = home.appendingPathComponent("Library/Application Support/Chubi")
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
         let fixture = Fixture()
@@ -146,19 +146,19 @@ struct ClaudeExtensionSocketTests {
         try server.start()
 
         let script = """
-        const { notchBridge } = require(process.argv[1]);
-        const notch = notchBridge(process.argv[2]), id = 'claude-timer';
+        const { chubiBridge } = require(process.argv[1]);
+        const chubi = chubiBridge(process.argv[2]), id = 'claude-timer';
         (async () => {
-          const empty = await notch.read({ id });
-          const saved = await notch.write({ id, state: { name: 'Фокус 🍅', ts: 1 }, flight: { title: 'Go' } });
-          const read = await notch.read({ id });
-          const flown = await notch.fly({ title: 'Only a flight' });
-          const refused = await notch.read({ id: 'claude-other' }).catch(error => error.message);
+          const empty = await chubi.read({ id });
+          const saved = await chubi.write({ id, state: { name: 'Фокус 🍅', ts: 1 }, flight: { title: 'Go' } });
+          const read = await chubi.read({ id });
+          const flown = await chubi.fly({ title: 'Only a flight' });
+          const refused = await chubi.read({ id: 'claude-other' }).catch(error => error.message);
           console.log(JSON.stringify({ empty, saved, read, flown, refused }));
         })();
         """
         let output = try await run(Self.node!, ["-e", script,
-                                                Self.repository.appendingPathComponent("claude-desktop/server/notch.js").path,
+                                                Self.repository.appendingPathComponent("claude-desktop/server/chubi.js").path,
                                                 home.path])
         let result = try #require(try JSONSerialization.jsonObject(with: output) as? [String: Any])
         func part(_ key: String) -> [String: Any]? { result[key] as? [String: Any] }

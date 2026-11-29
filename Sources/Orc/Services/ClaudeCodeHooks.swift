@@ -544,7 +544,7 @@ final class ClaudeCodeHooks {
         if let data = try? Data(contentsOf: settingsURL), !data.isEmpty {
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ConnectError.unreadable(settingsURL) }
             root = object
-            let backup = settingsURL.appendingPathExtension("notchapps-backup")
+            let backup = settingsURL.appendingPathExtension("chubi-backup")
             try? manager.removeItem(at: backup)
             try manager.copyItem(at: settingsURL, to: backup)
         }

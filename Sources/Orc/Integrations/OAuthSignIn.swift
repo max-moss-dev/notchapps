@@ -2,21 +2,21 @@ import AppKit
 import CryptoKit
 import Foundation
 
-/// "Sign in with X": opens the service in the browser through NotchApps' auth server, which holds the client secret.
+/// "Sign in with X": opens the service in the browser through Chubi' auth server, which holds the client secret.
 /// The token comes back once, bound to a random verifier only this app knows (PKCE style), so a copied link is useless.
 /// See server/ and docs/integrations.md.
 @MainActor
 final class OAuthSignIn: ObservableObject {
     static let shared = OAuthSignIn()
-    static let scheme = "notchapps"
+    static let scheme = "chubi"
 
     /// The auth server. Override with the `CHUBI_AUTH_URL` environment variable or the `AuthServerURL` default
-    /// when testing against `wrangler dev`.
+    /// when testing against `wrangler dev`. The `.invalid` address is a placeholder until Chubi has a domain.
     static var serverURL: URL {
         let text = ProcessInfo.processInfo.environment["CHUBI_AUTH_URL"]
             ?? UserDefaults.standard.string(forKey: "AuthServerURL")
-            ?? "https://auth.notchapps.xyz"
-        return URL(string: text) ?? URL(string: "https://auth.notchapps.xyz")!
+            ?? "https://auth.chubi.invalid"
+        return URL(string: text) ?? URL(string: "https://auth.chubi.invalid")!
     }
 
     private struct Pending { let integrationID: String; let provider: String; let verifier: String; let startedAt: Date }
@@ -48,7 +48,7 @@ final class OAuthSignIn: ObservableObject {
         return components.url!
     }
 
-    /// `notchapps://oauth/<provider>?handoff=…&state=…`
+    /// `chubi://oauth/<provider>?handoff=…&state=…`
     nonisolated static func parseCallback(_ url: URL) -> (provider: String, handoff: String, state: String)? {
         guard url.scheme == scheme, url.host == "oauth",
               let provider = url.pathComponents.dropFirst().first, !provider.isEmpty,
@@ -74,7 +74,7 @@ final class OAuthSignIn: ObservableObject {
 
     func cancel(_ integrationID: String) { waiting.remove(integrationID) }
 
-    /// The browser sent the user back (`notchapps://oauth/…`).
+    /// The browser sent the user back (`chubi://oauth/…`).
     func handle(url: URL) {
         guard let callback = Self.parseCallback(url), let attempt = pending.removeValue(forKey: callback.state),
               attempt.provider == callback.provider else { return }

@@ -13,8 +13,8 @@ const flightKeys = ['title', 'subtitle', 'icon', 'tint', 'trailing', 'endsAt'];
 const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const flightOptions = value => Object.fromEntries(flightKeys.filter(key => value[key] != null).map(key => [key, value[key]]));
 
-function notchBridge(home, { timeout = 5000 } = {}) {
-  const path = join(home, 'Library', 'Application Support', 'NotchApps', 'island.sock');
+function chubiBridge(home, { timeout = 5000 } = {}) {
+  const path = join(home, 'Library', 'Application Support', 'Chubi', 'island.sock');
 
   function send(message) {
     return new Promise((resolve, reject) => {
@@ -52,7 +52,7 @@ function notchBridge(home, { timeout = 5000 } = {}) {
       const seconds = Math.min(Math.max(Number(wait) || 0, 0), maxWait);
       const deadline = Date.now() + seconds * 1000;
       for (;;) {
-        const result = await send({ op: 'notch-app', id, method: 'artifactSyncRead' });
+        const result = await send({ op: 'chubi-app', id, method: 'artifactSyncRead' });
         if (!since || result.revision !== since || Date.now() >= deadline || signal?.aborted) return result;
         await sleep(pollEvery);
       }
@@ -65,7 +65,7 @@ function notchBridge(home, { timeout = 5000 } = {}) {
       const params = { state };
       if (typeof expectedRevision === 'string') params.expectedRevision = expectedRevision;
       if (isObject(flight)) params.flight = flightOptions(flight);
-      return send({ op: 'notch-app', id, method: 'artifactSyncWrite', params });
+      return send({ op: 'chubi-app', id, method: 'artifactSyncWrite', params });
     },
 
     async fly(options = {}) {
@@ -74,4 +74,4 @@ function notchBridge(home, { timeout = 5000 } = {}) {
   };
 }
 
-module.exports = { notchBridge };
+module.exports = { chubiBridge };

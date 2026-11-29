@@ -25,8 +25,8 @@ const ctx = { window, document, location: { hostname: 'app.productive.io', pathn
 ctx.XMLHttpRequest.prototype.open = function () {}; ctx.XMLHttpRequest.prototype.setRequestHeader = function () {}; ctx.XMLHttpRequest.prototype.send = function () {};
 new Function(...Object.keys(ctx), src)(...Object.values(ctx));
 
-const latest = () => posted.filter((m) => m.__notchapps === 'state').map((m) => m.state).pop();
-const resend = () => onMessage({ source: window, data: { __notchapps: 'cmd', action: 'resend' } });
+const latest = () => posted.filter((m) => m.__chubi === 'state').map((m) => m.state).pop();
+const resend = () => onMessage({ source: window, data: { __chubi: 'cmd', action: 'resend' } });
 const flush = () => new Promise((r) => setImmediate(r));
 
 const API = 'https://api.productive.io/api/v2';
