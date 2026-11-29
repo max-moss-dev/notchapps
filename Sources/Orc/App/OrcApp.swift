@@ -60,7 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ClipboardHistory.shared.start()
             CalendarFeed.shared.start()
             TasksStore.shared.announce()
-            RecordingLibrary.shared.reload()
+            // Captures a quit left unfinished, and those of earlier versions, join the shared storage.
+            CaptureStore.shared.keepLeftovers()
+            CaptureStore.shared.moveEarlier()
             ClaudeConnection.shared.refresh()
         }
 

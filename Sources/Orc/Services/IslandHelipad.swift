@@ -203,7 +203,7 @@ enum IslandDropZone {
 
 @MainActor
 extension IslandService {
-    /// Whether files carried to the notch are taken: the File shelf switch, with the Files app in the island.
+    /// Whether files carried to the notch are taken: the File shelf switch, with the Media app (id `files`) in the island.
     func shelfEnabled(in store: AppStore) -> Bool {
         (store.settings.islandShelf ?? true) && app(.files, in: store) != nil
     }

@@ -94,6 +94,21 @@ struct IslandGeometry: Equatable {
     /// The file shelf: a header line and rows of thumbnails; two rows show without scrolling.
     static let shelfTile: CGFloat = 76
     static let shelfHeight: CGFloat = 8 + 24 + 8 + shelfTile * 2 + 8 + 14
+    /// A picture or video opened large: the bar above it and the room around both.
+    static let previewBar: CGFloat = 28
+    static let previewGap: CGFloat = 8
+    static let previewMargin: CGFloat = 16
+    static let previewTop: CGFloat = 6
+    static let previewBottom: CGFloat = 12
+    /// The least height of the open island while it shows a picture, and the longest side a small one is enlarged to.
+    static let previewLeast: CGFloat = 360
+    static let previewSmall: CGFloat = 360
+    /// The largest a picture is drawn: one point for each pixel; a small one is enlarged to a readable size.
+    static func previewLimit(for pixels: CGSize) -> CGSize {
+        let longest = max(pixels.width, pixels.height, 1)
+        let grow = max(1, previewSmall / longest)
+        return CGSize(width: max(1, pixels.width * grow), height: max(1, pixels.height * grow))
+    }
     /// What a bundled native page needs: what it assumes before it has measured itself, and the least and most it asks.
     static func nativeHeight(_ app: NativeApp) -> (usual: CGFloat, least: CGFloat, most: CGFloat) {
         switch app {
@@ -137,6 +152,17 @@ struct IslandGeometry: Equatable {
     /// The tallest a page grows by itself on this screen.
     var availablePageHeight: CGFloat {
         min(Self.maxPageHeight, max(60, tallestHeight - headerHeight - Self.grabberRoom))
+    }
+
+    /// The open island's size for looking at a picture: it holds the picture in its proportions, as large as the island
+    /// can be dragged, and is never narrower than normal.
+    func previewSize(for pixels: CGSize) -> CGSize {
+        let chrome = headerHeight + Self.grabberRoom + Self.previewTop + Self.previewBar + Self.previewGap + Self.previewBottom
+        let limit = Self.previewLimit(for: pixels)
+        let scale = min(1, (widestWidth - Self.previewMargin * 2) / limit.width, max(1, tallestHeight - chrome) / limit.height)
+        let width = max(expandedWidth, min(widestWidth, limit.width * scale + Self.previewMargin * 2))
+        let height = max(min(Self.previewLeast, tallestHeight), min(tallestHeight, limit.height * scale + chrome))
+        return CGSize(width: width.rounded(), height: height.rounded())
     }
 
     // MARK: The magnet

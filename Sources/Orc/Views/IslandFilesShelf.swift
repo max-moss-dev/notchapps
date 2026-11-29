@@ -56,7 +56,7 @@ final class IslandThumbnails: ObservableObject {
 
 // MARK: Shelf
 
-/// The Files app: what was carried to the notch, as thumbnails, each one dragged straight into another app (a chat
+/// The Media app (id `files`): screenshots, screen recordings and what was carried to the notch, as thumbnails, each one dragged straight into another app (a chat
 /// field, a mail, a browser upload) as the real file, with a lifted card under the pointer.
 struct IslandFilesShelf: View {
     let app: MiniAppDefinition
@@ -66,9 +66,7 @@ struct IslandFilesShelf: View {
 
     @ObservedObject private var shelf = ShelfStore.shared
     @State private var filter: String?
-    @State private var closedForDrag = false
     @State private var problem: String?
-    @ObservedObject private var thumbnails = IslandThumbnails.shared
     @Namespace private var chipSpace
 
     private static let filters: [(title: String, kind: String?)] = [("All", nil), ("Photos", "image"), ("Video", "video"),
@@ -83,18 +81,16 @@ struct IslandFilesShelf: View {
             case let kind?: item.kind == kind
             }
         }
-        .prefix(80)
-        .compactMap { item in
-            let link = item.link.flatMap(URL.init(string:))
-            let file = shelf.url(for: item)
-            guard file != nil || link != nil else { return nil }
-            return IslandShelfItem(item: item, fileURL: file, link: link)
-        }
+        // Screenshots and recordings pile up here; the grid draws only what is on screen.
+        .prefix(500)
+        .compactMap(shelf.entry(for:))
     }
 
-    var body: some View {
+    var body: some View { page.islandPreviews(service, store) }
+
+    private var page: some View {
         let items = items
-        VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Label(problem ?? "Drag into any app", systemImage: problem == nil ? "hand.draw" : "exclamationmark.triangle")
                     .font(.system(size: 11, weight: .medium))
@@ -136,12 +132,8 @@ struct IslandFilesShelf: View {
     }
 
     private func tile(_ item: IslandShelfItem, index: Int) -> some View {
-        IslandShelfTile(item: item, image: thumbnails.images[item.id],
-                        onOpen: { open(item) },
-                        onDelete: { remove(item) },
-                        onMoved: moved, onEnded: { closedForDrag = false })
+        IslandKeptTile(item: item, service: service, store: store) { problem = $0 }
             .modifier(IslandMotion.Stagger(index: index, shown: visible))
-            .onAppear { thumbnails.request(item) }
     }
 
     /// Empty: the pad's dashed ring in lamplight, saying where files come from.
@@ -163,7 +155,7 @@ struct IslandFilesShelf: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(filter == nil ? "The shelf is empty" : "Nothing of this kind yet")
                     .font(IslandLamp.title(14)).foregroundStyle(IslandLamp.cream)
-                Text("Carry a file or folder to the notch and let go to keep it here.")
+                Text("Screenshots and recordings land here. Carry a file or folder to the notch to keep it too.")
                     .font(.system(size: 12)).foregroundStyle(IslandLamp.cream.opacity(0.58))
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -198,18 +190,6 @@ struct IslandFilesShelf: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func open(_ item: IslandShelfItem) {
-        guard let url = item.link ?? item.fileURL else { return }
-        service.close(store: store)
-        NSWorkspace.shared.open(url)
-    }
-
-    /// To the Trash, so a slip of the hand can be undone in Finder.
-    private func remove(_ item: IslandShelfItem) {
-        do { try withAnimation(OrcMotion.snappy) { try shelf.remove(item.item) } }
-        catch { problem = error.localizedDescription }
-    }
-
     private func choose() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -224,21 +204,15 @@ struct IslandFilesShelf: View {
             }
         }
     }
-
-    /// Carried out of the island: it tucks itself away so the place to drop is free (unless pinned).
-    private func moved(_ point: NSPoint) {
-        guard !closedForDrag, !service.pinned, service.isOpen else { return }
-        guard !service.islandRect(in: store).insetBy(dx: -20, dy: -20).contains(point) else { return }
-        closedForDrag = true
-        service.close(store: store)
-    }
 }
 
 /// One thumbnail. Hover lights its edge and shows its name; pressing sinks it a little; dragging leaves a ghost behind.
-private struct IslandShelfTile: View {
+struct IslandShelfTile: View {
     let item: IslandShelfItem
     let image: NSImage?
     let onOpen: () -> Void
+    let onOpenOutside: () -> Void
+    let onCopy: () -> Void
     let onDelete: () -> Void
     let onMoved: (NSPoint) -> Void
     let onEnded: () -> Void
@@ -290,6 +264,8 @@ private struct IslandShelfTile: View {
                                    onHover: { hovering = $0 },
                                    onPress: { pressed = $0 },
                                    onClick: onOpen,
+                                   onOpen: onOpenOutside,
+                                   onCopy: onCopy,
                                    onDelete: onDelete,
                                    onLift: { up in
                                        lifted = up
@@ -297,10 +273,24 @@ private struct IslandShelfTile: View {
                                    },
                                    onMoved: onMoved)
         )
+        // Above the mouse surface, so that its press does not open or drag the file.
+        .overlay(alignment: .topLeading) {
+            if hovering && !lifted {
+                Button(action: onDelete) {
+                    Image(systemName: "trash").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 20, height: 20).background(Circle().fill(Color.black.opacity(0.72))).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .help("Move to the Trash")
+                .padding(4)
+            }
+        }
         .help(item.name)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
-        .accessibilityHint("Drag into another app, or click to open it")
+        .accessibilityHint(["image", "video"].contains(item.kind) ? "Drag into another app, or click to see it large" : "Drag into another app, or click to open it")
+        .accessibilityAction { onOpen() }
         .accessibilityAction(named: Text("Move to Trash")) { onDelete() }
     }
 
@@ -333,6 +323,9 @@ struct IslandMediaDragSurface: NSViewRepresentable {
     let onHover: (Bool) -> Void
     let onPress: (Bool) -> Void
     let onClick: () -> Void
+    /// "Open" in the right-click menu: always in the file's own app.
+    let onOpen: () -> Void
+    let onCopy: () -> Void
     let onDelete: () -> Void
     let onLift: (Bool) -> Void
     let onMoved: (NSPoint) -> Void
@@ -349,6 +342,8 @@ struct IslandMediaDragSurface: NSViewRepresentable {
         view.onHover = onHover
         view.onPress = onPress
         view.onClick = onClick
+        view.onOpen = onOpen
+        view.onCopy = onCopy
         view.onDelete = onDelete
         view.onLift = onLift
         view.onMoved = onMoved
@@ -361,6 +356,8 @@ final class IslandMediaDragView: NSView, NSDraggingSource {
     var onHover: ((Bool) -> Void)?
     var onPress: ((Bool) -> Void)?
     var onClick: (() -> Void)?
+    var onOpen: (() -> Void)?
+    var onCopy: (() -> Void)?
     var onDelete: (() -> Void)?
     var onLift: ((Bool) -> Void)?
     var onMoved: ((NSPoint) -> Void)?
@@ -389,7 +386,7 @@ final class IslandMediaDragView: NSView, NSDraggingSource {
     }
 
     @objc private func chooseOpen() {
-        DispatchQueue.main.async { [onClick] in onClick?() }
+        DispatchQueue.main.async { [onOpen] in onOpen?() }
     }
 
     @objc private func chooseReveal() {
@@ -397,9 +394,7 @@ final class IslandMediaDragView: NSView, NSDraggingSource {
     }
 
     @objc private func chooseCopy() {
-        guard let object: NSPasteboardWriting = (item?.fileURL ?? item?.link).map({ $0 as NSURL }) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([object])
+        DispatchQueue.main.async { [onCopy] in onCopy?() }
     }
 
     @objc private func chooseDelete() {

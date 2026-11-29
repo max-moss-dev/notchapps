@@ -1,5 +1,5 @@
 {
-  "details": "Captures an area of the screen to a file and the clipboard.",
+  "details": "Captures an area of the screen; saved to Media and copied to the clipboard.",
   "entry": "island.html",
   "icon": "camera.viewfinder",
   "id": "screenshot",

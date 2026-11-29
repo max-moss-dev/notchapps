@@ -38,7 +38,7 @@ struct IslandSwitch: Identifiable {
                          colors: [rgb(1.0, 0.80, 0.45), rgb(0.96, 0.55, 0.30)],
                          help: "The little creature in the idle notch that watches the pointer (displays without a camera notch).",
                          isOn: settings.islandMascot ?? true, set: plain(\.islandMascot)),
-            IslandSwitch(id: "media", title: "Media", icon: "music.note",
+            IslandSwitch(id: "media", title: "Player", icon: "music.note",
                          colors: [rgb(1.0, 0.48, 0.52), rgb(0.80, 0.24, 0.75)],
                          help: "What plays on this Mac: music, videos, podcasts.",
                          isOn: settings.islandMedia ?? true) { on in

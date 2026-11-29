@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import Combine
 import SwiftUI
 import WebKit
@@ -275,6 +276,7 @@ final class IslandService: ObservableObject {
     @Published var showingSettings = false {
         didSet {
             guard showingSettings != oldValue else { return }
+            forgetPreview()
             setUserSize(nil)
         }
     }
@@ -660,6 +662,7 @@ final class IslandService: ObservableObject {
         showingSettings = false
         guard current != page else { return }
         // Every page opens at the size it needs, not at the size the last one was dragged to.
+        forgetPreview()
         setUserSize(nil)
         editing = false
         showsHiddenApps = false
@@ -1489,6 +1492,47 @@ final class IslandService: ObservableObject {
         }
     }
 
+    /// Opens the Media app on something just saved, its preview up; without that app in the island, in Finder.
+    func showOnShelf(_ id: String, store: AppStore, shelf: ShelfStore = .shared) {
+        guard let kept = shelf.items.first(where: { $0.id == id }), let item = shelf.entry(for: kept) else { return }
+        let actions = IslandKeptActions(service: self, store: store, shelf: shelf)
+        guard let app = app(.files, in: store) else { return actions.reveal(item) }
+        openApp(app.id, store: store, temporarily: true)
+        actions.show(item)
+    }
+
+    // MARK: Preview
+
+    /// The kept picture or video open over the page it was clicked on; nil shows the page.
+    @Published private(set) var preview: IslandPreview?
+    private var sizeBeforePreview: CGSize?
+
+    /// Shows a preview inside the open island, which grows to hold it.
+    func showPreview(_ shown: IslandPreview, store: AppStore) {
+        guard isOpen else { return }
+        if preview == nil { sizeBeforePreview = userSize }
+        preview = shown
+        // The island changes size under the pointer: it stays until the pointer has been on it again.
+        waitsForPointer = true
+        let wanted = geometry.previewSize(for: shown.pixels)
+        let least = sizeBeforePreview ?? normalOpenSize(in: store)
+        setUserSize(CGSize(width: max(wanted.width, least.width), height: max(wanted.height, least.height)))
+    }
+
+    /// Back to the page, at the size it had.
+    func closePreview() {
+        guard preview != nil else { return }
+        waitsForPointer = isOpen
+        setUserSize(sizeBeforePreview)
+        forgetPreview()
+    }
+
+    /// The page or the island is gone: nothing to go back to.
+    private func forgetPreview() {
+        if preview != nil { preview = nil }
+        sizeBeforePreview = nil
+    }
+
     // MARK: Pin and size
 
     /// The open island is kept open, whatever the pointer does, until the pin is taken off.
@@ -1642,6 +1686,7 @@ final class IslandService: ObservableObject {
             resizing = false
             magnetHeld = false
             pinned = false
+            forgetPreview()
             setUserSize(nil)
         }
         previewing = false
@@ -1863,6 +1908,7 @@ final class IslandController {
             MainActor.assumeIsolated {
                 guard let self, event.keyCode == 53, event.window === self.panel, self.service.isOpen, !self.menuOpen else { return event }
                 if self.service.showingSettings { withAnimation(IslandMotion.swipe) { self.service.showingSettings = false } }
+                else if self.service.preview != nil { withAnimation(IslandMotion.zoom) { self.service.closePreview() } }
                 else { self.close(store: store) }
                 return nil
             }
@@ -2128,7 +2174,7 @@ final class IslandController {
     }
 
     private static func keepsDrags(_ view: NSView) -> Bool {
-        sequence(first: view, next: \.superview).contains { $0 is IslandMediaDragView || $0 is NSTextView || $0 is NSTextField || $0 is WKWebView }
+        sequence(first: view, next: \.superview).contains { $0 is IslandMediaDragView || $0 is AVPlayerView || $0 is NSTextView || $0 is NSTextField || $0 is WKWebView }
     }
 
     private func updateResize(store: AppStore) {
@@ -2266,7 +2312,7 @@ final class IslandController {
             pendingToggle?.cancel()
             pendingToggle = nil
             if service.expandedID == nil { returnFocus() }
-        } else if !inside && service.isOpen && !menuOpen && !IslandMenuPanel.shared.isShown && !ClipboardImagePreview.shared.isShown {
+        } else if !inside && service.isOpen && !menuOpen && !IslandMenuPanel.shared.isShown {
             // Closes a moment after the pointer leaves (unless it comes back).
             schedule(open: false, after: IslandService.closeDelay(in: store), store: store)
         } else {
@@ -2311,7 +2357,6 @@ final class IslandController {
     private func outsideClick(store: AppStore) {
         guard let panel, service.isOpen, !menuOpen, service.closesOnOutsideClick, !service.resizing else { return }
         guard !IslandMenuPanel.shared.contains(NSEvent.mouseLocation) else { return }
-        guard !ClipboardImagePreview.shared.contains(NSEvent.mouseLocation) else { return }
         guard !service.islandRect(in: store).insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) else { return }
         pendingToggle?.cancel()
         pendingToggle = nil

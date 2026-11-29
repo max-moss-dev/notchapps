@@ -6,8 +6,9 @@ Claude Code can also write and install custom island pages on request.
 | Folder | Name | What it does |
 | --- | --- | --- |
 | `Apps/claude` | Claude | Claude Code sessions, live and recent; tokens, estimated cost and plan limits. Drawn natively. |
-| `Apps/media` | Media | Whatever plays on the Mac, with controls. Drawn natively. |
-| `Apps/files` | Files | The file shelf: carry files to the notch to keep them, drag them out again. Drawn natively. |
+| `Apps/media` | Player | Whatever plays on the Mac, with controls. Drawn natively. |
+| `Apps/files` | Media | Screenshots, recordings and files carried to the notch; drag them out again. Drawn natively. |
+| `Apps/recorder`, `Apps/screenshot` | Recorder, Screenshot | Record or capture; what they make shows there and in Media. Drawn natively. |
 | `Apps/running-apps` | Memory & CPU | CPU and memory now and the top apps. Kept in the island (pin), the closed notch shows CPU. |
 
 How the notch looks and behaves: [claude-notch.md](claude-notch.md).

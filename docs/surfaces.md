@@ -83,7 +83,7 @@ on every Space and over full-screen apps. Settings → Apps turns it off.
   Hide (the tile moves under the "Hidden" tile, where a click brings it back) and Delete (apps made by Claude only: the
   tile goes at once and the files move to the Trash in the background). The notch row, the header, rows, cards, app
   pages and empty spots show nothing; a web page that handles `contextmenu` can still show a menu of its own, and the
-  file thumbnails of Files and Screenshot keep their file menus. While the menu is open the island leaves it the
+  file thumbnails of Media keep their file menus. While the menu is open the island leaves it the
   keyboard.
 - **Settings in the island**: closed by the header's ✕, Esc, or a swipe sideways or up (up only once the settings cannot
   scroll further, or from the header).

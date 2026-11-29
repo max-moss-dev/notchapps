@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniformTypeIdentifiers
 
 /// One thing kept on the island's shelf.
@@ -11,16 +12,24 @@ struct ShelfItem: Codable, Identifiable, Equatable, Sendable {
     var bytes: Int64 = 0
     /// A link's address; files have none.
     var link: String?
+    /// Set on what the app captured itself: it shows in that capture app too.
+    var capture: CaptureKind?
 }
 
-/// The shelf on disk: `Files/items/<id>/<the file under its own name>` and `Files/index.json`. A file carried to the
-/// notch is copied (on APFS a clone that takes no extra space), so the original stays where it was; removing an item
-/// moves the copy to the Trash.
+/// What the app captures and keeps: its own screenshots and recordings, and pictures copied to the clipboard.
+enum CaptureKind: String, Codable, Sendable { case screenshot, recording, clipboard }
+
+/// The shared storage the Media app shows, and the one place every app keeps its pictures and videos:
+/// `Files/items/<id>/<the file under its own name>` and `Files/index.json`. A file carried to the notch is copied (on
+/// APFS a clone that takes no extra space), so the original stays where it was; the app's own screenshots, recordings
+/// and copied pictures are moved or written here and exist only here. Removing an item moves its file to the Trash.
 @MainActor
 final class ShelfStore: ObservableObject {
     static let shared = ShelfStore()
 
     @Published private(set) var items: [ShelfItem] = []
+    /// The id of each item that leaves, for the lists that point at it.
+    let removed = PassthroughSubject<String, Never>()
     let root: URL
     /// A larger file is refused: the shelf is for things on the move, not an archive.
     nonisolated static let maxBytes: Int64 = 4 * 1024 * 1024 * 1024
@@ -68,6 +77,9 @@ final class ShelfStore: ObservableObject {
         } catch { throw ShelfError.unwritable }
     }
 
+    /// The screenshots or the recordings, newest first.
+    func captures(_ capture: CaptureKind) -> [ShelfItem] { items.filter { $0.capture == capture } }
+
     /// The kept file; nil for a link or a file that is gone.
     func url(for item: ShelfItem) -> URL? {
         guard item.link == nil else { return nil }
@@ -97,9 +109,32 @@ final class ShelfStore: ObservableObject {
         return try insert(item)
     }
 
+    /// Takes over a file the app made itself (a screenshot, a recording): moved, not copied, whatever its size.
+    @discardableResult
+    func adopt(file source: URL, capture: CaptureKind? = nil, added: Date = Date(), name: String? = nil) throws -> ShelfItem {
+        let id = UUID().uuidString.lowercased()
+        let name = Self.safeName(name ?? source.lastPathComponent)
+        let target = folder.appendingPathComponent(id, isDirectory: true)
+        let kept = target.appendingPathComponent(name)
+        let item = ShelfItem(id: id, name: name, kind: Self.kind(of: source), added: added, bytes: Self.size(of: source),
+                             capture: capture)
+        do {
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: source, to: kept)
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            throw ShelfError.unwritable
+        }
+        do { return try insert(item) } catch {
+            // Not on the list: back where it was, to be kept later.
+            if (try? FileManager.default.moveItem(at: kept, to: source)) != nil { try? FileManager.default.removeItem(at: target) }
+            throw error
+        }
+    }
+
     /// Keeps a picture or other media dragged out of a web page.
     @discardableResult
-    func add(data: Data, name: String) throws -> ShelfItem {
+    func add(data: Data, name: String, capture: CaptureKind? = nil, added: Date = Date()) throws -> ShelfItem {
         guard Int64(data.count) <= Self.maxBytes else { throw ShelfError.tooLarge }
         let id = UUID().uuidString.lowercased()
         let name = Self.safeName(name)
@@ -109,7 +144,8 @@ final class ShelfStore: ObservableObject {
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)
         } catch { throw ShelfError.unwritable }
-        return try insert(ShelfItem(id: id, name: name, kind: Self.kind(of: file), added: Date(), bytes: Int64(data.count)))
+        return try insert(ShelfItem(id: id, name: name, kind: Self.kind(of: file), added: added, bytes: Int64(data.count),
+                                    capture: capture))
     }
 
     @discardableResult
@@ -121,8 +157,9 @@ final class ShelfStore: ObservableObject {
                                     added: Date(), link: address))
     }
 
+    /// The newest first: something kept now goes to the front, an older capture brought in goes to its place.
     private func insert(_ item: ShelfItem) throws -> ShelfItem {
-        items.insert(item, at: 0)
+        items.insert(item, at: items.firstIndex { $0.added <= item.added } ?? items.endIndex)
         do { try save() } catch {
             items.removeAll { $0.id == item.id }
             throw error
@@ -141,6 +178,16 @@ final class ShelfStore: ObservableObject {
         }
         items.removeAll { $0.id == item.id }
         try save()
+        removed.send(item.id)
+    }
+
+    /// Takes an item off for good, without the Trash: a copied picture the clipboard forgets.
+    func discard(_ item: ShelfItem) {
+        guard items.contains(where: { $0.id == item.id }) else { return }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(item.id, isDirectory: true))
+        items.removeAll { $0.id == item.id }
+        do { try save() } catch { AppLog.error("The Media list could not be saved: \(error.localizedDescription)", source: "host") }
+        removed.send(item.id)
     }
 
     /// A name that stays inside the item's folder.

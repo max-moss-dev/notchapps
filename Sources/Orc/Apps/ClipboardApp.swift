@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 struct ClipItem: Identifiable, Codable, Equatable {
@@ -5,8 +6,11 @@ struct ClipItem: Identifiable, Codable, Equatable {
     var id = UUID()
     var kind: Kind
     var text = ""
-    /// A copied picture's file in the history's own folder.
+    /// What tells a copied picture's content apart. In histories saved before pictures moved to the shared storage it
+    /// is also the name of its file in the history's own folder.
     var imageFile: String?
+    /// The picture in the shared storage (`ShelfStore`).
+    var stored: String?
     var paths: [String] = []
     var source: String?
     var copiedAt = Date()
@@ -17,15 +21,19 @@ struct ClipItem: Identifiable, Codable, Equatable {
     var isUnseen: Bool { unseen == true }
 
     func sameContent(as other: ClipItem) -> Bool {
-        kind == other.kind && text == other.text && paths == other.paths && (kind != .image || imageFile == other.imageFile)
+        guard kind == other.kind, paths == other.paths else { return false }
+        guard kind == .image else { return text == other.text }
+        return (stored != nil && stored == other.stored) || (imageFile != nil && imageFile == other.imageFile)
     }
 }
 
 /// What was copied lately, to copy again. It stays on this Mac, readable by the user only. Passwords and other things
-/// apps mark as secret or passing are never kept, and the history can be paused or cleared.
+/// apps mark as secret or passing are never kept, and the history can be paused or cleared. Text, links and file lists
+/// are the history's own; pictures are files in the shared storage, so Media shows them too. A picture the history
+/// forgets (Clear, the limit) goes with it if the clipboard brought it; one the app captured itself stays.
 @MainActor
 final class ClipboardHistory: ObservableObject {
-    static let shared = ClipboardHistory()
+    static let shared = ClipboardHistory(shelf: .shared)
     static let limit = 60
     nonisolated static let largestImage = 8 * 1024 * 1024
     /// Marks password managers and apps put on what must not be remembered (nspasteboard.org).
@@ -39,6 +47,8 @@ final class ClipboardHistory: ObservableObject {
         didSet { defaults.set(paused, forKey: "clipboardPaused") }
     }
 
+    let shelf: ShelfStore
+    private var removals: AnyCancellable?
     private let pasteboard: NSPasteboard
     private let folder: URL
     private let file: NativeAppFile<[ClipItem]>
@@ -52,18 +62,24 @@ final class ClipboardHistory: ObservableObject {
     var unseenCount: Int { items.lazy.filter(\.isUnseen).count }
 
     init(folder: URL = AppIdentity.supportFolder.appendingPathComponent("NativeApps/Clipboard", isDirectory: true),
-         pasteboard: NSPasteboard = .general, defaults: UserDefaults = .standard) {
+         shelf: ShelfStore, pasteboard: NSPasteboard = .general, defaults: UserDefaults = .standard) {
         self.folder = folder
+        self.shelf = shelf
         self.pasteboard = pasteboard
         self.defaults = defaults
         file = NativeAppFile("history.json", folder: folder)
         items = file.load() ?? []
         paused = defaults.bool(forKey: "clipboardPaused")
+        // Deleted in Media or anywhere else: it leaves the history too.
+        removals = shelf.removed.sink { [weak self] id in
+            MainActor.assumeIsolated { self?.forget(stored: id) }
+        }
     }
 
     /// Watches from now on: what is on the clipboard already was copied before anyone asked to keep it.
     func start() {
         guard timer == nil else { return }
+        moveEarlierPictures()
         seen = pasteboard.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
@@ -101,15 +117,53 @@ final class ClipboardHistory: ObservableObject {
         guard let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff), data.count <= Self.largestImage * 4,
               let bitmap = NSBitmapImageRep(data: data), let png = bitmap.representation(using: .png, properties: [:]),
               png.count <= Self.largestImage else { return nil }
-        // The same picture keeps the same name, so copying it again moves it up.
-        let name = "\(png.count)-\(png.reduce(into: UInt64(5381)) { $0 = $0 &* 33 &+ UInt64($1) }).png"
+        // The same picture is told by its content, so copying it again moves it up and keeps one file.
+        let content = "\(png.count)-\(png.reduce(into: UInt64(5381)) { $0 = $0 &* 33 &+ UInt64($1) }).png"
+        let size = "\(bitmap.pixelsWide) × \(bitmap.pixelsHigh)"
+        if let known = items.first(where: { $0.imageFile == content && storedItem($0) != nil }) {
+            return ClipItem(kind: .image, text: size, imageFile: content, stored: known.stored, source: source)
+        }
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let url = folder.appendingPathComponent(name)
-            try png.write(to: url, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        } catch { return nil }
-        return ClipItem(kind: .image, text: "\(bitmap.pixelsWide) × \(bitmap.pixelsHigh)", imageFile: name, source: source)
+            let kept = try shelf.add(data: png, name: Self.pictureName(Date()), capture: .clipboard)
+            if let url = shelf.url(for: kept) { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+            return ClipItem(kind: .image, text: size, imageFile: content, stored: kept.id, source: source)
+        } catch {
+            AppLog.error("A copied picture could not be kept: \(error.localizedDescription)", source: "host")
+            return nil
+        }
+    }
+
+    /// "Copied 2026-11-29 at 13.11.11.png".
+    private static func pictureName(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        return "Copied \(format.string(from: date)).png"
+    }
+
+    /// Pictures of a history saved by an earlier version move from its own folder to the shared storage.
+    func moveEarlierPictures() {
+        var list = items
+        var changed = false
+        for index in list.indices where list[index].kind == .image && list[index].stored == nil {
+            guard let name = list[index].imageFile else { continue }
+            // A second entry of the same content points at the file the first one moved.
+            if let known = list.first(where: { $0.imageFile == name && $0.stored != nil }) {
+                list[index].stored = known.stored
+                changed = true
+                continue
+            }
+            let file = folder.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            let date = list[index].copiedAt
+            do {
+                list[index].stored = try shelf.adopt(file: file, capture: .clipboard, added: date, name: Self.pictureName(date)).id
+                changed = true
+            } catch { AppLog.error("A copied picture was not moved to Media: \(error.localizedDescription)", source: "host") }
+        }
+        guard changed else { return }
+        items = list
+        file.save(list)
     }
 
     func keep(_ item: ClipItem) {
@@ -118,10 +172,40 @@ final class ClipboardHistory: ObservableObject {
         replace(with: Array(list.prefix(Self.limit)))
     }
 
-    func image(_ item: ClipItem) -> NSImage? { item.imageFile.flatMap { NSImage(contentsOf: folder.appendingPathComponent($0)) } }
+    /// A copied picture's item in the shared storage.
+    func storedItem(_ item: ClipItem) -> ShelfItem? { item.stored.flatMap { id in shelf.items.first { $0.id == id } } }
 
-    /// Where a copied picture is kept on disk.
-    func imageURL(_ item: ClipItem) -> URL? { item.imageFile.map { folder.appendingPathComponent($0) } }
+    /// Where a copied picture is: in the shared storage, or still in the history's folder if it could not be moved.
+    func imageURL(_ item: ClipItem) -> URL? {
+        if item.stored != nil { return storedItem(item).flatMap(shelf.url(for:)) }
+        return item.imageFile.map { folder.appendingPathComponent($0) }
+    }
+
+    func image(_ item: ClipItem) -> NSImage? { imageURL(item).flatMap { NSImage(contentsOf: $0) } }
+
+    /// Puts a stored picture on the clipboard (a new screenshot, Copy in Media) and lists that same file in the
+    /// history, instead of keeping a second copy of it.
+    @discardableResult
+    func copy(stored kept: ShelfItem) -> Bool {
+        guard let url = shelf.url(for: kept), let png = Self.png(at: url) else { return false }
+        pasteboard.clearContents()
+        let done = pasteboard.setData(png, forType: .png)
+        seen = pasteboard.changeCount
+        guard done, !paused else { return done }
+        let earlier = items.first { $0.stored == kept.id }
+        let pixels = NSBitmapImageRep(data: png).map { "\($0.pixelsWide) × \($0.pixelsHigh)" } ?? ""
+        var entry = earlier ?? ClipItem(kind: .image, text: pixels, stored: kept.id, source: AppIdentity.name)
+        entry.copiedAt = Date()
+        entry.unseen = nil
+        keep(entry)
+        return done
+    }
+
+    private static func png(at url: URL) -> Data? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if url.pathExtension.lowercased() == "png" { return data }
+        return NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+    }
 
     /// Puts the item back on the clipboard and moves it to the top.
     @discardableResult
@@ -137,7 +221,7 @@ final class ClipboardHistory: ObservableObject {
             pasteboard.clearContents()
             done = pasteboard.writeObjects(urls)
         case .image:
-            guard let name = item.imageFile, let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { return false }
+            guard let data = imageURL(item).flatMap(Self.png(at:)) else { return false }
             pasteboard.clearContents()
             done = pasteboard.setData(data, forType: .png)
         }
@@ -152,16 +236,39 @@ final class ClipboardHistory: ObservableObject {
         return done
     }
 
-    func delete(_ item: ClipItem) { replace(with: items.filter { $0.id != item.id }) }
+    /// Forgets an entry. A picture is deleted: its one file goes to the Trash and leaves Media too.
+    func delete(_ item: ClipItem) {
+        if let kept = storedItem(item) {
+            do { try shelf.remove(kept) } catch {
+                AppLog.error("\(kept.name) could not be moved to the Trash: \(error.localizedDescription)", source: "host")
+                return
+            }
+        }
+        replace(with: items.filter { $0.id != item.id })
+    }
+
     func clear() { replace(with: []) }
 
+    private func forget(stored id: String) {
+        guard items.contains(where: { $0.stored == id }) else { return }
+        replace(with: items.filter { $0.stored != id })
+    }
+
     private func replace(with list: [ClipItem]) {
-        let kept = Set(list.compactMap(\.imageFile))
-        for name in items.compactMap(\.imageFile) where !kept.contains(name) {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
-        }
+        let old = items
         items = list
         file.save(list)
+        // What the history no longer lists goes with it, if the clipboard brought it.
+        let files = Set(list.compactMap(\.imageFile)), stored = Set(list.compactMap(\.stored))
+        for item in old {
+            if let id = item.stored {
+                if !stored.contains(id), let kept = shelf.items.first(where: { $0.id == id }), kept.capture == .clipboard {
+                    shelf.discard(kept)
+                }
+            } else if let name = item.imageFile, !files.contains(name) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
     }
 }
 
@@ -267,9 +374,16 @@ struct IslandClipboardApp: View {
     static let colors = [Color(red: 0.55, green: 0.90, blue: 0.95), Color(red: 0.20, green: 0.64, blue: 0.80)]
 
     var body: some View {
+        list
+            .islandPreviews(service, store)
+            .onAppear(perform: takeNews)
+            .onChangeCompat(of: history.unseenCount) { _ in takeNews() }
+    }
+
+    private var list: some View {
         let newItems = history.items.filter { fresh.contains($0.id) }
         let earlier = history.items.filter { !fresh.contains($0.id) }
-        ScrollView(.vertical, showsIndicators: false) {
+        return ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 4) {
                 NativeAppHeader(title: history.paused ? "Paused" : "Copied lately",
                                 detail: history.items.isEmpty ? nil : "\(history.items.count)") {
@@ -309,8 +423,12 @@ struct IslandClipboardApp: View {
                 if let app = service.app(.clipboard, in: store) { service.resize(app, height: height) }
             })
         }
-        .onAppear(perform: takeNews)
-        .onChangeCompat(of: history.unseenCount) { _ in takeNews() }
+    }
+
+    /// A copied picture opens in the same preview as in Media.
+    private func show(_ item: ClipItem) {
+        guard let kept = history.storedItem(item), let entry = history.shelf.entry(for: kept) else { return }
+        IslandKeptActions(service: service, store: store).show(entry)
     }
 
     private func takeNews() {
@@ -322,7 +440,8 @@ struct IslandClipboardApp: View {
 
     @ViewBuilder private func rows(_ list: [ClipItem], now: Date, isNew: Bool) -> some View {
         ForEach(list) { item in
-            IslandClipRow(item: item, history: history, copied: copied == item.id, isNew: isNew, now: now) {
+            IslandClipRow(item: item, history: history, copied: copied == item.id, isNew: isNew, now: now,
+                          show: { show(item) }) {
                 guard history.copy(item) else { return }
                 fresh.remove(item.id)
                 copied = item.id
@@ -353,8 +472,10 @@ struct IslandClipboardApp: View {
     let copied: Bool
     let isNew: Bool
     let now: Date
+    let show: () -> Void
     let copy: () -> Void
     @State private var hovering = false
+    @ObservedObject private var thumbnails = IslandThumbnails.shared
 
     private static let accent = IslandClipboardApp.colors[0]
 
@@ -364,16 +485,20 @@ struct IslandClipboardApp: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.kind == .image ? "Picture" : item.text.trimmingCharacters(in: .whitespacesAndNewlines))
                     .font(.system(size: 12, weight: isNew ? .medium : .regular))
-                    .foregroundStyle(IslandLamp.cream.opacity(isNew ? 1 : 0.92)).lineLimit(2)
+                    .foregroundStyle(IslandLamp.cream.opacity(isNew ? 1 : 0.92)).lineLimit(2).truncationMode(.tail)
                 Text([item.kind == .image ? item.text : nil, item.source, ClipTime.label(item.copiedAt, now: now)]
                     .compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 9.5)).foregroundStyle(IslandLamp.cream.opacity(0.38)).lineLimit(1)
                     .help(item.copiedAt.formatted(date: .abbreviated, time: .shortened))
             }
-            Spacer(minLength: 6)
-            if hovering {
-                NativeAppButton(icon: "trash", help: "Forget this") { withAnimation(OrcMotion.snappy) { history.delete(item) } }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The buttons always keep their room and only appear under the pointer, so the text beside them never
+            // rewraps and the row never changes its size.
+            NativeAppButton(icon: "trash", help: item.kind == .image ? "Move to the Trash" : "Forget this") {
+                withAnimation(OrcMotion.snappy) { history.delete(item) }
             }
+            .opacity(hovering ? 1 : 0)
+            .allowsHitTesting(hovering)
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(.system(size: 10.5, weight: .bold))
                 .foregroundStyle(copied ? Color(red: 0.50, green: 0.90, blue: 0.58) : IslandLamp.cream.opacity(hovering ? 0.8 : 0))
@@ -406,11 +531,18 @@ struct IslandClipboardApp: View {
     }
 
     @ViewBuilder private var mark: some View {
-        if item.kind == .image, let picture = history.image(item) {
-            Button {
-                ClipboardImagePreview.shared.show(item, history: history)
-            } label: {
-                Image(nsImage: picture).resizable().scaledToFill().frame(width: 46, height: 46)
+        if item.kind == .image, let kept = history.storedItem(item), let entry = history.shelf.entry(for: kept) {
+            Button(action: show) {
+                // The same thumbnail Media shows for this file.
+                Group {
+                    if let picture = thumbnails.images[kept.id] {
+                        Image(nsImage: picture).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: item.symbol).foregroundStyle(Self.accent)
+                    }
+                }
+                    .frame(width: 46, height: 46)
+                    .onAppear { thumbnails.request(entry) }
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(hovering ? 0.3 : 0.1), lineWidth: 0.8))
                     .overlay(alignment: .bottomTrailing) {

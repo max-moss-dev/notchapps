@@ -4,7 +4,7 @@
   "icon" : "play.circle.fill",
   "id" : "media",
   "kind" : "runtimeWeb",
-  "name" : "Media",
+  "name" : "Player",
   "permissions" : [],
   "projectPath" : "",
   "schemaVersion" : 1,

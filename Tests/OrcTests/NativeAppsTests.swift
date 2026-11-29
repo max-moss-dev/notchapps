@@ -99,7 +99,8 @@ private func temporaryFolder() -> URL {
 @Suite struct ClipboardTests {
     private func history(_ folder: URL, _ board: NSPasteboard) -> ClipboardHistory {
         let defaults = UserDefaults(suiteName: "clipboard-test-\(UUID().uuidString)")!
-        let history = ClipboardHistory(folder: folder, pasteboard: board, defaults: defaults)
+        let history = ClipboardHistory(folder: folder, shelf: ShelfStore(root: folder.appendingPathComponent("shelf")),
+                                       pasteboard: board, defaults: defaults)
         history.announce = { _ in }
         return history
     }
@@ -176,30 +177,12 @@ private func temporaryFolder() -> URL {
         board.clearContents()
         board.setData(image.representation(using: .png, properties: [:]), forType: .png)
         kept.check()
-        let name = try #require(kept.items.first?.imageFile)
+        let url = try #require(kept.items.first.flatMap(kept.imageURL))
         #expect(kept.items.first?.text == "4 × 3")
-        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path))
+        #expect(FileManager.default.fileExists(atPath: url.path) && kept.shelf.captures(.clipboard).count == 1)
         for number in 0..<ClipboardHistory.limit { kept.keep(ClipItem(kind: .text, text: "\(number)")) }
         #expect(kept.items.count == ClipboardHistory.limit)
-        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path))
-    }
-}
-
-@MainActor
-@Suite struct RecordingLibraryTests {
-    @Test func onlyFinishedVideosAreListed() throws {
-        let folder = temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let library = RecordingLibrary(folder: folder)
-        library.reload()
-        #expect(library.recordings.isEmpty)
-        let writing = try library.newFile()
-        #expect(writing.lastPathComponent.hasPrefix("Screen ") && writing.pathExtension == "mov")
-        try Data([0]).write(to: writing)
-        try Data([0]).write(to: folder.appendingPathComponent("done.mp4"))
-        try Data([0]).write(to: folder.appendingPathComponent("notes.txt"))
-        library.reload(skipping: writing)
-        #expect(library.recordings.map(\.url.lastPathComponent) == ["done.mp4"])
+        #expect(!FileManager.default.fileExists(atPath: url.path) && kept.shelf.items.isEmpty)
     }
 }
 

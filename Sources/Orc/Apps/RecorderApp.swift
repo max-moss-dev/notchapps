@@ -2,88 +2,14 @@ import AVFoundation
 import ScreenCaptureKit
 import SwiftUI
 
-struct ScreenRecording: Identifiable, Equatable {
-    var url: URL
-    var date: Date
-    var bytes: Int64
-    var id: String { url.path }
-}
-
-/// The videos the recorder saved, newest first. The folder is the user's own (Movies), so files moved or removed there
-/// simply leave the list.
-@MainActor
-final class RecordingLibrary: ObservableObject {
-    static let shared = RecordingLibrary()
-
-    @Published private(set) var recordings: [ScreenRecording] = []
-    @Published private(set) var thumbnails: [String: NSImage] = [:]
-    @Published private(set) var lengths: [String: TimeInterval] = [:]
-    let folder: URL
-    private var watcher: FolderWatcher?
-
-    init(folder: URL = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(AppIdentity.folderName, isDirectory: true)) {
-        self.folder = folder
-        // Videos moved to the Trash or deleted in Finder used to stay listed until the page was opened again.
-        watcher = FolderWatcher(folder: folder) { [weak self] in
-            MainActor.assumeIsolated { self?.reload() }
-        }
-    }
-
-    /// A new file's address, named after the moment.
-    func newFile(now: Date = Date()) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return folder.appendingPathComponent("Screen \(format.string(from: now)).mov")
-    }
-
-    /// `skipping` is a file still being written: the recorder's own, unless another is named.
-    func reload(skipping: URL? = nil) {
-        let skipping = skipping ?? ScreenRecorder.shared.file
-        let keys: [URLResourceKey] = [.creationDateKey, .fileSizeKey, .isRegularFileKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
-        recordings = files.compactMap { url -> ScreenRecording? in
-            guard ["mov", "mp4"].contains(url.pathExtension.lowercased()), url.lastPathComponent != skipping?.lastPathComponent,
-                  let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { return nil }
-            return ScreenRecording(url: url, date: values.creationDate ?? .distantPast, bytes: Int64(values.fileSize ?? 0))
-        }
-        .sorted { $0.date > $1.date }
-        recordings.prefix(20).forEach(describe)
-    }
-
-    private var describing: Set<String> = []
-
-    /// A frame and the length of a recording, read once.
-    private func describe(_ recording: ScreenRecording) {
-        guard thumbnails[recording.id] == nil, !describing.contains(recording.id) else { return }
-        describing.insert(recording.id)
-        let url = recording.url
-        Task { @MainActor in
-            let asset = AVURLAsset(url: url)
-            if let length = try? await asset.load(.duration).seconds, length.isFinite { lengths[url.path] = length }
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 320, height: 320)
-            if let frame = try? await generator.image(at: .zero).image {
-                thumbnails[url.path] = NSImage(cgImage: frame, size: .zero)
-            }
-            describing.remove(url.path)
-        }
-    }
-
-    func delete(_ recording: ScreenRecording) {
-        try? FileManager.default.trashItem(at: recording.url, resultingItemURL: nil)
-        reload()
-    }
-}
-
 /// Records one display to a video, with the microphone when asked. While it runs the notch shows its time and a Stop.
 @MainActor
 final class ScreenRecorder: NSObject, ObservableObject {
     static let shared = ScreenRecorder()
     static let activityKey = "recording"
+    static let savedKey = "recording-saved"
+    /// The last recording saved to Media: its id there.
+    private var last: String?
 
     @Published private(set) var since: Date?
     @Published private(set) var problem: String?
@@ -141,7 +67,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
 
     private func beginWindow(_ window: RecordableWindow) {
         let file: URL
-        do { file = try RecordingLibrary.shared.newFile() } catch { problem = error.localizedDescription; return }
+        do { file = try CaptureStore.shared.newFile("Screen", "mov") } catch { problem = error.localizedDescription; return }
         let capture = WindowCapture(file: file)
         capture.failed = { [weak self] message in
             guard let self, self.windowCapture === capture else { return }
@@ -159,6 +85,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
             do { try await capture.start(picked, microphone: sound) } catch {
                 guard self.windowCapture === capture else { return }
                 self.windowCapture = nil
+                try? FileManager.default.removeItem(at: file)
                 self.file = nil
                 self.since = nil
                 self.problem = error.localizedDescription
@@ -193,7 +120,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
         guard session.canAddOutput(output) else { problem = "The recording could not be set up."; return }
         session.addOutput(output)
         let file: URL
-        do { file = try RecordingLibrary.shared.newFile() } catch { problem = error.localizedDescription; return }
+        do { file = try CaptureStore.shared.newFile("Screen", "mov") } catch { problem = error.localizedDescription; return }
         self.session = session
         self.output = output
         self.file = file
@@ -242,7 +169,27 @@ final class ScreenRecorder: NSObject, ObservableObject {
         service.update(app, key: Self.activityKey, content: content)
     }
 
-    func perform(_ action: String) { if action == "stop" { stop() } }
+    func perform(_ action: String) {
+        switch action {
+        case "stop": stop()
+        case "reveal": if let last { IslandService.shared.showOnShelf(last, store: .shared) }
+        default: break
+        }
+    }
+
+    /// A short notice in the notch: the video is in Media, with a way to it.
+    private func announceSaved(_ id: String) {
+        last = id
+        let service = IslandService.shared
+        guard let app = service.app(.recorder, in: .shared) else { return }
+        var content = IslandContent(icon: "checkmark.circle.fill", title: "Recording saved", subtitle: "In Media", tint: "#FF4D5E")
+        content.actions = [.init(id: "reveal", title: "Show", icon: "play.rectangle")]
+        service.update(app, key: Self.savedKey, content: content)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            if self.last == id { service.end(appID: app.id, key: Self.savedKey, announceStop: false) }
+        }
+    }
 
     private func finished(_ url: URL, error: String?) {
         // A late word about an earlier recording changes nothing now.
@@ -256,7 +203,9 @@ final class ScreenRecorder: NSObject, ObservableObject {
         since = nil
         if let error { problem = error }
         announce()
-        RecordingLibrary.shared.reload()
+        do {
+            if let item = try CaptureStore.shared.keep(url, as: .recording) { announceSaved(item.id) }
+        } catch { problem = "The recording could not be moved to Media: \(error.localizedDescription)" }
     }
 }
 
@@ -274,7 +223,7 @@ struct IslandRecorderApp: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
     @ObservedObject private var recorder = ScreenRecorder.shared
-    @ObservedObject private var library = RecordingLibrary.shared
+    @ObservedObject private var shelf = ShelfStore.shared
     @State private var windows: [RecordableWindow] = []
     @State private var loadingWindows = false
 
@@ -298,7 +247,9 @@ struct IslandRecorderApp: View {
         }
     }
 
-    var body: some View {
+    var body: some View { page.islandPreviews(service, store) }
+
+    private var page: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 10) {
                 HStack(spacing: 12) {
@@ -326,11 +277,7 @@ struct IslandRecorderApp: View {
                                     title: recorder.microphone ? "Mic on" : "Mic off",
                                     help: "Record your voice with the screen") { recorder.microphone.toggle() }
                         .disabled(recorder.recording)
-                    NativeAppButton(icon: "folder", help: "Show the recordings in Finder") {
-                        try? FileManager.default.createDirectory(at: library.folder, withIntermediateDirectories: true)
-                        service.close(store: store)
-                        NSWorkspace.shared.open(library.folder)
-                    }
+                    IslandMediaLink(service: service, store: store)
                 }
                 if !recorder.recording {
                     HStack(spacing: 6) {
@@ -357,11 +304,11 @@ struct IslandRecorderApp: View {
                         }
                     }
                 }
-                if library.recordings.isEmpty {
+                if shelf.captures(.recording).isEmpty {
                     NativeAppNotice(icon: "film", colors: [Self.red, Self.red], title: "No recordings yet",
-                                    detail: "Videos are saved in Movies → \(AppIdentity.folderName) and show here and in Media.")
+                                    detail: "Videos are saved to Media and show here too.")
                 } else {
-                    IslandRecordingsStrip(service: service, store: store)
+                    IslandCaptureStrip(capture: .recording, service: service, store: store)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
@@ -370,7 +317,6 @@ struct IslandRecorderApp: View {
             })
         }
         .onAppear {
-            library.reload()
             if recorder.target == .window { reloadWindows() }
         }
     }
@@ -455,92 +401,5 @@ private struct RecordWindowRow: View {
         .focusable(false)
         .onHover { hovering = $0 }
         .help("Record \(window.label)")
-    }
-}
-
-/// The latest recordings side by side: a click plays one, a drag carries its file anywhere.
-struct IslandRecordingsStrip: View {
-    @ObservedObject var service: IslandService
-    @ObservedObject var store: AppStore
-    @ObservedObject private var library = RecordingLibrary.shared
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(library.recordings.prefix(20)) { recording in
-                    IslandRecordingTile(recording: recording, thumbnail: library.thumbnails[recording.id],
-                                        length: library.lengths[recording.id],
-                                        play: {
-                                            service.close(store: store)
-                                            NSWorkspace.shared.open(recording.url)
-                                        },
-                                        reveal: {
-                                            service.close(store: store)
-                                            NSWorkspace.shared.activateFileViewerSelecting([recording.url])
-                                        },
-                                        delete: { withAnimation(OrcMotion.snappy) { library.delete(recording) } })
-                }
-            }
-        }
-    }
-}
-
-private struct IslandRecordingTile: View {
-    let recording: ScreenRecording
-    let thumbnail: NSImage?
-    let length: TimeInterval?
-    let play: () -> Void
-    let reveal: () -> Void
-    let delete: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(IslandLamp.warm.opacity(0.08))
-                if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFill() }
-                Image(systemName: "play.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                    .shadow(radius: 3).opacity(hovering ? 1 : 0.6)
-            }
-            .frame(width: 116, height: 70)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(alignment: .bottomTrailing) {
-                if let length {
-                    Text(TasksStore.clock(length)).font(.system(size: 9, weight: .bold).monospacedDigit()).foregroundStyle(.white)
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.black.opacity(0.65))).padding(4)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if hovering {
-                    HStack(spacing: 3) {
-                        small("folder", "Show in Finder", reveal)
-                        small("trash", "Move to the Trash", delete)
-                    }
-                    .padding(4)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: play)
-            .onDrag { NSItemProvider(contentsOf: recording.url) ?? NSItemProvider() }
-            Text(recording.date.formatted(date: .abbreviated, time: .shortened))
-                .font(.system(size: 9.5)).foregroundStyle(IslandLamp.cream.opacity(0.5)).lineLimit(1)
-        }
-        .frame(width: 116)
-        .onHover { hovering = $0 }
-        .animation(IslandLamp.hover, value: hovering)
-        .help("Play \(recording.url.lastPathComponent)")
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(.default, play)
-    }
-
-    private func small(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 20, height: 20).background(Circle().fill(Color.black.opacity(0.7))).contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .help(title)
     }
 }

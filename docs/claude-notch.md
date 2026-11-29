@@ -15,7 +15,7 @@ These keep the old name, because permissions, data or published pages hang on th
 | --- | --- |
 | Bundle ID | `app.notchapps.mac` (ad-hoc signature requirement pinned to it) |
 | Data and logs | `~/Library/Application Support/NotchApps/`, `~/Library/Logs/NotchApps/` |
-| Recordings and screenshots | Movies → NotchApps, Pictures → NotchApps |
+| Recordings and screenshots | the shared storage the Media app shows: Application Support → NotchApps → Files, one copy each |
 | Links | `notchapps://…`, auth server `auth.notchapps.xyz` |
 | Claude Desktop connector | name `notchapps`, shown as NotchApps; Artifacts call `host:NotchApps` |
 | Claude Code plugin | `notchapps` (`/notchapps:create-app`) |
@@ -77,17 +77,25 @@ These keep the old name, because permissions, data or published pages hang on th
 | App | What it shows | Code |
 | --- | --- | --- |
 | Claude | Live and recent sessions; tokens, estimated API cost, plan limits, by day, model and project | `Services/ClaudeUsage.swift`, `Views/IslandClaudeApp.swift` |
-| Media | The system's now playing (private MediaRemote, answers up to macOS 15.3): cover, position, controls; the latest screen recordings | `Services/NowPlayingService.swift`, `Views/IslandMediaApp.swift` |
-| Files | The shelf: carry files, folders or links to the notch, drag them out again | `Services/ShelfStore.swift`, `Services/IslandHelipad.swift`, `Views/IslandFilesShelf.swift` |
+| Player | The system's now playing (private MediaRemote, answers up to macOS 15.3): cover, position, controls; the latest screen recordings | `Services/NowPlayingService.swift`, `Views/IslandMediaApp.swift` |
+| Media | The shelf: screenshots, screen recordings, and files, folders or links carried to the notch; pictures open large, drag anything out again | `Services/ShelfStore.swift`, `Services/IslandHelipad.swift`, `Views/IslandFilesShelf.swift` |
 | Tasks | A short list; one task runs at a time and the closed notch counts its whole time, with Pause and Done | `Apps/TasksApp.swift` |
 | Calendar | A month and a day's events from the macOS calendars; a countdown 10 minutes before a meeting, Join when it has a video link | `Apps/CalendarApp.swift` |
-| Clipboard | The last 60 copied texts, links, pictures and files; click to copy again, pause, clear | `Apps/ClipboardApp.swift` |
-| Recorder | Records the display under the pointer to Movies → NotchApps, microphone optional; while it runs the closed notch shows its time and a Stop | `Apps/RecorderApp.swift` |
+| Clipboard | The last 60 copied texts, links, pictures and files; click to copy again, pause, clear. Pictures are files of the shared storage, so Media lists them too | `Apps/ClipboardApp.swift` |
+| Recorder | Records the screen, a window or an area, microphone optional, and shows its recordings (also in Media); while it runs the closed notch shows its time and a Stop | `Apps/RecorderApp.swift`, `Services/CaptureStore.swift` |
+| Screenshot | Captures an area to the clipboard and shows its screenshots (also in Media) | `Apps/ScreenshotApp.swift`, `Views/IslandKeptFiles.swift` |
 | Mirror | The camera, only while the page is on screen | `Apps/MirrorApp.swift` |
 | Memory & CPU | Unchanged web page | `Apps/running-apps` |
 
 All but the last are drawn natively (`Models/NativeApps.swift`, sources under `Sources/Orc/`); their folders in `Apps/`
 only list them.
+
+**One storage, one preview:** every picture and video the apps keep is a single file in `ShelfStore` (the app with id
+`files`, shown as Media). Clipboard, Screenshot, Recorder and Player list those same files; thumbnails, tiles and
+actions are in `Views/IslandKeptFiles.swift`, the preview of a picture or video in `Views/IslandPreview.swift`.
+Deleting a file anywhere moves it to the Trash and removes it from every list. What the clipboard forgets on its own
+(Clear, the 60 limit) is deleted for good if the clipboard brought it. Text, links and file lists stay in the
+clipboard history only.
 
 **Hiding:** "Hide" in the right-click menu of an app's tile takes it off the launcher; the
 "Hidden" tile lists them with a plus to bring each back. A hidden app still runs when something happens in it.

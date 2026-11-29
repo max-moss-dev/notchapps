@@ -1,21 +1,23 @@
 import SwiftUI
 
-/// The Media app: what plays on this Mac, with its cover, position and controls, and what played before it.
+/// The Player app: what plays on this Mac, with its cover, position and controls, and what played before it.
 struct IslandMediaApp: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
     @ObservedObject private var media = NowPlayingService.shared
-    @ObservedObject private var library = RecordingLibrary.shared
+    @ObservedObject private var shelf = ShelfStore.shared
 
     private static let accent = Color(red: 1.0, green: 0.45, blue: 0.58)
 
-    var body: some View {
+    var body: some View { page.islandPreviews(service, store) }
+
+    private var page: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 12) {
                 // What the page asks room for: the player (or what stands in for it) and the latest recordings.
                 VStack(spacing: 12) {
                     player
-                    if !library.recordings.isEmpty { recordings }
+                    if !shelf.captures(.recording).isEmpty { recordings }
                 }
                 .modifier(IslandHeightReporter(changed: report))
                 if (store.settings.islandMedia ?? true), media.available, media.track != nil, !media.history.isEmpty { earlier }
@@ -24,12 +26,11 @@ struct IslandMediaApp: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
         }
-        .onAppear { library.reload() }
     }
 
     @ViewBuilder private var player: some View {
         if !(store.settings.islandMedia ?? true) {
-            message("Media is switched off", action: "Turn on") {
+            message("Player is switched off", action: "Turn on") {
                 store.setIslandSwitch(\.islandMedia, on: true)
                 media.sync(store: store)
             }
@@ -50,7 +51,7 @@ struct IslandMediaApp: View {
     private var recordings: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Screen recordings").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(IslandLamp.cream.opacity(0.42))
-            IslandRecordingsStrip(service: service, store: store)
+            IslandCaptureStrip(capture: .recording, service: service, store: store)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

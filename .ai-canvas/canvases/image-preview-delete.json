@@ -1,0 +1,52 @@
+{
+  "id": "image-preview-delete",
+  "title": "Спільне сховище і перегляд медіа в notch",
+  "type": "tasks",
+  "icon": "device-camera",
+  "data": {
+    "summary": "Одне сховище й один перегляд для Media (колишні Files), Clipboard, Screenshot, Recorder, Player. Гілка claude/chubi-image-preview, не закомічено.",
+    "showProgress": true,
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "Великий перегляд картинки всередині notch",
+        "done": true,
+        "review": true,
+        "note": "Один компонент IslandPreview.swift для картинок і відео; окремий перегляд Clipboard прибрано."
+      },
+      {
+        "id": "t2",
+        "title": "Видалення картинки",
+        "done": true,
+        "review": true,
+        "note": "Delete у перегляді й кошик на плитках; файл іде в Trash і зникає з усіх апок."
+      },
+      {
+        "id": "t4",
+        "title": "Спільне сховище для скріншотів, записів і скопійованих картинок",
+        "done": true,
+        "review": true,
+        "note": "ShelfStore + CaptureStore; старі файли переносяться при першому запуску."
+      },
+      {
+        "id": "t5",
+        "title": "Files → Media, колишня Media → Player",
+        "done": true,
+        "review": true,
+        "note": "Тільки назви; внутрішні id files і media без змін."
+      },
+      {
+        "id": "t6",
+        "title": "Картки Clipboard не стрибають при наведенні",
+        "done": true,
+        "review": true,
+        "note": "Кнопки завжди займають своє місце і лише з'являються."
+      },
+      {
+        "id": "t3",
+        "title": "Перевірити в запущеній апці (мишка, Esc, Copy, Open)",
+        "done": false
+      }
+    ]
+  }
+}
