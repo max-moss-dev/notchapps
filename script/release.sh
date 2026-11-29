@@ -89,7 +89,10 @@ rm -rf "$UNIVERSAL_DIR"
 mkdir -p "$UNIVERSAL_DIR"
 for product in "$PRODUCT_NAME" ChubiMediaHost; do
   lipo -create "${BIN_DIRS[0]}/$product" "${BIN_DIRS[1]}/$product" -output "$UNIVERSAL_DIR/$product"
-  # The debug map names every source folder on this Mac, with the user's name; it must not ship.
+  # Neither the debug map nor a library search path into this user's home (a toolchain's) may ship: both name the user.
+  while IFS= read -r rpath; do
+    install_name_tool -delete_rpath "$rpath" "$UNIVERSAL_DIR/$product"
+  done < <(otool -l "$UNIVERSAL_DIR/$product" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }' | grep "^$HOME/" | sort -u)
   strip -S "$UNIVERSAL_DIR/$product"
 done
 BINARY="$UNIVERSAL_DIR/$PRODUCT_NAME"
@@ -107,6 +110,7 @@ echo "minos (x86_64): $MINOS"
 [[ "$MINOS" == "$MIN_SYSTEM_VERSION" ]] || { echo "Expected minos $MIN_SYSTEM_VERSION." >&2; exit 1; }
 codesign --verify --deep --strict "$APP"
 echo "codesign: ok (${SIGN_IDENTITY:-ad-hoc})"
+if grep -rqF "$HOME/" "$APP"; then echo "The bundle names $HOME; it must not ship." >&2; exit 1; fi
 
 echo "==> Creating DMG"
 STAGE="$(mktemp -d)"
