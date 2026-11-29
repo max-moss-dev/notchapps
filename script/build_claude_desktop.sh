@@ -6,7 +6,7 @@ destination="${1:-$root/dist/Chubi.mcpb}"
 if [[ "$destination" != /* ]]; then
   destination="$PWD/$destination"
 fi
-staging="$(mktemp -d "${TMPDIR:-/tmp}/notchapps-mcpb.XXXXXXXX")"
+staging="$(mktemp -d "${TMPDIR:-/tmp}/chubi-mcpb.XXXXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 
 source_dir="$root/claude-desktop"

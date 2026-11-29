@@ -9,7 +9,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "Orc", targets: ["Orc"]),
-        .executable(name: "NotchAppsMediaHost", targets: ["NotchAppsMediaHost"])
+        .executable(name: "ChubiMediaHost", targets: ["ChubiMediaHost"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
@@ -25,8 +25,8 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "NotchAppsMediaHost",
-            path: "Sources/NotchAppsMediaHost"
+            name: "ChubiMediaHost",
+            path: "Sources/ChubiMediaHost"
         ),
         .testTarget(
             name: "OrcTests",

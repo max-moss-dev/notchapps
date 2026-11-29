@@ -19,8 +19,8 @@ These keep the old name, because permissions, data or published pages hang on th
 | Links | `notchapps://…`, auth server `auth.notchapps.xyz` |
 | Claude Desktop connector | name `notchapps`, shown as NotchApps; Artifacts call `host:NotchApps` |
 | Claude Code plugin | `notchapps` (`/notchapps:create-app`) |
-| Browser extension | native host `app.notchapps.media`, `NotchAppsMediaHost`, `__notchapps*` messages (shown as Chubi) |
-| Swift code | module `Orc`, `NOTCHAPPS_*` variables |
+| Browser extension | native host `app.notchapps.media`, `__notchapps*` messages (shown as Chubi) |
+| Swift code | module `Orc` |
 
 ## The island
 

@@ -88,7 +88,7 @@ final class LogStore: @unchecked Sendable {
     private let capacity: Int
     private let maxFileBytes: Int
     private let lock = NSLock()
-    private let io = DispatchQueue(label: "app.notchapps.mac.logstore")
+    private let io = DispatchQueue(label: "app.chubi.mac.logstore")
     private var buffer: [LogEntry] = []
     private var nextID = 1
     private var fileSize = 0

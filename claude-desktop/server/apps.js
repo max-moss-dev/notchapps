@@ -111,7 +111,7 @@ function appStore(home) {
       if (mode === 'update') await readPage(id);
 
       // Readers see a complete page (including its title) even if a save is interrupted.
-      const staging = await mkdtemp(join(mode === 'update' ? folder : root, '.notchapps-'));
+      const staging = await mkdtemp(join(mode === 'update' ? folder : root, '.chubi-'));
       try {
         const staged = join(staging, filename);
         await writeFile(staged, page, { mode: 0o600, flag: 'wx' });

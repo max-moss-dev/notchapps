@@ -6,7 +6,7 @@ final class MirrorCamera: ObservableObject, @unchecked Sendable {
     let session = AVCaptureSession()
     @Published private(set) var failed = false
     /// The session blocks while it starts and stops: both happen here, in order.
-    private let queue = DispatchQueue(label: "app.notchapps.mirror")
+    private let queue = DispatchQueue(label: "app.chubi.mirror")
 
     func start(_ deviceID: String?) {
         queue.async { [self] in

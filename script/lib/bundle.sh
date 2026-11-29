@@ -10,7 +10,7 @@ LEGACY_APP_NAME="NotchApps"
 BUNDLE_ID="app.notchapps.mac"
 MIN_SYSTEM_VERSION="13.0"
 # No update feed until Chubi has its own releases repo: Orc's feed would replace this app with Orc.
-RELEASES_REPO="${NOTCHAPPS_RELEASES_REPO:-}"
+RELEASES_REPO="${CHUBI_RELEASES_REPO:-}"
 FEED_URL="https://github.com/$RELEASES_REPO/releases/latest/download/appcast.xml"
 SPARKLE_KEY_FILE="$ROOT_DIR/script/sparkle_public_key.txt"
 SPARKLE_FRAMEWORK="$ROOT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
@@ -126,7 +126,7 @@ assemble_bundle() (
   [[ -d "$SPARKLE_FRAMEWORK" ]] || { echo "Sparkle.framework not found at $SPARKLE_FRAMEWORK (run swift build first)" >&2; return 1; }
 
   local extension_stage
-  extension_stage="$(mktemp -d "${TMPDIR:-/tmp}/notchapps-extension.XXXXXXXX")" || return 1
+  extension_stage="$(mktemp -d "${TMPDIR:-/tmp}/chubi-extension.XXXXXXXX")" || return 1
   trap 'rm -rf "$extension_stage"' EXIT
   bash "$ROOT_DIR/script/build_claude_desktop.sh" "$extension_stage/$APP_NAME.mcpb" || return 1
 
@@ -136,8 +136,8 @@ assemble_bundle() (
   cp "$binary" "$contents/MacOS/$APP_NAME"
   chmod +x "$contents/MacOS/$APP_NAME"
   # The browser extension's native messaging host, built by the same `swift build` next to the app's binary.
-  local host="$(dirname "$binary")/NotchAppsMediaHost"
-  if [[ -f "$host" ]]; then cp "$host" "$contents/MacOS/NotchAppsMediaHost"; chmod +x "$contents/MacOS/NotchAppsMediaHost"; fi
+  local host="$(dirname "$binary")/ChubiMediaHost"
+  if [[ -f "$host" ]]; then cp "$host" "$contents/MacOS/ChubiMediaHost"; chmod +x "$contents/MacOS/ChubiMediaHost"; fi
   # The unpacked extension, so Settings can show it for "Load unpacked".
   [[ -d "$ROOT_DIR/browser-extension/chromium" ]] && ditto "$ROOT_DIR/browser-extension/chromium" "$contents/Resources/BrowserExtension"
   # The Claude Code plugin also ships with the app for users without a source checkout.
@@ -161,13 +161,13 @@ assemble_bundle() (
   local target out identity="${SIGN_IDENTITY:--}" flags=()
   [[ "$identity" != "-" ]] && flags=(--options runtime --timestamp)
   local targets=("$fw/Versions/B/Autoupdate" "$fw/Versions/B/Updater.app" "$fw")
-  [[ -f "$contents/MacOS/NotchAppsMediaHost" ]] && targets+=("$contents/MacOS/NotchAppsMediaHost")
+  [[ -f "$contents/MacOS/ChubiMediaHost" ]] && targets+=("$contents/MacOS/ChubiMediaHost")
   targets+=("$bundle")
   local own
   for target in "${targets[@]}"; do
     own=()
     # Under the hardened runtime the app itself must be entitled to the camera, the microphone and the calendars.
-    [[ "$identity" != "-" && "$target" == "$bundle" ]] && own=(--entitlements "$ROOT_DIR/script/NotchApps.entitlements")
+    [[ "$identity" != "-" && "$target" == "$bundle" ]] && own=(--entitlements "$ROOT_DIR/script/Chubi.entitlements")
     # An ad-hoc signature's default designated requirement is the build's own hash, so every rebuild looks like a new
     # app to TCC: the Screen Recording (and camera, microphone…) switch stays on in System Settings but no longer
     # applies. Pinning the requirement to the bundle id keeps one grant valid across rebuilds.

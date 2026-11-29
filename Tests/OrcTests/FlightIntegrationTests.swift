@@ -200,7 +200,7 @@ import Testing
     }
 
     @Test func hostManifestAllowsOnlyOurExtension() throws {
-        let data = try #require(BrowserMediaBridge.hostManifest(hostPath: "/Applications/NotchApps.app/Contents/MacOS/NotchAppsMediaHost"))
+        let data = try #require(BrowserMediaBridge.hostManifest(hostPath: "/Applications/Chubi.app/Contents/MacOS/ChubiMediaHost"))
         let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(json["name"] as? String == "app.notchapps.media")
         #expect(json["type"] as? String == "stdio")

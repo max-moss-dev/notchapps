@@ -13,13 +13,25 @@
         "label": "Chat: rename to Chubi and new logo",
         "url": "vscode://anthropic.claude-code/open?session=c8edb876-1312-480d-8ba9-662342e8fb50",
         "kind": "chat"
+      },
+      {
+        "label": "Chat: rename safe leftovers to chubi",
+        "url": "vscode://anthropic.claude-code/open?session=3c383437-4852-403a-a7c1-c2ca1e59de38",
+        "kind": "chat"
       }
     ],
     "groups": [
       {
         "id": "next",
         "title": "Next",
-        "tasks": []
+        "tasks": [
+          {
+            "id": "leftovers-ids",
+            "title": "Ідентифікатори, дані, конектор, плагін, розширення, домен",
+            "done": false,
+            "note": "Чекає рішення Макса: список у `docs/claude-notch.md`, розділ Name."
+          }
+        ]
       },
       {
         "id": "review",
@@ -43,6 +55,12 @@
             "title": "Збірка і запуск",
             "done": true,
             "note": "259 Swift-тестів і 24 тести конектора пройшли. Chubi запущено з `dist/Chubi.app`, дозвіл Screen Recording зберігся. `build_and_run.sh` зупиняє стару NotchApps. Стару копію в інших теках збірки не видалено."
+          },
+          {
+            "id": "leftovers-safe",
+            "title": "Безпечні залишки notchapps → chubi",
+            "done": true,
+            "note": "Гілка `claude/chubi-rebrand-rest` (не закомічено): `ChubiMediaHost`, `script/Chubi.entitlements`, змінні `CHUBI_*`, мітки черг, тимчасові теки, назва npm-пакета конектора. 263 Swift-тести, 24 тести конектора й 7 тестів сервера пройшли; `dist/Chubi.app` зібрано й підпис перевірено, апку не запускали."
           }
         ]
       },

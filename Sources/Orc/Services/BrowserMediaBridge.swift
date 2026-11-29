@@ -83,7 +83,7 @@ struct BrowserFlight: Equatable, Sendable {
 }
 
 /// The app's end of the browser extension: a Unix socket (`media.sock`, 0600) that the extension's native messaging
-/// host (`NotchAppsMediaHost`, inside the app bundle) keeps open, one JSON object per line both ways. Also writes the
+/// host (`ChubiMediaHost`, inside the app bundle) keeps open, one JSON object per line both ways. Also writes the
 /// host's manifest into each Chromium browser's NativeMessagingHosts folder, so the extension can reach it.
 @MainActor
 final class BrowserMediaBridge {
@@ -207,7 +207,7 @@ final class BrowserMediaBridge {
     ]
 
     private func installHostManifests() {
-        let host = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/NotchAppsMediaHost")
+        let host = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/ChubiMediaHost")
         guard FileManager.default.isExecutableFile(atPath: host.path) else {
             AppLog.warn("Browser extension host missing (not running from the app bundle)", source: "integration")
             return
@@ -299,8 +299,8 @@ final class MediaSocketServer: @unchecked Sendable {
     private let path: String
     private let onLine: @Sendable (Int32, Data) -> Void
     private let onClose: @Sendable (Int32) -> Void
-    private let queue = DispatchQueue(label: "notchapps.media.socket", attributes: .concurrent)
-    private let writeQueue = DispatchQueue(label: "notchapps.media.socket.write")
+    private let queue = DispatchQueue(label: "app.chubi.media.socket", attributes: .concurrent)
+    private let writeQueue = DispatchQueue(label: "app.chubi.media.socket.write")
     private var listener: Int32 = -1
     private var source: DispatchSourceRead?
 

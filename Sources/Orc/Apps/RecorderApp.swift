@@ -101,7 +101,7 @@ final class ScreenRecorder: NSObject, ObservableObject {
     private var output: AVCaptureMovieFileOutput?
     /// The video being written now.
     private(set) var file: URL?
-    private let queue = DispatchQueue(label: "app.notchapps.recorder")
+    private let queue = DispatchQueue(label: "app.chubi.recorder")
 
     var recording: Bool { since != nil }
 

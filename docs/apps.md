@@ -120,8 +120,8 @@ the manifest's `permissions`.
 ## Working on an app
 
 ```bash
-NOTCHAPPS_APPS_DIR="$PWD/Apps" dist/Chubi.app/Contents/MacOS/Chubi
+CHUBI_APPS_DIR="$PWD/Apps" dist/Chubi.app/Contents/MacOS/Chubi
 ```
 
-With `NOTCHAPPS_APPS_DIR` set, apps load from that folder and reload when a file changes. `node --check` every script;
+With `CHUBI_APPS_DIR` set, apps load from that folder and reload when a file changes. `node --check` every script;
 `Tests/OrcTests/BundledAppsTests.swift` checks the manifests. The pages also run in a browser with a stub `window.notch`.

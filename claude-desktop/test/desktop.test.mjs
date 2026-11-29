@@ -36,7 +36,7 @@ async function fakeNotch(home) {
 test('Claude Desktop tools install, retrieve, update and list a miniapp', async () => {
   // A short path: a Unix socket's path is limited to about 100 bytes.
   const sandbox = await mkdtemp('/tmp/na-');
-  const client = new Client({ name: 'notchapps-test', version: '1.0.0' });
+  const client = new Client({ name: 'chubi-test', version: '1.0.0' });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverPath],

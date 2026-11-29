@@ -10,7 +10,7 @@ Play/Pause, Next and Previous buttons. One Manifest V3 extension for Chrome, Dia
 - `chromium/content.js` relays between the page and the service worker.
 - `chromium/background.js` keeps a native messaging connection to `app.notchapps.media` and sends each tab's state
   with its window bounds (so the card flies from that window).
-- `NotchAppsMediaHost` (Swift target, in the app bundle's `Contents/MacOS`) is the native host: stdio from the
+- `ChubiMediaHost` (Swift target, in the app bundle's `Contents/MacOS`) is the native host: stdio from the
   browser, one JSON line per message to `~/Library/Application Support/NotchApps/media.sock`.
 - `BrowserMediaBridge` (app) owns the socket and writes the host manifest into each Chromium browser's
   `NativeMessagingHosts` folder on start. `BrowserMusicIntegration` shows the media and handles the buttons; without

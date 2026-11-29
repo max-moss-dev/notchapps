@@ -10,10 +10,10 @@ final class OAuthSignIn: ObservableObject {
     static let shared = OAuthSignIn()
     static let scheme = "notchapps"
 
-    /// The auth server. Override with the `NOTCHAPPS_AUTH_URL` environment variable or the `AuthServerURL` default
+    /// The auth server. Override with the `CHUBI_AUTH_URL` environment variable or the `AuthServerURL` default
     /// when testing against `wrangler dev`.
     static var serverURL: URL {
-        let text = ProcessInfo.processInfo.environment["NOTCHAPPS_AUTH_URL"]
+        let text = ProcessInfo.processInfo.environment["CHUBI_AUTH_URL"]
             ?? UserDefaults.standard.string(forKey: "AuthServerURL")
             ?? "https://auth.notchapps.xyz"
         return URL(string: text) ?? URL(string: "https://auth.notchapps.xyz")!

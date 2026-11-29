@@ -5,7 +5,7 @@ import os
 /// (~/Library/Logs/NotchApps/orc.jsonl, shown in the Logs panel and readable by the chat).
 enum AppLog {
     private static let logger = Logger(subsystem: AppIdentity.bundleID, category: "app")
-    private static let queue = DispatchQueue(label: "app.notchapps.mac.log")
+    private static let queue = DispatchQueue(label: "app.chubi.mac.log")
 
     static let fileURL: URL = {
         let dir = AppIdentity.logsFolder

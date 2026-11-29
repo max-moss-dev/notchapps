@@ -17,7 +17,7 @@ app ──POST /handoff {handoff, verifier}──▶ token (once, only if sha256
 5. `wrangler deploy`. Point a custom domain at it (the app expects `https://auth.notchapps.xyz`; change `OAuthSignIn.serverURL` or set the `AuthServerURL` default).
 6. Check: `curl https://<host>/health` lists the configured services.
 
-Local test: `wrangler dev`, then run the app with `NOTCHAPPS_AUTH_URL=http://localhost:8787` and register `http://localhost:8787/callback/<service>` with the service.
+Local test: `wrangler dev`, then run the app with `CHUBI_AUTH_URL=http://localhost:8787` and register `http://localhost:8787/callback/<service>` with the service.
 
 ## Adding a service
 
