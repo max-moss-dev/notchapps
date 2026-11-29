@@ -91,7 +91,7 @@ struct IntegrationsSettingsView: View {
             .buttonStyle(PrimaryButtonStyle(compact: true))
         case .token(let help, let url, let extra):
             let busy = busyIDs.contains(integration.id)
-            if let provider = integration.oauthProvider {
+            if let provider = integration.oauthProvider, OAuthSignIn.isConfigured {
                 signIn(integration, provider: provider)
                 DisclosureGroup("Use an API token instead", isExpanded: Binding(get: { tokenOpen.contains(integration.id) },
                     set: { if $0 { tokenOpen.insert(integration.id) } else { tokenOpen.remove(integration.id) } })) {

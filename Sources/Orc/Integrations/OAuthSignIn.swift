@@ -19,6 +19,9 @@ final class OAuthSignIn: ObservableObject {
         return URL(string: text) ?? URL(string: "https://auth.chubi.invalid")!
     }
 
+    /// Whether there is an auth server to sign in through. Until there is, services connect with a token only.
+    static var isConfigured: Bool { serverURL.host?.hasSuffix(".invalid") == false }
+
     private struct Pending { let integrationID: String; let provider: String; let verifier: String; let startedAt: Date }
     private var pending: [String: Pending] = [:]
     /// Integration ids with a sign-in in progress (the browser is open).

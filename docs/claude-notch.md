@@ -38,7 +38,7 @@ In code and docs, "notch" means the screen's camera notch and the island around 
   an announcement, the Stop stays. A recording announces nothing and sends no wave.
 - **Brightness bar:** only for a deliberate change (a key, a slider). Automatic brightness creeps in small steps and
   stays out of the notch (`SystemHUD.brightnessStep`).
-- **Open:** a header, then the page. Left: back and the page's name. Middle (under a camera notch, left): the switcher,
+- **Open:** a header, then the page. Left: back and the page's name. Middle (under a camera notch, left, where the island is 620 wide and only as many pages as fit before the camera show): the switcher,
   all apps first, then the running ones. Right: quiet one-colour buttons, pin, settings and, on an app page, a close
   button that is always the outermost and a little larger. The pin leans while off and stands upright when on; nothing
   in the header glows.

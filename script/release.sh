@@ -11,13 +11,13 @@ usage: script/release.sh [--allow-dirty] [--publish]
   (default)      Dry run: build, assemble, create the DMG, sign + write appcast.xml if a key exists.
                  Output goes to dist/release/. Never uploads.
   --allow-dirty  Do not require a clean git tree.
-  --publish      After building, run 'gh release create v<VERSION>' in \$ORC_RELEASES_REPO
-                 (default max-moss-dev/orc-releases) attaching the DMG and appcast.xml.
+  --publish      After building, run 'gh release create v<VERSION>' in \$CHUBI_RELEASES_REPO
+                 (default max-moss-dev/chubi-releases) attaching the DMG and appcast.xml.
   --init-keys    One-time, on the Mac that cuts releases: creates an Ed25519 signing key as a plain file
                  (no Keychain) at $KEY_FILE, mode 600, and writes only the PUBLIC key to
                  script/sparkle_public_key.txt. Back the key file up in a password manager and never
                  commit it: losing it means installed copies can no longer be updated.
-                 Override the location with ORC_SPARKLE_KEY_FILE.
+                 Override the location with CHUBI_SPARKLE_KEY_FILE.
 
 The version comes from the VERSION file; the build number is the git commit count.
 The appcast lists the latest release only (it is served from releases/latest/download).
@@ -25,8 +25,10 @@ USAGE
 }
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Only release builds carry the update feed: a development build never updates itself over local changes.
+export CHUBI_RELEASES_REPO="${CHUBI_RELEASES_REPO:-max-moss-dev/chubi-releases}"
 source "$ROOT_DIR/script/lib/bundle.sh"
-KEY_FILE="${ORC_SPARKLE_KEY_FILE:-$HOME/.config/orc-release/sparkle_ed25519.key}"
+KEY_FILE="${CHUBI_SPARKLE_KEY_FILE:-$HOME/.config/chubi-release/sparkle_ed25519.key}"
 
 ALLOW_DIRTY=0
 PUBLISH=0
@@ -74,9 +76,21 @@ fi
 echo "==> $APP_NAME $VERSION (build $BUILD), repo $RELEASES_REPO"
 cd "$ROOT_DIR"
 resolve_sdk_args
-BUILD_ARGS=(-c release --arch arm64 --arch x86_64 ${SDK_ARGS[@]+"${SDK_ARGS[@]}"})
-swift build "${BUILD_ARGS[@]}"
-BINARY="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/$PRODUCT_NAME"
+# One build per architecture, joined with lipo: SwiftPM's multi-arch build goes through xcbuild, which with this
+# Xcode cannot resolve SwiftTerm's build tool plugin.
+UNIVERSAL_DIR="$ROOT_DIR/.build/universal"
+BIN_DIRS=()
+for arch in arm64 x86_64; do
+  BUILD_ARGS=(-c release --build-system native --triple "$arch-apple-macosx$MIN_SYSTEM_VERSION" ${SDK_ARGS[@]+"${SDK_ARGS[@]}"})
+  swift build "${BUILD_ARGS[@]}"
+  BIN_DIRS+=("$(swift build "${BUILD_ARGS[@]}" --show-bin-path)")
+done
+rm -rf "$UNIVERSAL_DIR"
+mkdir -p "$UNIVERSAL_DIR"
+for product in "$PRODUCT_NAME" ChubiMediaHost; do
+  lipo -create "${BIN_DIRS[0]}/$product" "${BIN_DIRS[1]}/$product" -output "$UNIVERSAL_DIR/$product"
+done
+BINARY="$UNIVERSAL_DIR/$PRODUCT_NAME"
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"

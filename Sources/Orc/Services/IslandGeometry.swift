@@ -53,6 +53,8 @@ struct IslandGeometry: Equatable {
 
     /// The open island's normal width; dragging makes it wider, never narrower.
     static let openWidth: CGFloat = 540
+    /// Wider under a camera notch: the camera takes the middle of the header, and the switcher needs the room beside it.
+    static let notchOpenWidth: CGFloat = 620
     /// The widest and tallest the user can drag the open island: past this more room shows nothing more.
     static let maxWidth: CGFloat = 820
     static let maxHeight: CGFloat = 640
@@ -142,7 +144,14 @@ struct IslandGeometry: Equatable {
 
     /// The open island's normal width on this screen.
     var expandedWidth: CGFloat {
-        min(max(Self.openWidth, notch.width + 168), screenFrame.width - Self.flare * 4)
+        min(max(hasNotch ? Self.notchOpenWidth : Self.openWidth, notch.width + 168), screenFrame.width - Self.flare * 4)
+    }
+    /// How many pages the header's switcher can hold left of the camera in an island `width` wide.
+    func switcherCapacity(width: CGFloat) -> Int {
+        // Left of the switcher: the header's padding, the way back and a gap; right of it a little air before the camera.
+        let room = (width - notch.width) / 2 - 14 - 23 - 2 - 7 - 4
+        // Each page is 24 wide and 2 apart, inside 2 of padding.
+        return max(2, Int((room - 4 + 2) / 26))
     }
     var widestWidth: CGFloat { max(expandedWidth, min(Self.maxWidth, screenFrame.width - Self.flare * 4)) }
     /// The tallest the whole open island can be dragged.

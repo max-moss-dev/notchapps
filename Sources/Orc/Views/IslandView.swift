@@ -284,7 +284,9 @@ struct IslandView: View {
                 }
                 // Under a notch the middle is the camera: the switcher takes the title's place on the left.
                 if switcher && geometry.hasNotch {
-                    IslandRunningStrip(pages: [.launcher] + running, current: page, service: service, store: store)
+                    IslandRunningStrip(pages: [.launcher] + running, current: page, service: service, store: store,
+                                       most: min(IslandRunningStrip.most, geometry.switcherCapacity(width: size.width)),
+                                       narrow: true)
                         .padding(.leading, canGoBack ? 7 : 0)
                 } else {
                 Text(title)
@@ -510,11 +512,14 @@ struct IslandRunningStrip: View {
     let current: IslandService.Page
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
+    /// Fewer than usual beside a camera notch; the rest are a swipe away.
+    var most = IslandRunningStrip.most
+    var narrow = false
     @Namespace private var selection
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Self.shown(pages, current: current), id: \.self) { page in
+            ForEach(Self.shown(pages, current: current, most: most), id: \.self) { page in
                 item(page)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
             }
@@ -530,7 +535,8 @@ struct IslandRunningStrip: View {
     static let most = 7
 
     /// At most `most` of the pages: the way to all apps first, then a run of the others that holds the one on screen.
-    static func shown(_ pages: [IslandService.Page], current: IslandService.Page) -> [IslandService.Page] {
+    static func shown(_ pages: [IslandService.Page], current: IslandService.Page,
+                      most: Int = IslandRunningStrip.most) -> [IslandService.Page] {
         guard pages.count > most, let first = pages.first else { return pages }
         let rest = Array(pages.dropFirst())
         let room = most - 1
@@ -561,7 +567,7 @@ struct IslandRunningStrip: View {
                 }
             }
             .opacity(selected ? 1 : 0.7)
-            .frame(width: pages.count > 5 ? 24 : 30, height: 22)
+            .frame(width: narrow || pages.count > 5 ? 24 : 30, height: 22)
             .background {
                 if selected {
                     Capsule().fill(tint.opacity(launcher ? 0.13 : 0.2))

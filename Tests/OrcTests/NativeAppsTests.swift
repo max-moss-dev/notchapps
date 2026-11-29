@@ -282,5 +282,22 @@ private func temporaryFolder() -> URL {
             #expect(shown.count == IslandRunningStrip.most && shown.first == .launcher && shown.contains(current))
         }
         #expect(IslandRunningStrip.shown(Array(pages.prefix(3)), current: .launcher).count == 3)
+        // Beside a camera notch fewer fit; the one on screen is still among them.
+        for current in apps {
+            let shown = IslandRunningStrip.shown(pages, current: current, most: 6)
+            #expect(shown.count == 6 && shown.first == .launcher && shown.contains(current))
+        }
+    }
+
+    @Test func theSwitcherStaysLeftOfTheCamera() {
+        for notch in [CGFloat(185), 200, 220] {
+            let geometry = IslandGeometry(screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982),
+                                          notch: CGSize(width: notch, height: 32), hasNotch: true)
+            let width = geometry.expandedWidth
+            let count = geometry.switcherCapacity(width: width)
+            // The header's padding, the way back and the gap, then pages 24 wide, 2 apart, inside 2 of padding.
+            let end = 14 + 23 + 2 + 7 + CGFloat(count) * 26 - 2 + 4
+            #expect(count >= 4 && end <= (width - notch) / 2)
+        }
     }
 }

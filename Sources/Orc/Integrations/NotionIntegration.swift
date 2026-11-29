@@ -183,29 +183,34 @@ final class NotionIntegration: TaskIntegration {
     nonisolated static func tasks(from data: Data) -> [IntegrationTask] {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let pages = json["results"] as? [[String: Any]] else { return [] }
-        return pages.compactMap { page in
-            guard let id = page["id"] as? String, page["archived"] as? Bool != true, page["in_trash"] as? Bool != true,
-                  let properties = page["properties"] as? [String: [String: Any]] else { return nil }
-            var title: String?, due: String?
-            for (name, property) in properties.sorted(by: { $0.key < $1.key }) {
-                switch property["type"] as? String {
-                case "title":
-                    title = (property["title"] as? [[String: Any]])?.compactMap { $0["plain_text"] as? String }.joined()
-                case "status", "select":
-                    let value = (property[property["type"] as! String] as? [String: Any])?["name"] as? String
-                    if let value, doneNames.contains(value.lowercased()) { return nil }
-                case "checkbox":
-                    if property["checkbox"] as? Bool == true, doneNames.contains(name.lowercased()) { return nil }
-                case "date":
-                    if due == nil, let start = (property["date"] as? [String: Any])?["start"] as? String { due = start }
-                default: break
-                }
+        return pages.compactMap { task(from: $0) }
+    }
+
+    /// One page of the query as an open task. Not optimised: the optimiser of Swift 6.0.3 crashes on this code when
+    /// building for Apple silicon.
+    @_optimize(none)
+    private nonisolated static func task(from page: [String: Any]) -> IntegrationTask? {
+        guard let id = page["id"] as? String, page["archived"] as? Bool != true, page["in_trash"] as? Bool != true,
+              let properties = page["properties"] as? [String: [String: Any]] else { return nil }
+        var title: String?, due: String?
+        for (name, property) in properties.sorted(by: { $0.key < $1.key }) {
+            switch property["type"] as? String {
+            case "title":
+                title = (property["title"] as? [[String: Any]])?.compactMap { $0["plain_text"] as? String }.joined()
+            case "status", "select":
+                let value = (property[property["type"] as! String] as? [String: Any])?["name"] as? String
+                if let value, doneNames.contains(value.lowercased()) { return nil }
+            case "checkbox":
+                if property["checkbox"] as? Bool == true, doneNames.contains(name.lowercased()) { return nil }
+            case "date":
+                if due == nil, let start = (property["date"] as? [String: Any])?["start"] as? String { due = start }
+            default: break
             }
-            guard let title, !title.isEmpty else { return nil }
-            let parsed = due.flatMap { TodoistIntegration.parseDue(["date": $0]) }
-            return IntegrationTask(id: id, title: title, due: parsed?.date, hasTime: parsed?.hasTime ?? false, project: nil, priority: 0,
-                                   url: (page["url"] as? String).flatMap(URL.init(string:)))
         }
+        guard let title, !title.isEmpty else { return nil }
+        let parsed = due.flatMap { TodoistIntegration.parseDue(["date": $0]) }
+        return IntegrationTask(id: id, title: title, due: parsed?.date, hasTime: parsed?.hasTime ?? false, project: nil, priority: 0,
+                               url: (page["url"] as? String).flatMap(URL.init(string:)))
     }
 }
 
