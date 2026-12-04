@@ -4,6 +4,9 @@ import SwiftUI
 /// Settings → Integrations: switch each one on, give it the permission or token it needs.
 struct IntegrationsSettingsView: View {
     @ObservedObject var store: AppStore
+    /// Inside the notch: each category is a collapsed group, each integration a slim row (the window shows cards).
+    var island = false
+    @State private var openCategories: Set<String> = []
     @ObservedObject private var registry = IntegrationRegistry.shared
     @State private var tokens: [String: String] = [:]
     @State private var extras: [String: String] = [:]
@@ -14,6 +17,39 @@ struct IntegrationsSettingsView: View {
     @State private var refresh = 0
 
     var body: some View {
+        Group {
+            if island { islandBody } else { windowBody }
+        }
+        .id(refresh)
+        .onReceive(oauth.$waiting) { _ in refresh += 1 }
+    }
+
+    private var islandBody: some View {
+        VStack(spacing: 8) {
+            ForEach(IntegrationCategory.allCases, id: \.self) { category in
+                let items = registry.all.filter { $0.category == category }
+                if !items.isEmpty {
+                    let on = items.filter { registry.isEnabled($0.id, in: store) }.count
+                    // A group that has one needing a token or a permission opens by itself, so the need is not hidden.
+                    let needs = items.contains { registry.isEnabled($0.id, in: store) && !$0.isAuthorized }
+                    IslandSettingsDisclosure(title: category.rawValue,
+                                             badge: on == 0 ? nil : "\(on) on",
+                                             open: Binding(
+                                                get: { openCategories.contains(category.rawValue) || needs },
+                                                set: { if $0 { openCategories.insert(category.rawValue) } else { openCategories.remove(category.rawValue) } })) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, integration in
+                                if index > 0 { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5).padding(.vertical, 9) }
+                                card(integration)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var windowBody: some View {
         VStack(alignment: .leading, spacing: 22) {
             if let extensionURL = Bundle.main.url(forResource: AppIdentity.name, withExtension: "mcpb") {
                 ClaudeDesktopExtensionCard(extensionURL: extensionURL)
@@ -34,8 +70,6 @@ struct IntegrationsSettingsView: View {
                 }
             }
         }
-        .id(refresh)
-        .onReceive(oauth.$waiting) { _ in refresh += 1 }
     }
 
     @ViewBuilder private func card(_ integration: any Integration) -> some View {
@@ -48,8 +82,13 @@ struct IntegrationsSettingsView: View {
                     Text(integration.summary).font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Toggle("", isOn: Binding(get: { enabled }, set: { store.setIntegration(integration.id, enabled: $0) }))
-                    .toggleStyle(.switch).labelsHidden()
+                if island {
+                    IslandMiniSwitch(isOn: Binding(get: { enabled }, set: { store.setIntegration(integration.id, enabled: $0) }),
+                                     label: integration.name)
+                } else {
+                    Toggle("", isOn: Binding(get: { enabled }, set: { store.setIntegration(integration.id, enabled: $0) }))
+                        .toggleStyle(.switch).labelsHidden()
+                }
             }
             if enabled && !integration.isAuthorized { connect(integration) }
             if enabled, let setup = integration.setup {

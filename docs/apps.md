@@ -57,6 +57,23 @@ How it works, the protocol, build and test commands and troubleshooting: [claude
 
 ## Custom apps from Claude Code
 
+### Add Chubi to Claude from the notch
+
+Chubi is not in Claude's directory yet, so the app carries `Chubi.mcpb` (the extension for Claude Desktop) in
+`Chubi.app/Contents/Resources/`. In the notch's **Claude** app, until the extension is in Claude, the Sessions page
+shows a card with one **Install** button, and the **Install** tab shows the same row (a check once it is connected,
+read from `extensions-installations.json`). The button opens the file with Claude, which asks "Install Extension?",
+and the notch hides at once so it does not cover that dialog.
+
+One install is enough: the extension's server instructions carry what the `create-app` skill says, so the separate
+`claude-plugin` (kept for Claude Code, `script/build_claude_plugin.sh`, also in `Resources/Chubi.plugin`) is not
+offered in the notch.
+`claude-plugin/.claude-plugin/plugin.json` and upload the new file over the old one.
+
+Build the file alone with `bash script/build_claude_plugin.sh` (`dist/Chubi.plugin`).
+
+### Use it from a folder
+
 On the Mac that runs Chubi, point Claude Code at the plugin inside the app bundle.
 
 ```sh

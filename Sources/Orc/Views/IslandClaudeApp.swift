@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Claude app: the sessions as they run (and the recent ones), and the tokens they spend.
+/// The Claude app: the sessions as they run (and the recent ones), the tokens they spend, and the files that add Chubi to Claude.
 struct IslandClaudeApp: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
@@ -11,11 +11,26 @@ struct IslandClaudeApp: View {
     /// The recent sessions stay folded away until asked for, every time the page comes up.
     @State private var showsRecent = false
     @Namespace private var chips
+    @ObservedObject private var install = ClaudeInstallWatcher.shared
+    /// The extension to install in Claude; without it (outside the built app) there is no Install tab.
+    var extensionFile = ClaudeExtensionFile.bundled
 
     enum Tab: String, CaseIterable {
-        case sessions, tokens
-        var title: String { self == .sessions ? "Sessions" : "Tokens" }
-        var icon: String { self == .sessions ? "terminal.fill" : "chart.bar.xaxis" }
+        case sessions, tokens, install
+        var title: String {
+            switch self {
+            case .sessions: "Sessions"
+            case .tokens: "Tokens"
+            case .install: "Install"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .sessions: "terminal.fill"
+            case .tokens: "chart.bar.xaxis"
+            case .install: "puzzlepiece.extension.fill"
+            }
+        }
     }
 
     enum Period: String, CaseIterable {
@@ -25,14 +40,15 @@ struct IslandClaudeApp: View {
         var chartDays: Int { self == .month ? 30 : 14 }
     }
 
-    private var selected: Tab { Tab(rawValue: tab) ?? .sessions }
+    private var tabs: [Tab] { Tab.allCases.filter { $0 != .install || (extensionFile != nil && !install.state.extensionAdded) } }
+    private var selected: Tab { Tab(rawValue: tab).flatMap { tabs.contains($0) ? $0 : nil } ?? .sessions }
     private var span: Period { Period(rawValue: period) ?? .today }
 
     var body: some View {
         let stats = usage.stats(days: span.days, chartDays: span.chartDays)
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                ForEach(Tab.allCases, id: \.self) { item in
+                ForEach(tabs, id: \.self) { item in
                     chip(item.title, icon: item.icon, selected: selected == item, id: "tab") {
                         withAnimation(OrcMotion.snappy) { tab = item.rawValue; service.expandedID = nil }
                     }
@@ -51,7 +67,12 @@ struct IslandClaudeApp: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     Group {
-                        if selected == .sessions { sessionsPage(stats) } else { tokensPage(stats) }
+                        switch selected {
+                        case .sessions: sessionsPage(stats)
+                        case .tokens: tokensPage(stats)
+                        case .install:
+                            if let extensionFile { IslandClaudeInstallPage(file: extensionFile, service: service, store: store) }
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
@@ -75,6 +96,7 @@ struct IslandClaudeApp: View {
             claude.refresh()
             // New lines show up every few seconds while the page is open.
             while !Task.isCancelled {
+                install.refresh()
                 await usage.refresh()
                 await usage.refreshLimits()
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -115,6 +137,9 @@ struct IslandClaudeApp: View {
         let recent = stats.sessions.filter { !liveIDs.contains($0.id) }
         VStack(alignment: .leading, spacing: 8) {
             if !claude.connected { connectCard }
+            if let file = extensionFile, !install.state.extensionAdded {
+                ClaudeExtensionPromo(file: file, service: service, store: store)
+            }
             if !live.isEmpty {
                 section("Now")
                 VStack(spacing: IslandGeometry.overviewSpacing) {

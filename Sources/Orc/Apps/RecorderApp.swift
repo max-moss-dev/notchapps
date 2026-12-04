@@ -226,72 +226,52 @@ struct IslandRecorderApp: View {
     @ObservedObject private var shelf = ShelfStore.shared
     @State private var windows: [RecordableWindow] = []
     @State private var loadingWindows = false
+    @State private var choosingWindow = false
 
     private static let red = Color(red: 0.98, green: 0.30, blue: 0.38)
 
-    private var recordTitle: String {
-        if recorder.recording { return "Stop" }
-        switch recorder.target {
-        case .screen: return "Record screen"
-        case .window: return "Pick a window"
-        case .area: return "Select area"
-        }
-    }
-
-    private var recordHelp: String {
-        if recorder.recording { return "Stop and save" }
-        switch recorder.target {
-        case .screen: return "Record the display under the pointer"
-        case .window: return "Choose the window to record from the list below"
-        case .area: return "Drag over the part of the screen to record"
-        }
-    }
-
     var body: some View { page.islandPreviews(service, store) }
+
+    /// Starts at once, with the island out of the way first so neither the area picker nor the video has it in.
+    private func begin(_ target: RecordTarget) {
+        recorder.target = target
+        if target == .window { choosingWindow = true; reloadWindows(); return }
+        choosingWindow = false
+        if target == .area { service.close(store: store) }
+        recorder.start()
+        if recorder.recording { service.close(store: store) }
+    }
 
     private var page: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 10) {
-                HStack(spacing: 12) {
-                    NativeAppButton(icon: recorder.recording ? "stop.fill" : recorder.target == .area ? "rectangle.dashed" : "record.circle",
-                                    title: recordTitle, tint: Self.red, help: recordHelp) {
-                        if recorder.recording {
-                            recorder.stop()
-                        } else if recorder.target == .window {
-                            reloadWindows()
-                        } else {
-                            // Out of the way first, so neither the area picker nor the recording has the island in it.
-                            if recorder.target == .area { service.close(store: store) }
-                            recorder.start()
-                            if recorder.recording { service.close(store: store) }
-                        }
-                    }
-                    if let since = recorder.since {
-                        TimelineView(.periodic(from: since, by: 1)) { context in
-                            Text(TasksStore.clock(context.date.timeIntervalSince(since)))
-                                .font(IslandLamp.title(15, .bold).monospacedDigit()).foregroundStyle(Self.red)
-                        }
-                    }
-                    Spacer()
-                    NativeAppButton(icon: recorder.microphone ? "mic.fill" : "mic.slash",
-                                    title: recorder.microphone ? "Mic on" : "Mic off",
-                                    help: "Record your voice with the screen") { recorder.microphone.toggle() }
-                        .disabled(recorder.recording)
-                    IslandMediaLink(service: service, store: store)
-                }
-                if !recorder.recording {
-                    HStack(spacing: 6) {
-                        ForEach(RecordTarget.allCases) { target in
-                            RecordTargetChip(target: target, selected: recorder.target == target, tint: Self.red) {
-                                recorder.target = target
-                                if target == .window { reloadWindows() }
+                if recorder.recording {
+                    HStack(spacing: 12) {
+                        NativeAppButton(icon: "stop.fill", title: "Stop", tint: Self.red, help: "Stop and save") { recorder.stop() }
+                        if let since = recorder.since {
+                            TimelineView(.periodic(from: since, by: 1)) { context in
+                                Text(TasksStore.clock(context.date.timeIntervalSince(since)))
+                                    .font(IslandLamp.title(15, .bold).monospacedDigit()).foregroundStyle(Self.red)
                             }
                         }
-                        Spacer(minLength: 0)
+                        Spacer()
+                        IslandMediaLink(service: service, store: store)
                     }
-                    if recorder.target == .window {
-                        windowList
+                } else {
+                    // What to record: a click on a source starts it, no second step.
+                    HStack(spacing: 8) {
+                        ForEach(RecordTarget.allCases) { target in
+                            RecordSourceTile(target: target, selected: choosingWindow && target == .window, tint: Self.red) { begin(target) }
+                        }
                     }
+                    HStack(spacing: 10) {
+                        NativeAppButton(icon: recorder.microphone ? "mic.fill" : "mic.slash",
+                                        title: recorder.microphone ? "Mic on" : "Mic off",
+                                        help: "Record your voice with the screen") { recorder.microphone.toggle() }
+                        Spacer()
+                        IslandMediaLink(service: service, store: store)
+                    }
+                    if choosingWindow { windowList }
                 }
                 if let problem = recorder.problem {
                     HStack(spacing: 8) {
@@ -304,10 +284,7 @@ struct IslandRecorderApp: View {
                         }
                     }
                 }
-                if shelf.captures(.recording).isEmpty {
-                    NativeAppNotice(icon: "film", colors: [Self.red, Self.red], title: "No recordings yet",
-                                    detail: "Videos are saved to Media and show here too.")
-                } else {
+                if !shelf.captures(.recording).isEmpty {
                     IslandCaptureStrip(capture: .recording, service: service, store: store)
                 }
             }
@@ -315,9 +292,6 @@ struct IslandRecorderApp: View {
             .modifier(IslandHeightReporter { height in
                 if let app = service.app(.recorder, in: store) { service.resize(app, height: height) }
             })
-        }
-        .onAppear {
-            if recorder.target == .window { reloadWindows() }
         }
     }
 
@@ -347,8 +321,8 @@ struct IslandRecorderApp: View {
     }
 }
 
-/// Screen, Window or Area: what the next recording captures.
-private struct RecordTargetChip: View {
+/// Screen, Window or Area: a click starts that recording (a window first asks which).
+private struct RecordSourceTile: View {
     let target: RecordTarget
     let selected: Bool
     let tint: Color
@@ -357,19 +331,21 @@ private struct RecordTargetChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: target.icon).font(.system(size: 9.5, weight: .bold))
-                Text(target.title).font(.system(size: 11, weight: .semibold))
+            VStack(spacing: 6) {
+                Image(systemName: target.icon).font(.system(size: 17, weight: .semibold))
+                Text(target.title).font(.system(size: 11.5, weight: .semibold))
             }
-            .foregroundStyle(selected ? Color.white : IslandLamp.cream.opacity(hovering ? 0.95 : 0.6))
-            .padding(.horizontal, 10).frame(height: 22)
-            .background(Capsule().fill(selected ? tint.opacity(0.55) : IslandLamp.warm.opacity(hovering ? 0.14 : 0.06)))
-            .contentShape(Capsule())
+            .foregroundStyle(selected || hovering ? Color.white : IslandLamp.cream.opacity(0.75))
+            .frame(maxWidth: .infinity).frame(height: 58)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selected ? tint.opacity(0.6) : hovering ? tint.opacity(0.35) : IslandLamp.warm.opacity(0.07)))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovering = $0 }
-        .help("Record \(target.title.lowercased())")
+        .animation(IslandLamp.hover, value: hovering)
+        .help(target == .window ? "Choose a window to record" : "Record the \(target.title.lowercased())")
     }
 }
 

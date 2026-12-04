@@ -319,6 +319,18 @@ final class ClaudeUsageStore: ObservableObject {
         return stats
     }
 
+    /// The tokens one session has used so far, and what they would cost at API prices (nil when no reply is priced).
+    func usage(ofSession id: String) -> (tally: TokenTally, cost: Double?, model: String?)? {
+        let own = replies.filter { $0.session == id }
+        guard !own.isEmpty else { return nil }
+        var tally = TokenTally(), cost = 0.0, priced = false
+        for reply in own {
+            tally = tally + reply.tally
+            if let value = ClaudePricing.cost(reply.tally, model: reply.model) { cost += value; priced = true }
+        }
+        return (tally, priced ? cost : nil, own.max { $0.date < $1.date }?.model)
+    }
+
     func refresh() async {
         guard !reading else { return }
         reading = true

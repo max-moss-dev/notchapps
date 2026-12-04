@@ -5,7 +5,15 @@ description: Create or update a custom macOS notch miniapp in Chubi on the user'
 
 # Create a Chubi miniapp
 
-Use this workflow on the Mac that runs Chubi. Install an app when the user requests one. Publishing or editing an Artifact alone does not trigger installation.
+The app is installed on the Mac that runs Chubi. Install an app when the user requests one. Publishing or editing an Artifact alone does not trigger installation.
+
+## How to reach the Mac
+
+- **The Chubi connector tools are available** (`list_chubi_apps`, `get_chubi_app`, `save_chubi_app`, from Chubi's Claude Desktop extension): use them in steps 2 and 4 instead of the script. They run on the Mac even when your shell is a sandbox.
+- **No connector, and your shell runs on the Mac** (`uname` prints `Darwin`): use the script as written below. It needs `python3`.
+- **Neither** (a sandbox or a cloud session): you cannot install the app. Ask the user to add the Chubi extension (Chubi → Settings → Integrations → Claude Desktop), or to run Claude Code on that Mac.
+
+## Steps
 
 1. Decide what the notch interface needs to show and what actions it needs to expose. When adapting an Artifact, read the available source and preserve the requested behavior. If the companion needs to share live state with the browser artifact, establish how both sides will communicate. The local bridge below only connects the installed miniapp to Chubi. The legacy artifact timer is documented in [artifact-timer.md](artifact-timer.md).
 2. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/miniapp.py" list` to see installed IDs and titles. Use a new descriptive ID such as `claude-focus-session` for a new app. When updating, reuse the installed ID and start from the page at the reported path.

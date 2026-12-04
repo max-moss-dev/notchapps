@@ -686,6 +686,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var maxConcurrentWorkers: Int
     var notificationsEnabled: Bool
     var hotKeyEnabled: Bool
+    /// Global shortcuts the user changed, by `HotKeyAction` name; the rest keep their defaults.
+    var hotKeyBindings: [String: HotKeyCombo]?
     var appendToLatestTaskByDefault: Bool?
     var codexModel: String?
     var codexProvider: String?

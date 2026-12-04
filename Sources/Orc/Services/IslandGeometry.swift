@@ -91,6 +91,9 @@ struct IslandGeometry: Equatable {
     static let webPageVerticalInset: CGFloat = 8
     /// The settings view inside the open island.
     static let settingsHeight: CGFloat = 326
+    /// The settings' "More" page grows the island to this width and page height (as far as the screen allows).
+    static let moreSettingsWidth: CGFloat = 720
+    static let moreSettingsHeight: CGFloat = 440
     /// The file shelf: a header line and rows of thumbnails; two rows show without scrolling.
     static let shelfTile: CGFloat = 76
     static let shelfHeight: CGFloat = 8 + 24 + 8 + shelfTile * 2 + 8 + 14
@@ -122,6 +125,8 @@ struct IslandGeometry: Equatable {
         case .recorder: (230, 150, 420)
         case .screenshot: (200, 120, 360)
         case .mirror: (300, 300, 360)
+        case .tryOn: (330, 300, 400)
+        case .artifacts: (340, 260, 440)
         }
     }
 

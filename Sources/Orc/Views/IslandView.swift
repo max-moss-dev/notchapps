@@ -5,6 +5,7 @@ import SwiftUI
 struct IslandView: View {
     @ObservedObject var store: AppStore
     @ObservedObject var service: IslandService
+    @ObservedObject private var recorder = ScreenRecorder.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var geometry: IslandGeometry { service.geometry }
@@ -84,9 +85,15 @@ struct IslandView: View {
                         carousel
                     }
                     if service.showingSettings && phase == .open {
-                        IslandQuickSettings(store: store, service: service)
-                            .frame(width: size.width, height: max(0, contentHeight - IslandGeometry.grabberRoom), alignment: .top)
-                            .transition(OrcMotion.arrive)
+                        Group {
+                            if service.settingsExpanded {
+                                IslandMoreSettings(store: store, service: service)
+                            } else {
+                                IslandQuickSettings(store: store, service: service)
+                            }
+                        }
+                        .frame(width: size.width, height: max(0, contentHeight - IslandGeometry.grabberRoom), alignment: .top)
+                        .transition(OrcMotion.arrive)
                     }
                     if phase == .helipad, let pad = service.helipad {
                         IslandHelipadView(helipad: pad)
@@ -98,13 +105,25 @@ struct IslandView: View {
                             .contentShape(Rectangle())
                             .onTapGesture { openTask(shown) }
                     } else if phase == .banner, let shown = service.announcedActivity {
+                        let session = shown.content.sessionDestination.flatMap { $0.mayOpenSession ? $0 : nil }
+                        let asks = shown.waits && !shown.content.actions.isEmpty
                         IslandBanner(activity: shown, app: store.miniApp(with: shown.appID), answer: { action in
                             service.sendAction(action, to: shown.appID, key: shown.key, store: store)
-                        })
+                        }, onOpen: session != nil && !asks ? {
+                            if let session { service.openSession(session, from: shown, store: store) }
+                        } : nil, onClose: shown.content.sessionDestination != nil ? {
+                            withAnimation(IslandMotion.close) { service.dismissBanner(shown) }
+                        } : nil)
                             .id(shown.id)
                             .transition(OrcMotion.arrive)
                             .contentShape(Rectangle())
                             .onTapGesture { openTask(shown) }
+                            // Swiping it away (up or sideways) closes a session's banner.
+                            .gesture(DragGesture(minimumDistance: 14).onEnded { value in
+                                guard shown.content.sessionDestination != nil,
+                                      value.translation.height < -18 || abs(value.translation.width) > 50 else { return }
+                                withAnimation(IslandMotion.close) { service.dismissBanner(shown) }
+                            })
                     }
                 }
                 .frame(width: size.width, height: contentHeight, alignment: .top)
@@ -265,7 +284,7 @@ struct IslandView: View {
         let id = settings ? nil : page.appID
         let app = id.flatMap { store.miniApp(with: $0) }
         let rows = !service.overviewActivities.isEmpty
-        let title = settings ? "Settings" : app?.name ?? (page == .launcher ? "Apps" : "Activity")
+        let title = settings ? (service.settingsExpanded ? "All settings" : "Settings") : app?.name ?? (page == .launcher ? "Apps" : "Activity")
         let running = service.swipePages(in: store)
         // The way to all apps and the running pages share one place in the header. The launcher with nothing running
         // has nowhere else to go.
@@ -276,7 +295,10 @@ struct IslandView: View {
                 if canGoBack {
                     IslandHeaderButton(title: "Back", icon: "chevron.left") {
                         if settings {
-                            withAnimation(IslandMotion.swipe) { service.showingSettings = false }
+                            // From the expanded page the way back is the quick switches; from those, out of the settings.
+                            withAnimation(IslandMotion.open) {
+                                if service.settingsExpanded { service.settingsExpanded = false } else { service.showingSettings = false }
+                            }
                         } else {
                             go(page == .launcher || (service.appBackPage == .overview && rows) ? .overview : .launcher)
                         }
@@ -315,6 +337,17 @@ struct IslandView: View {
             }
 
             HStack(spacing: 3) {
+                // One click each: the crosshair at once, or the choice of what to record.
+                if !settings {
+                    IslandHeaderButton(title: "Screenshot", icon: "camera.viewfinder") {
+                        service.quickScreenshot(store: store)
+                    }
+                    IslandHeaderButton(title: recorder.recording ? "Stop recording" : "Record",
+                                       icon: recorder.recording ? "stop.fill" : "record.circle",
+                                       kind: recorder.recording ? .close : .plain) {
+                        service.quickRecord(store: store)
+                    }
+                }
                 // The settings hold the island by themselves, so they show no pin.
                 if !settings {
                     IslandHeaderButton(title: service.pinned ? "Unpin" : "Pin open",
@@ -476,6 +509,8 @@ struct IslandView: View {
                     case .recorder: IslandRecorderApp(service: service, store: store)
                     case .screenshot: IslandScreenshotApp(service: service, store: store)
                     case .mirror: IslandMirrorApp(service: service, store: store)
+                    case .tryOn: IslandTryOnApp(service: service, store: store)
+                    case .artifacts: IslandArtifactsApp(service: service, store: store)
                     }
                 }
                 .frame(width: width, height: height, alignment: .top)

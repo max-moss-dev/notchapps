@@ -159,11 +159,11 @@ struct IslandQuickSettings: View {
         }
     }
 
-    /// Everything else lives in the settings window.
+    /// Everything else opens in the island, which grows wider and taller for it.
     private var detailedTile: some View {
         Button {
-            service.close(store: store)
-            SettingsWindowController.shared.show(.island)
+            // The island itself grows to hold every setting.
+            withAnimation(IslandMotion.open) { service.settingsExpanded = true }
         } label: {
             VStack(spacing: 7) {
                 Image(systemName: "ellipsis")
@@ -177,7 +177,7 @@ struct IslandQuickSettings: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("All settings")
+        .help("All settings, in the notch")
     }
 }
 

@@ -273,7 +273,16 @@ final class AppStore: ObservableObject {
     func setHotKeyEnabled(_ on: Bool) {
         var updated = settings
         updated.hotKeyEnabled = on
-        if updated != settings { settings = updated }
+        if updated != settings { settings = updated; HotKeyService.shared.apply(settings) }
+    }
+
+    /// Sets a global shortcut; nil brings the default back, `.cleared` switches it off.
+    func setHotKey(_ action: HotKeyAction, to combo: HotKeyCombo?) {
+        var updated = settings
+        var all = updated.hotKeyBindings ?? [:]
+        all[action.rawValue] = combo
+        updated.hotKeyBindings = all.isEmpty ? nil : all
+        if updated != settings { settings = updated; HotKeyService.shared.apply(settings) }
     }
 
     func setIslandSeveralTimers(_ several: Bool) {

@@ -26,6 +26,14 @@ struct IslandHelipad: Equatable {
     /// The pointer is over the pad: letting go parks the files.
     var armed = false
     var stage: Stage = .approaching
+    /// Where this drag can land: the Media shelf, and what apps add (Try-on: one per character).
+    var targets: [IslandDropTarget] = []
+    /// The tile under the pointer.
+    var armedTarget: String?
+    /// What the app said when it was done.
+    var result: String?
+
+    var target: IslandDropTarget? { targets.first { $0.id == armedTarget } ?? targets.first }
 
     /// Drawn at all: something is near, or a landing is being shown.
     var isShown: Bool { proximity > 0.001 || armed || stage != .approaching }
@@ -163,14 +171,26 @@ enum IslandDropZone {
     }
 
     /// The island's size for a proximity: its idle size at 0, the full pad at 1, a little more while armed.
-    static func size(proximity: CGFloat, armed: Bool, notch: CGSize) -> CGSize {
+    static func size(proximity: CGFloat, armed: Bool, notch: CGSize, tiles: Int = 1) -> CGSize {
         let p = min(max(proximity, 0), 1)
-        let full = fullWidth(notch: notch)
+        let full = fullWidth(notch: notch, tiles: tiles)
         return CGSize(width: notch.width + (full - notch.width) * p + (armed ? swell.width : 0),
                       height: notch.height + padBody * p + (armed ? swell.height : 0))
     }
 
-    static func fullWidth(notch: CGSize) -> CGFloat { max(padWidth, notch.width + 120) }
+    /// One tile is the shelf alone (the plain pad); more tiles each get `tileWidth`.
+    static let tileWidth: CGFloat = 84
+
+    static func fullWidth(notch: CGSize, tiles: Int = 1) -> CGFloat {
+        max(padWidth, notch.width + 120, tiles > 1 ? CGFloat(tiles) * tileWidth + 40 : 0)
+    }
+
+    /// Which of `count` equal tiles across the pad the pointer is over.
+    static func tileIndex(pointerX: CGFloat, pad: CGRect, count: Int) -> Int {
+        guard count > 1, pad.width > 0 else { return 0 }
+        let fraction = (pointerX - pad.minX) / pad.width
+        return min(max(Int(fraction * CGFloat(count)), 0), count - 1)
+    }
 
     /// Whether a drop at `pointer` lands on the pad.
     static func catches(pointer: CGPoint, fullPad: CGRect) -> Bool {
@@ -209,15 +229,23 @@ extension IslandService {
     }
 
     /// The full pad on screen, hanging from the notch.
-    var fullPadRect: NSRect {
-        let size = IslandDropZone.size(proximity: 1, armed: false, notch: geometry.idleSize)
+    var fullPadRect: NSRect { padRect(tiles: helipad?.targets.count ?? 1) }
+
+    func padRect(tiles: Int) -> NSRect {
+        let size = IslandDropZone.size(proximity: 1, armed: false, notch: geometry.idleSize, tiles: tiles)
         return geometry.screenRect(for: size)
     }
 
-    func acceptsShelfDrop(at point: NSPoint) -> Bool {
+    /// The tile at a screen point, by id; the shelf (the first) when there is only one.
+    func dropTargetID(at point: NSPoint) -> String? {
+        guard let targets = helipad?.targets, targets.count > 1 else { return helipad?.targets.first?.id }
+        return targets[IslandDropZone.tileIndex(pointerX: point.x, pad: fullPadRect, count: targets.count)].id
+    }
+
+    func acceptsShelfDrop(at point: NSPoint, tiles: Int? = nil) -> Bool {
         guard !isRevealing, shelfEnabled(in: .shared), helipad == nil || helipad?.stage == .approaching else { return false }
         // Up to the screen's top edge, above a floating pill.
-        var pad = fullPadRect
+        var pad = tiles.map(padRect(tiles:)) ?? fullPadRect
         pad.size.height += geometry.topInset
         return IslandDropZone.catches(pointer: point, fullPad: pad)
     }
@@ -226,19 +254,26 @@ extension IslandService {
     var helipadSize: CGSize {
         guard let helipad else { return geometry.idleSize }
         if helipad.stage != .approaching {
-            return IslandDropZone.size(proximity: 1, armed: helipad.stage == .landing, notch: geometry.idleSize)
+            return IslandDropZone.size(proximity: 1, armed: helipad.stage == .landing, notch: geometry.idleSize, tiles: helipad.targets.count)
         }
-        return IslandDropZone.size(proximity: helipad.proximity, armed: helipad.armed, notch: geometry.idleSize)
+        return IslandDropZone.size(proximity: helipad.proximity, armed: helipad.armed, notch: geometry.idleSize, tiles: helipad.targets.count)
     }
 
     func carry(_ items: [IslandDropItem], to pointer: CGPoint) {
         var next = helipad ?? IslandHelipad(items: items)
         guard next.stage == .approaching else { return }
+        // The tiles are asked for once per drag (and again if what is carried changes).
+        if next.targets.isEmpty || next.items != items { next.targets = IslandDropRegistry.targets(for: items) }
         next.items = items
-        let armed = acceptsShelfDrop(at: pointer)
-        next.proximity = armed ? 1 : IslandDropZone.proximity(pointer: pointer, fullPad: fullPadRect)
-        if armed, !next.armed { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        let tiles = max(next.targets.count, 1)
+        let armed = acceptsShelfDrop(at: pointer, tiles: tiles)
+        let pad = padRect(tiles: tiles)
+        next.proximity = armed ? 1 : IslandDropZone.proximity(pointer: pointer, fullPad: pad)
+        let tile = armed && !next.targets.isEmpty
+            ? next.targets[IslandDropZone.tileIndex(pointerX: pointer.x, pad: pad, count: next.targets.count)].id : nil
+        if armed, !next.armed || tile != next.armedTarget { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         next.armed = armed
+        next.armedTarget = tile
         if next != helipad { helipad = next }
     }
 
@@ -248,43 +283,34 @@ extension IslandService {
         withAnimation(IslandMotion.close) { self.helipad = nil }
     }
 
-    /// Save the drop, show the result for a moment, and fold the pad away.
-    func park(_ items: [IslandDropItem]) {
+    /// Hand the drop to the tile it landed on (the shelf when none is named), show the result for a moment, and fold the
+    /// pad away.
+    func land(_ items: [IslandDropItem], on targetID: String? = nil) {
         guard !items.isEmpty, helipad == nil || helipad?.stage == .approaching else { return }
+        let known = helipad?.targets.isEmpty == false ? helipad?.targets ?? [] : IslandDropRegistry.targets(for: items)
+        guard let target = known.first(where: { $0.id == targetID }) ?? known.first else { return }
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         // An open island gives way to the pad.
         if isOpen { close(store: .shared) }
         withAnimation(IslandMotion.open) {
-            helipad = IslandHelipad(items: items.map(\.descriptor), proximity: 1, armed: true, stage: .landing)
+            helipad = IslandHelipad(items: items.map(\.descriptor), proximity: 1, armed: true, stage: .landing,
+                                    targets: known, armedTarget: target.id)
         }
         // The files are read from the drag's sources before anything else runs.
         Task { @MainActor in
-            var parked = 0
             var failure: String?
-            let shelf = ShelfStore.shared
-            for item in items {
-                do {
-                    switch item {
-                    case .file(let url):
-                        _ = try await shelf.add(file: url)
-                    case .link(let url, let title):
-                        try shelf.add(link: url, title: title)
-                    case .media(let name, _, _, let bytes):
-                        guard let bytes else { continue }
-                        try shelf.add(data: bytes, name: name)
-                    }
-                    parked += 1
-                } catch {
-                    failure = error.localizedDescription
-                }
-            }
-            if parked > 0 { IslandController.shared.playWaveChime() }
-            NSHapticFeedbackManager.defaultPerformer.perform(parked > 0 ? .levelChange : .generic, performanceTime: .now)
+            var message: String?
+            do { message = try await target.perform(items) } catch { failure = error.localizedDescription }
+            if failure == nil { IslandController.shared.playWaveChime() }
+            NSHapticFeedbackManager.defaultPerformer.perform(failure == nil ? .levelChange : .generic, performanceTime: .now)
             withAnimation(IslandMotion.open) {
-                helipad?.stage = parked > 0 ? .parked(count: parked) : .failed(failure ?? "Could not keep that")
+                helipad?.result = message
+                helipad?.stage = failure == nil ? .parked(count: items.count) : .failed(failure ?? "Could not keep that")
             }
-            try? await Task.sleep(nanoseconds: parked > 0 ? 1_500_000_000 : 2_400_000_000)
+            try? await Task.sleep(nanoseconds: failure == nil ? 1_800_000_000 : 2_600_000_000)
             withAnimation(IslandMotion.close) { helipad = nil }
         }
     }
+
+    func park(_ items: [IslandDropItem]) { land(items, on: "shelf") }
 }

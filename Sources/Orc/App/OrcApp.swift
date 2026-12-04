@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MenuBarOverflow.shared.start()
             NowPlayingService.shared.sync(store: .shared)
             ClipboardHistory.shared.start()
+            CodexService.shared.refresh()
             CalendarFeed.shared.start()
             TasksStore.shared.announce()
             // Captures a quit left unfinished, and those of earlier versions, join the shared storage.
@@ -69,14 +70,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ClaudeConnection.shared.refresh()
         }
 
-        HotKeyService.shared.onHotKey = {
+        HotKeyService.shared.handler = { action in
             Task { @MainActor in
-                if AppStore.shared.settings.hotKeyEnabled {
-                    IslandService.shared.toggleOpen(store: .shared)
+                let store = AppStore.shared
+                switch action {
+                case .island: IslandService.shared.toggleOpen(store: store)
+                case .screenshot: IslandService.shared.quickScreenshot(store: store)
+                case .recorder: IslandService.shared.quickRecord(store: store, pinned: true)
                 }
             }
         }
-        HotKeyService.shared.registerDefaultHotKey()
+        HotKeyService.shared.apply(AppStore.shared.settings)
     }
 
     /// `chubi://oauth/…` after a "Sign in with" in the browser.

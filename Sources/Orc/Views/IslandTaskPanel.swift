@@ -65,6 +65,7 @@ struct IslandTaskPanel: View {
     @ObservedObject var service: IslandService
     @ObservedObject var store: AppStore
 
+    @ObservedObject private var usage = ClaudeUsageStore.shared
     @State private var detail: ClaudeSessionDetail?
     @State private var textHeight: CGFloat = 0
     @State private var showsRequest = false
@@ -96,6 +97,7 @@ struct IslandTaskPanel: View {
         .padding(.bottom, 10)
         .fixedSize(horizontal: false, vertical: true)
         .modifier(IslandHeightReporter { service.reportPanelHeight($0, for: task.id) })
+        .task(id: task.destination?.session) { await usage.refresh() }
         .task(id: task.destination?.transcriptPath) {
             // A running session writes on: read it again every few seconds while the panel is open.
             let path = task.destination?.transcriptPath
@@ -171,7 +173,18 @@ struct IslandTaskPanel: View {
             }
             .font(.system(size: 11, weight: .semibold))
             if !place.isEmpty { dim(place, lines: 2) }
+            if let line = usageLine { dim(line, lines: 1) }
         }
+    }
+
+    /// The tokens this session has spent so far, and what they would cost at API prices.
+    private var usageLine: String? {
+        guard let id = task.destination?.session, let used = usage.usage(ofSession: id), used.tally.total > 0 else { return nil }
+        var parts = ["\(TokenTally.short(used.tally.total)) tokens",
+                     "\(TokenTally.short(used.tally.input + used.tally.cacheWrite + used.tally.cacheRead)) in",
+                     "\(TokenTally.short(used.tally.output)) out"]
+        if let cost = used.cost { parts.append("≈ " + IslandClaudeApp.money(cost)) }
+        return parts.joined(separator: " · ")
     }
 
     /// The folder and branch, where it was started, when, and which model answers.

@@ -9,6 +9,8 @@ struct IslandLauncher: View {
     @ObservedObject var store: AppStore
     /// For the count of what was copied since the Clipboard page was last open.
     @ObservedObject private var clipboard = ClipboardHistory.shared
+    @ObservedObject private var codex = CodexService.shared
+    @ObservedObject private var artifacts = ArtifactsStore.shared
 
     private func hide(_ app: MiniAppDefinition, _ hidden: Bool) {
         withAnimation(OrcMotion.snappy) {
@@ -30,10 +32,19 @@ struct IslandLauncher: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: IslandGeometry.launcherColumns), spacing: 6) {
                     ForEach(apps, id: \.id) { app in
                         IslandLauncherTile(app: app, running: running.contains(app.id),
-                                           badge: app.nativeApp == .clipboard ? clipboard.unseenCount : 0) {
+                                           badge: app.nativeApp == .clipboard ? clipboard.unseenCount : 0,
+                                           unavailable: app.nativeApp == .tryOn && !codex.isInstalled ? CodexService.unavailableHelp : nil) {
                             withAnimation(IslandMotion.swipe) { service.launch(app.id, store: store) }
                         }
                         .islandMenu(appID: app.id, store: store)
+                    }
+                    // Artifacts pinned in the Artifacts app sit with the apps.
+                    ForEach(artifacts.pinned) { item in
+                        IslandPinnedArtifactTile(
+                            artifact: item,
+                            image: artifacts.installedApp(named: item.title).map { NSWorkspace.shared.icon(forFile: $0.bundle.path) },
+                            perform: { ArtifactOpener.open(item, service: service, store: store) },
+                            unpin: { artifacts.togglePin(item.id) })
                     }
                     if !hidden.isEmpty {
                         IslandHiddenTile(count: hidden.count, open: service.showsHiddenApps) {
@@ -61,6 +72,7 @@ struct IslandLauncher: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 18)
+        .onAppear { codex.refresh(); artifacts.reload() }
     }
 }
 
@@ -132,6 +144,8 @@ struct IslandLauncherTile: View {
     let running: Bool
     /// A count on the icon's corner: what is new in the app (copied while nobody looked).
     var badge = 0
+    /// Why the app cannot be opened now (shown on hover); the tile is greyed and does nothing.
+    var unavailable: String?
     let perform: () -> Void
     @State private var hovering = false
     @State private var hoverStart = Date()
@@ -140,11 +154,11 @@ struct IslandLauncherTile: View {
 
     var body: some View {
         let glyph = glyph
-        Button(action: perform) {
+        Button(action: { if unavailable == nil { perform() } }) {
             VStack(spacing: 6) {
                 // No plate behind it: the icon itself carries the app's colours, and plays under the pointer.
-                IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering, since: hoverStart,
-                                   colored: running)
+                IslandAnimatedIcon(glyph: glyph, symbol: app.icon.isEmpty ? "app.dashed" : app.icon, animating: hovering && unavailable == nil, since: hoverStart,
+                                   colored: running && unavailable == nil)
                     .frame(width: 32, height: 32)
                     .shadow(color: glyph.colors[0].opacity(hovering || running ? 0.5 : 0), radius: 8, y: 1)
                     .frame(width: 38, height: 38)
@@ -183,12 +197,12 @@ struct IslandLauncherTile: View {
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(glyph.colors[0].opacity(0.32), lineWidth: 0.8))
                 }
             }
-            .opacity(running || hovering ? 1 : 0.72)
+            .opacity(unavailable != nil ? 0.3 : running || hovering ? 1 : 0.72)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .help(badge > 0 ? "\(badge) new in \(app.name)" : running ? "\(app.name) is running" : "Open \(app.name)")
+        .help(unavailable ?? (badge > 0 ? "\(badge) new in \(app.name)" : running ? "\(app.name) is running" : "Open \(app.name)"))
         .accessibilityValue(running ? "Running" : "")
         .onHover { inside in
             if inside { hoverStart = Date() }
@@ -241,6 +255,8 @@ enum IslandAppGlyph: Equatable {
             case .recorder: Self.pair((1.0, 0.46, 0.46), (0.86, 0.18, 0.42))
             case .screenshot: Self.pair((0.62, 0.92, 0.80), (0.20, 0.62, 0.70))
             case .mirror: Self.pair((0.70, 0.76, 1.0), (0.44, 0.44, 0.92))
+            case .tryOn: Self.pair((1.0, 0.62, 0.80), (0.62, 0.40, 0.96))
+            case .artifacts: Self.pair((0.98, 0.74, 0.40), (0.90, 0.40, 0.30))
             case .claude, .media, .files: Self.pair((1, 1, 1), (0.8, 0.8, 0.8))
             }
         case .symbol(let seed):

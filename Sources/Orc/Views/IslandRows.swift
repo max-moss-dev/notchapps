@@ -284,7 +284,8 @@ struct IslandActivityRow: View {
             .onTapGesture { if opensPanel { tapped() } }
             HStack(spacing: 6) {
                 ForEach(Array(content.actions.enumerated()), id: \.element.id) { index, action in
-                    IslandAlarmButton(icon: action.icon, title: action.title, primary: index == 0, tint: tint) {
+                    IslandAlarmButton(icon: action.icon, title: action.title, primary: index == 0,
+                                      tint: IslandAlarmButton.tint(for: action, row: tint)) {
                         service.sendAction(action, to: activity.appID, key: activity.key, store: store)
                     }
                 }
@@ -374,6 +375,12 @@ struct IslandActivityRow: View {
     private func tapped() {
         if opensPanel {
             withAnimation(IslandMotion.swipe) { service.togglePanel(activity.id) }
+            return
+        }
+        // A notice does what its Open button does; a running picture job opens Try-on.
+        if activity.appID == IslandService.noticesID, service.tapNotice(activity.key, store: store) { return }
+        if activity.appID == GenerationStatus.sourceID {
+            if let app = service.app(.tryOn, in: store) { service.openApp(app.id, store: store) }
             return
         }
         // An integration's row opens where it happens (the browser tab, Spotify, the task) and the island closes.
@@ -553,6 +560,9 @@ struct IslandBanner: View {
     var answer: ((IslandContent.Action) -> Void)? = nil
     /// A banner over the open island says that a click shows the session's panel.
     var disclosure = false
+    /// A finished or waiting session's banner: opens the session in its app / closes the banner for good.
+    var onOpen: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
 
     @ObservedObject private var artwork = IslandArtworkStore.shared
 
@@ -578,7 +588,8 @@ struct IslandBanner: View {
             Spacer(minLength: 6)
             if let answer, activity.waits, !content.actions.isEmpty, !content.alarm {
                 ForEach(Array(content.actions.prefix(2).enumerated()), id: \.element.id) { index, action in
-                    IslandAlarmButton(icon: action.icon, title: action.title, primary: index == 0, tint: tint) { answer(action) }
+                    IslandAlarmButton(icon: action.icon, title: action.title, primary: index == 0,
+                                      tint: IslandAlarmButton.tint(for: action, row: tint)) { answer(action) }
                 }
             } else if content.style == .media {
                 IslandEqualizer(playing: content.playing ?? true, tint: tint, frozen: frozen)
@@ -591,10 +602,26 @@ struct IslandBanner: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     .foregroundStyle(IslandLamp.cream.opacity(0.55))
             }
+            if let onOpen { roundButton("arrow.up.right", help: "Open in Claude", action: onOpen) }
+            if let onClose { roundButton("xmark", help: "Close", action: onClose) }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 7)
         .frame(height: IslandGeometry.bannerHeight)
+    }
+
+    private func roundButton(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 9, weight: .bold))
+                .foregroundStyle(IslandLamp.cream.opacity(0.85))
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(IslandLamp.warm.opacity(0.14)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help(help)
+        .accessibilityLabel(help)
     }
 
     private func valueLabel(_ text: String, tint: Color) -> some View {

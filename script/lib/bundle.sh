@@ -128,6 +128,8 @@ assemble_bundle() (
   trap 'rm -rf "$extension_stage"' EXIT
   bash "$ROOT_DIR/script/build_claude_desktop.sh" "$extension_stage/$APP_NAME.mcpb" || return 1
 
+  bash "$ROOT_DIR/script/build_claude_plugin.sh" "$extension_stage/$APP_NAME.plugin" || return 1
+
   rm -rf "$bundle"
   mkdir -p "$contents/MacOS" "$contents/Resources" "$contents/Frameworks"
   cp "$ROOT_DIR/Assets/$APP_NAME.icns" "$contents/Resources/$APP_NAME.icns"
@@ -141,6 +143,8 @@ assemble_bundle() (
   # The Claude Code plugin also ships with the app for users without a source checkout.
   ditto "$ROOT_DIR/claude-plugin" "$contents/Resources/ClaudePlugin"
   cp "$extension_stage/$APP_NAME.mcpb" "$contents/Resources/$APP_NAME.mcpb"
+  # The same plugin as one file, to drag from the notch into Claude's "Upload a plugin" window.
+  cp "$extension_stage/$APP_NAME.plugin" "$contents/Resources/$APP_NAME.plugin"
   # The apps Chubi ships (island pages), read only inside the bundle.
   rm -rf "$contents/Resources/Apps"
   [[ -d "$ROOT_DIR/Apps" ]] && ditto "$ROOT_DIR/Apps" "$contents/Resources/Apps"

@@ -98,6 +98,11 @@ struct IslandAlarmButton: View {
     let perform: () -> Void
     @State private var hovering = false
 
+    /// "Allow" says yes, so it is green whatever the row's colour; any other main button takes the row's colour.
+    static func tint(for action: IslandContent.Action, row: Color) -> Color {
+        action.id == "allow" ? Color(islandHex: IslandContent.Status.success.tint) ?? row : row
+    }
+
     var body: some View {
         Button(action: perform) {
             HStack(spacing: 5) {

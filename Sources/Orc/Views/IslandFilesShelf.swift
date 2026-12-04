@@ -546,7 +546,55 @@ struct IslandHelipadView: View {
     private var armed: Bool { helipad.armed || helipad.stage != .approaching }
     private var accent: Color { IslandMediaStyle.accent }
 
+    /// Several places to drop: a tile for each; one place: the plain pad.
+    private var showsTiles: Bool { helipad.stage == .approaching && helipad.targets.count > 1 }
+
     var body: some View {
+        Group {
+            if showsTiles { tiles } else { plain }
+        }
+        .opacity(reveal)
+        .offset(y: (1 - reveal) * -10)
+        .blur(radius: (1 - reveal) * 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(OrcMotion.snappy, value: armed)
+        .animation(OrcMotion.bouncy, value: helipad.stage)
+        .onAppear { requestThumbnails() }
+        .onChange(of: helipad.items) { _ in requestThumbnails() }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// One tile per place the drop can go (Media, a character in Try-on...); the one under the pointer lights up.
+    private var tiles: some View {
+        HStack(spacing: 6) {
+            ForEach(helipad.targets) { target in
+                let hot = armed && helipad.armedTarget == target.id
+                VStack(spacing: 5) {
+                    ZStack {
+                        Circle().strokeBorder(accent.opacity(hot ? 0.95 : 0.35), style: StrokeStyle(lineWidth: 1.5, dash: hot ? [] : [3, 4]))
+                        if let url = target.image, let image = thumbnails.images[url.path] {
+                            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                                .frame(width: 38, height: 38).clipShape(Circle())
+                        } else {
+                            Image(systemName: target.symbol).font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(hot ? accent : IslandLamp.cream.opacity(0.7))
+                        }
+                    }
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(accent.opacity(hot ? 0.28 : 0.06)))
+                    .scaleEffect(hot ? 1.14 : 1)
+                    Text(target.title).font(.system(size: 10.5, weight: hot ? .bold : .medium)).lineLimit(1)
+                        .foregroundStyle(IslandLamp.cream.opacity(hot ? 1 : 0.6))
+                    Text(target.app).font(.system(size: 9, weight: .medium)).lineLimit(1)
+                        .foregroundStyle(IslandLamp.cream.opacity(hot ? 0.7 : 0.35))
+                }
+                .frame(width: IslandDropZone.tileWidth - 6)
+            }
+        }
+        .animation(OrcMotion.bouncy, value: helipad.armedTarget)
+    }
+
+    private var plain: some View {
         HStack(spacing: 14) {
             pad
             VStack(alignment: .leading, spacing: 3) {
@@ -563,15 +611,6 @@ struct IslandHelipadView: View {
             .transition(OrcMotion.arrive)
             .frame(maxWidth: 190, alignment: .leading)
         }
-        .opacity(reveal)
-        .offset(y: (1 - reveal) * -10)
-        .blur(radius: (1 - reveal) * 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(OrcMotion.snappy, value: armed)
-        .animation(OrcMotion.bouncy, value: helipad.stage)
-        .onAppear { requestThumbnails() }
-        .onChange(of: helipad.items) { _ in requestThumbnails() }
-        .accessibilityElement(children: .combine)
     }
 
     private var pad: some View {
@@ -658,9 +697,9 @@ struct IslandHelipadView: View {
 
     private var title: String {
         switch helipad.stage {
-        case .approaching: armed ? "Let go to keep" : "Keep on the shelf"
-        case .landing: "Keeping…"
-        case .parked: "On the shelf"
+        case .approaching: armed ? (helipad.target?.armedTitle ?? "Let go to keep") : "Keep on the shelf"
+        case .landing: helipad.target?.workingTitle ?? "Keeping…"
+        case .parked: helipad.target?.doneTitle ?? "On the shelf"
         case .failed: "Couldn't keep that"
         }
     }
@@ -671,13 +710,14 @@ struct IslandHelipadView: View {
         switch helipad.stage {
         case .approaching: return armed ? label : "Bring it over the pad"
         case .landing: return label
-        case .parked(let parked): return parked == 1 ? "Drag it out from the notch any time" : "\(parked) items, ready to drag out"
+        case .parked(let parked): return helipad.result ?? (parked == 1 ? "Drag it out from the notch any time" : "\(parked) items, ready to drag out")
         case .failed(let message): return message
         }
     }
 
     private func requestThumbnails() {
         for url in helipad.items.compactMap(\.fileURL).prefix(3) { thumbnails.request(url.path, url: url, side: 80) }
+        for url in helipad.targets.compactMap(\.image) { thumbnails.request(url.path, url: url, side: 80) }
     }
 }
 

@@ -7,6 +7,8 @@ enum NativeApp: String, CaseIterable {
     case claude
     case media
     case files
+    case tryOn = "tryon"
+    case artifacts
     // The id differs from the name: older state already uses other ids.
     case tasks = "todo"
     case calendar
@@ -16,7 +18,7 @@ enum NativeApp: String, CaseIterable {
     case mirror
 
     /// The bundled apps in the order the launcher shows them: Claude first, everything else is secondary.
-    static let launcherOrder = ["claude", "media", "files", "todo", "calendar", "clipboard", "recorder", "screenshot", "mirror",
+    static let launcherOrder = ["claude", "media", "files", "tryon", "artifacts", "todo", "calendar", "clipboard", "recorder", "screenshot", "mirror",
                                 "running-apps"]
 
     var runtimeID: String { rawValue }

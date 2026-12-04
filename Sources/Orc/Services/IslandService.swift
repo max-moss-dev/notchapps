@@ -278,6 +278,14 @@ final class IslandService: ObservableObject {
             guard showingSettings != oldValue else { return }
             forgetPreview()
             setUserSize(nil)
+            if !showingSettings { settingsExpanded = false }
+        }
+    }
+    /// The settings' "More" page: the island grows wider and taller to hold every setting, instead of a separate window.
+    @Published var settingsExpanded = false {
+        didSet {
+            guard settingsExpanded != oldValue else { return }
+            setUserSize(nil)
         }
     }
     /// Why the last app could not be deleted, said under the launcher's tiles.
@@ -389,7 +397,7 @@ final class IslandService: ObservableObject {
     /// How many tiles the launcher has: the apps, the "Hidden" tile when there are any, and those while they show.
     func launcherTiles(in store: AppStore) -> Int {
         let hidden = hiddenLauncherApps(in: store).count
-        return launcherApps(in: store).count + (hidden > 0 ? 1 : 0) + (showsHiddenApps ? hidden : 0)
+        return launcherApps(in: store).count + ArtifactsStore.shared.pinned.count + (hidden > 0 ? 1 : 0) + (showsHiddenApps ? hidden : 0)
     }
 
     // MARK: Running apps
@@ -653,6 +661,8 @@ final class IslandService: ObservableObject {
     func launch(_ appID: UUID, store: AppStore) {
         // The day tracker has no page: its row opens the Time log.
         if appID == DayTracker.sourceID { DayTracker.shared.showLog(); return }
+        // Try-on is on the launcher always, but only opens once Codex is installed.
+        if store.miniApp(with: appID)?.nativeApp == .tryOn, !CodexService.shared.isInstalled { return }
         unhide(appID)
         select(.app(appID), store: store)
     }
@@ -930,7 +940,7 @@ final class IslandService: ObservableObject {
             return
         }
         if activity.appID == DayTracker.sourceID { return }
-        if activity.appID == Self.noticesID { noticeTargets[activity.key] = nil; noticeOpeners[activity.key] = nil; _ = answer(activity.key, with: "dismiss"); return }
+        if activity.appID == Self.noticesID { noticeTargets[activity.key] = nil; noticeOpeners[activity.key] = nil; inIslandNotices.remove(activity.key); _ = answer(activity.key, with: "dismiss"); return }
         SurfacePages.emit(appID: activity.appID, type: "action",
                           data: ["zone": SurfaceZone.island.rawValue, "id": "dismiss", "activity": activity.key])
     }
@@ -1035,10 +1045,39 @@ final class IslandService: ObservableObject {
         return true
     }
 
+    /// Notices whose Open takes the user to a page inside the island: it stays open (see `notifyInIsland`).
+    private var inIslandNotices: Set<String> = []
+
+    /// A finished job (a picture Codex made): a notice with a success or error mark; Open runs `perform`, which moves
+    /// within the island, so the island does not close first. False when the island is off.
+    func notifyInIsland(title: String, body: String, icon: String, ok: Bool, perform: @escaping () -> Void) -> Bool {
+        let store = AppStore.shared
+        guard store.settings.islandEnabled ?? true, IslandController.shared.isShowing else { return false }
+        let key = "inisland-\(UUID().uuidString)"
+        var content = IslandContent(icon: icon, title: title, subtitle: body,
+                                    actions: [.init(id: "open", title: "Open", icon: "arrow.up.forward.app")])
+        content.level = .attention
+        content.status = ok ? .success : .error
+        noticeOpeners[key] = { _ in perform() }
+        inIslandNotices.insert(key)
+        let old = activities.filter { $0.appID == Self.noticesID && questions[$0.key] == nil }.dropFirst(5)
+        for notice in old { end(appID: Self.noticesID, key: notice.key) }
+        update(appID: Self.noticesID, key: key, content: content)
+        return true
+    }
+
+    /// A click on a notice's row does what its Open button does; false for a notice with nothing to open.
+    func tapNotice(_ key: String, store: AppStore) -> Bool {
+        guard questions[key] == nil, noticeOpeners[key] != nil || noticeTargets[key] != nil else { return false }
+        openNotice(key, store: store)
+        return true
+    }
+
     private func openNotice(_ key: String, action: String = "open", store: AppStore) {
         let target = noticeTargets.removeValue(forKey: key)
+        let staysOpen = inIslandNotices.remove(key) != nil
         end(appID: Self.noticesID, key: key)
-        withAnimation(IslandMotion.close) { setOpen(false, store: store) }
+        if !staysOpen { withAnimation(IslandMotion.close) { setOpen(false, store: store) } }
         if let perform = noticeOpeners.removeValue(forKey: key) { perform(action); return }
         if let target { openApp(target, store: store) }
     }
@@ -1107,6 +1146,13 @@ final class IslandService: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             withAnimation(IslandMotion.close) { self.announcing = nil }
         }
+    }
+
+    /// The banner's close button: the banner goes, and a finished or waiting session's notice with it. A running one
+    /// only loses its banner.
+    func dismissBanner(_ activity: Activity) {
+        stopAnnouncing()
+        if activity.waits || activity.content.level == .history { dismiss(activity) }
     }
 
     /// The island opened, or the pointer came: the announcement gives way.
@@ -1233,7 +1279,7 @@ final class IslandService: ObservableObject {
     /// Drops activities of apps that were deleted or no longer declare the island.
     func prune(in store: AppStore) {
         // Outside sources (`IslandIngress`) are not apps; their processes stay.
-        let ids = Set(islandApps(in: store).map(\.id)).union(IslandIngress.shared.sourceIDs).union([Self.noticesID, DayTracker.sourceID, ClaudeArtifactFlight.noticeSource])
+        let ids = Set(islandApps(in: store).map(\.id)).union(IslandIngress.shared.sourceIDs).union([Self.noticesID, DayTracker.sourceID, ClaudeArtifactFlight.noticeSource, GenerationStatus.sourceID])
             .union(IntegrationRegistry.shared.activeSourceIDs(in: store))
         if activities.contains(where: { !ids.contains($0.appID) }) { activities.removeAll { !ids.contains($0.appID) } }
         if let id = selectedAppID, !ids.contains(id) { selectedAppID = nil }
@@ -1251,7 +1297,7 @@ final class IslandService: ObservableObject {
         case .recorder: return ScreenRecorder.shared.perform(action.id)
         case .screenshot: return ScreenshotTaker.shared.perform(action.id)
         case .calendar: return CalendarFeed.shared.perform(action.id)
-        case .claude, .files, .clipboard, .mirror, nil: break
+        case .claude, .files, .clipboard, .mirror, .tryOn, .artifacts, nil: break
         }
         if appID == DayTracker.sourceID { DayTracker.shared.perform(action.id); return }
         if IntegrationRegistry.shared.integration(source: appID) != nil {
@@ -1299,6 +1345,26 @@ final class IslandService: ObservableObject {
     func openSettings(store: AppStore) {
         setOpen(true, store: store)
         showingSettings = true
+    }
+
+    /// One click (or the hotkey): the crosshair at once, the island out of the picture.
+    func quickScreenshot(store: AppStore) {
+        ScreenshotTaker.shared.captureArea { [weak self] in
+            if self?.isOpen == true { self?.close(store: store) }
+        }
+    }
+
+    /// One click (or the hotkey) on Recorder: a recording that runs is stopped; otherwise the island shows the choice of
+    /// what to record, each choice starting at once.
+    func quickRecord(store: AppStore, pinned: Bool = false) {
+        if ScreenRecorder.shared.recording { ScreenRecorder.shared.stop(); return }
+        guard let recorder = app(.recorder, in: store) else { return }
+        if !isOpen {
+            setOpen(true, store: store)
+            if pinned { setPinned(true, store: store) }
+        }
+        showingSettings = false
+        withAnimation(IslandMotion.swipe) { launch(recorder.id, store: store) }
     }
 
     /// Hot key and the menu bar: open the island pinned (the pointer is elsewhere), or close it.
@@ -1463,6 +1529,11 @@ final class IslandService: ObservableObject {
 
     /// The open island's size when nobody dragged it.
     func normalOpenSize(in store: AppStore) -> CGSize {
+        if showingSettings && settingsExpanded {
+            let width = min(geometry.widestWidth, max(geometry.expandedWidth, IslandGeometry.moreSettingsWidth))
+            let body = min(geometry.availablePageHeight, IslandGeometry.moreSettingsHeight)
+            return CGSize(width: width, height: geometry.headerHeight + body + IslandGeometry.grabberRoom)
+        }
         let requested = showingSettings ? IslandGeometry.settingsHeight : bodyHeight(for: displayedPage(in: store), in: store)
         let banner = openSessionBanner == nil ? 0 : IslandGeometry.bannerHeight
         let body = min(geometry.availablePageHeight, requested + banner)
@@ -1828,7 +1899,8 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
         guard !dropOperation(sender).isEmpty else { return false }
         let items = IslandDropPasteboard.items(from: sender.draggingPasteboard, includeBytes: true)
         guard !items.isEmpty else { return false }
-        dropService?.park(items)
+        let target = window.map { dropService?.dropTargetID(at: $0.convertPoint(toScreen: sender.draggingLocation)) } ?? nil
+        dropService?.land(items, on: target)
         return true
     }
 }
@@ -1952,6 +2024,20 @@ final class IslandController {
         if let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp], handler: { event in press(event); return event }) {
             monitors.append(local)
         }
+        // Another app coming forward, or a file picker or alert opening, means the user is going elsewhere: the island
+        // tucks away at once, so it never covers what they opened (Finder, Claude, the browser, a dialog).
+        observers.append(NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .sink { [weak self] note in MainActor.assumeIsolated {
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+                self?.tuckAway(store: store)
+            } })
+        observers.append(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
+            .sink { [weak self] note in MainActor.assumeIsolated {
+                guard let window = note.object as? NSWindow, window is NSSavePanel || window == NSApp.modalWindow else { return }
+                self?.tuckAway(store: store)
+            } })
         if let swipes = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
             MainActor.assumeIsolated { self?.handleScroll(event, store: store) == true ? nil : event }
         }) {
@@ -2039,6 +2125,8 @@ final class IslandController {
         let fromTop = panel.frame.height - event.locationInWindow.y - service.geometry.topInset
         let inHeader = fromTop <= service.geometry.headerHeight
         let page = service.displayedPage(in: store)
+        // Pinned on an app: the swipe belongs to that app (Try-on flips its pictures), it never changes the page.
+        if service.pinned, !service.showingSettings, page != .launcher { return false }
         guard event.hasPreciseScrollingDeltas else {
             if abs(dy) > abs(dx) { return handleWheel(event, inHeader: inHeader, store: store) }
             // A mouse wheel turned sideways (or with Shift): one page per notch, with a short pause between switches.
@@ -2192,6 +2280,12 @@ final class IslandController {
         withAnimation(IslandMotion.close) { service.setOpen(false, store: store) }
         panel.ignoresMouseEvents = true
         returnFocus()
+    }
+
+    /// Closes the open island because something else is in front now; a pinned island stays as the user left it.
+    func tuckAway(store: AppStore) {
+        guard service.isOpen, !service.pinned else { return }
+        close(store: store)
     }
 
     func close(store: AppStore) {
