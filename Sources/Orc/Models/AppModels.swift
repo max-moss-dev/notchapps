@@ -727,6 +727,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var islandMedia: Bool?
     /// Nil or true: files carried to the top of the screen can be kept on the island's shelf.
     var islandShelf: Bool?
+    /// Nil or true: a few soft snowflakes drift inside the open island.
+    var islandSnow: Bool?
     /// Nil or true: the process last opened in the island takes the closed island. False: it keeps what it shows.
     var islandMiniFollowsOpened: Bool?
     /// Whose notch is drawn when several notch apps run (Chubi, Orc, NotchNook...): the app's lowercased name, nil until
