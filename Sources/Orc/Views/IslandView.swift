@@ -67,13 +67,6 @@ struct IslandView: View {
                     .offset(x: shift)
             }
             islandBody
-            if phase == .open, !hidden, !reduceMotion, store.settings.islandSnow ?? true {
-                IslandSnow()
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(IslandShape(radius: radius, floating: geometry.floating))
-                    .offset(x: shift)
-                    .transition(.opacity)
-            }
             VStack(spacing: 0) {
                 topStrip
                     // Idle, the hero's row is the whole pill, so it stays in its middle while the pill changes.
@@ -128,6 +121,13 @@ struct IslandView: View {
                      including: phase == .open ? .all : .subviews)
             .opacity(hidden ? 0 : 1)
             .offset(x: shift)
+            if phase == .open, !hidden, !reduceMotion, store.settings.islandSnow ?? true {
+                IslandSnow()
+                    .frame(width: size.width, height: size.height)
+                    .clipShape(IslandShape(radius: radius, floating: geometry.floating))
+                    .offset(x: shift)
+                    .transition(.opacity)
+            }
             // Always here, so that its bar grows out with the island instead of appearing where the island will end.
             IslandResizeHandles(store: store, service: service, open: phase == .open)
                 .frame(width: size.width, height: size.height)
